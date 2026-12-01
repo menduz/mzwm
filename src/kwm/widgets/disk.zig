@@ -7,6 +7,10 @@
 //! Without it, the widget reads all the mounted file systems on a block
 //! device or in a ZFS pool, but not the boot partition. Refer to storage.zig.
 //!
+//! With `zfs`, `zfs list` runs in the background (as a script widget) and
+//! the widget uses its last output for the ZFS pools. Without its output,
+//! the widget uses statvfs(3) of a dataset of the pool.
+//!
 //! The approach follows w_dysk.zig of ziew (https://github.com/gryzus24/ziew,
 //! MIT license).
 
@@ -16,6 +20,7 @@ const mem = std.mem;
 
 const common = @import("common.zig");
 const ctx = common.ctx;
+const script = @import("script.zig");
 const storage = @import("storage.zig");
 
 const log = std.log.scoped(.disk);
@@ -43,13 +48,43 @@ const max_path = std.fs.max_path_bytes;
 /// The maximum length of the key of a file system. Refer to Found.
 const max_key = 256;
 
+/// stderr goes to /dev/null: without the ZFS module, zfs writes an error
+/// at each update.
+const zfs_list_command = "exec zfs list -Hp -d 0 -o name,used,avail 2>/dev/null";
 
-pub fn update(cfg: anytype, out: *common.Output) !void {
+pub const Data = struct {
+    /// The last output of `zfs list`.
+    zfs_list: std.ArrayList(u8) = .empty,
+
+    pub fn deinit(self: *Data) void {
+        self.zfs_list.deinit(ctx.gpa);
+    }
+};
+
+
+/// Start `zfs list` when the widget needs it and it does not run yet.
+pub fn start_zfs_list(cfg: anytype, process: *script.Data) void {
+    if (!cfg.zfs or cfg.path != null or process.* != null) return;
+    process.* = script.start(zfs_list_command);
+}
+
+
+/// Read the output of `zfs list`. Return true when it stopped: `data` then
+/// has its output and `process` is null.
+pub fn read_zfs_list(data: *Data, process: *script.Data) bool {
+    const output = script.read_to_end(process) orelse return false;
+    data.zfs_list.deinit(ctx.gpa);
+    data.zfs_list = output;
+    return true;
+}
+
+
+pub fn update(cfg: anytype, data: *const Data, out: *common.Output) !void {
     var usages: [max_file_systems]storage.Usage = undefined;
     const count = if (cfg.path) |path| one: {
         usages[0] = try usage(path);
         break :one 1;
-    } else try mounted_usages(&usages);
+    } else try mounted_usages(&usages, data.zfs_list.items);
 
     const sum = storage.summary(usages[0..count]) orelse {
         out.hidden = true;
@@ -110,8 +145,9 @@ const Found = struct {
 
 
 /// Write the usage of the mounted file systems into `usages`. Return their
-/// number. Refer to storage.source_of.
-fn mounted_usages(usages: []storage.Usage) !usize {
+/// number. Refer to storage.source_of. A ZFS pool in `zfs_list` (the output
+/// of `zfs list`) has the space of the pool.
+fn mounted_usages(usages: []storage.Usage, zfs_list: []const u8) !usize {
     const text = try common.read_file_alloc(ctx.gpa, "/proc/self/mounts", 1 << 20);
     defer ctx.gpa.free(text);
 
@@ -149,6 +185,13 @@ fn mounted_usages(usages: []storage.Usage) !usize {
 
     var count: usize = 0;
     for (found[0..found_count]) |*f| {
+        if (mem.startsWith(u8, f.key(), "zfs:")) {
+            if (storage.Pool.find(zfs_list, f.key()["zfs:".len..])) |pool| {
+                usages[count] = pool.usage();
+                count += 1;
+                continue;
+            }
+        }
         usages[count] = usage(f.target()) catch |err| {
             log.debug("statvfs {s} failed: {}", .{ f.target(), err });
             continue;

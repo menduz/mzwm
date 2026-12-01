@@ -75,6 +75,10 @@ pub const Disk = clickable(struct {
     /// Show the widget in the critical color when fewer bytes are free on a
     /// disk.
     alert: u64 = 0,
+    /// Read the space of the ZFS pools with `zfs list` (all the datasets and
+    /// snapshots of a pool). statvfs(3) of a dataset gives only the bytes of
+    /// that dataset. Without `path` only.
+    zfs: bool = false,
     interval: u32 = 30_000,
 });
 

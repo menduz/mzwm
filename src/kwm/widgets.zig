@@ -67,13 +67,15 @@ pub const State = struct {
 
     cpu: cpu.Data = .{},
     net: net.Data = .{},
-    /// The command of a script widget, or nvidia-smi for a temperature
-    /// widget.
+    /// The command of a script widget, nvidia-smi for a temperature
+    /// widget, or zfs list for a disk widget.
     script: script.Data = null,
     temperature: temperature.Data = .{},
+    disk: disk.Data = .{},
 
     fn deinit(self: *State) void {
         script.stop(&self.script);
+        self.disk.deinit();
         self.text.deinit(ctx.gpa);
         self.icon.deinit(ctx.gpa);
         self.plain.deinit(ctx.gpa);
@@ -195,7 +197,10 @@ fn update(item: *const Widget, state: *State, now: i64) bool {
             break :temp temperature.update(cfg, &state.temperature, &out);
         },
         .clock => |*cfg| clock.update(cfg, &out),
-        .disk => |*cfg| disk.update(cfg, &out),
+        .disk => |*cfg| disk: {
+            disk.start_zfs_list(cfg, &state.script);
+            break :disk disk.update(cfg, &state.disk, &out);
+        },
         .battery => |*cfg| battery.update(cfg, &out),
         .network => |*cfg| net.update(cfg, &state.net, &out),
         .script => unreachable,
@@ -371,6 +376,16 @@ pub fn handle_script_fd(fd: posix.fd_t) void {
                 if (!temperature.read_nvidia_smi(&state.temperature, &state.script)) return;
                 temperature.update(&item.temperature, &state.temperature, &out) catch |err| {
                     log.warn("update widget temperature failed: {}", .{ err });
+                    return;
+                };
+                if (set(state, &out)) damage_bars();
+                return;
+            }
+            if (item.* == .disk) {
+                // zfs list stopped: show the space of the pools at once.
+                if (!disk.read_zfs_list(&state.disk, &state.script)) return;
+                disk.update(&item.disk, &state.disk, &out) catch |err| {
+                    log.warn("update widget disk failed: {}", .{ err });
                     return;
                 };
                 if (set(state, &out)) damage_bars();

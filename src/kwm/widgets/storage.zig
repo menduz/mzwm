@@ -8,6 +8,10 @@
 //!   - Read-only images (squashfs, ISO 9660, UDF, EROFS). They are always
 //!     full.
 //! The swap is not mounted. Thus it does not count.
+//!
+//! statvfs(3) of a ZFS dataset gives only the bytes of that dataset (not of
+//! its children and snapshots) and the free bytes of the pool. With `zfs`,
+//! the widget reads the space of each pool from `zfs list` (Pool).
 
 const std = @import("std");
 const mem = std.mem;
@@ -141,6 +145,41 @@ pub fn less_than(_: void, a: Usage, b: Usage) bool {
 }
 
 
+/// A line of `zfs list -Hp -d 0 -o name,used,avail`: a pool, the bytes of
+/// all its datasets and snapshots, and its free bytes. Tabs separate the
+/// fields.
+pub const Pool = struct {
+    name: []const u8,
+    used: u64,
+    avail: u64,
+
+    pub fn parse(line: []const u8) ?Pool {
+        var fields = mem.splitScalar(u8, mem.trimEnd(u8, line, "\r"), '\t');
+        const name = fields.next() orelse return null;
+        const used = std.fmt.parseInt(u64, fields.next() orelse return null, 10) catch return null;
+        const avail = std.fmt.parseInt(u64, fields.next() orelse return null, 10) catch return null;
+        if (name.len == 0 or fields.next() != null) return null;
+        return .{ .name = name, .used = used, .avail = avail };
+    }
+
+    /// The pool `name` in the output of `zfs list`, or null.
+    pub fn find(zfs_list: []const u8, name: []const u8) ?Pool {
+        var lines = mem.splitScalar(u8, zfs_list, '\n');
+        while (lines.next()) |line| {
+            const pool = parse(line) orelse continue;
+            if (mem.eql(u8, pool.name, name)) return pool;
+        }
+        return null;
+    }
+
+    /// The tooltip line has the name of the pool, not a mount point: the
+    /// bytes are those of all the datasets.
+    pub fn usage(self: Pool) Usage {
+        return .init(self.name, self.used + self.avail, self.avail, self.used);
+    }
+};
+
+
 /// The file systems of the widget, together.
 pub const Summary = struct {
     /// The smallest free space: the text of the widget.
@@ -259,4 +298,25 @@ test "the tooltip is in the order of the mount points" {
     try testing.expectEqualStrings("/", usages[0].label());
     try testing.expectEqualStrings("/home", usages[1].label());
     try testing.expectEqualStrings("/media", usages[2].label());
+}
+
+test "the space of a ZFS pool from zfs list" {
+    const output = "rpool\t1000\t9000\ntank\t300000000000\t415000000000\n";
+    const tank = Pool.find(output, "tank").?;
+    try testing.expectEqual(300 * gb, tank.used);
+    try testing.expectEqual(415 * gb, tank.avail);
+    // The used bytes include the children of the pool dataset.
+    const u = tank.usage();
+    try testing.expectEqualStrings("tank", u.label());
+    try testing.expectEqual(715 * gb, u.total);
+    try testing.expectEqual(415 * gb, u.free);
+    try testing.expectEqual(41, u.percent());
+    try testing.expectEqual(null, Pool.find(output, "tan"));
+    try testing.expectEqual(null, Pool.find("", "tank"));
+    try testing.expectEqual(1000, Pool.find("rpool\t1000\t9000\r", "rpool").?.used);
+    // Not a line of `zfs list -Hp`.
+    try testing.expectEqual(null, Pool.parse("tank\t300G\t415G"));
+    try testing.expectEqual(null, Pool.parse("tank\t1\t2\t3"));
+    try testing.expectEqual(null, Pool.parse("\t1\t2"));
+    try testing.expectEqual(null, Pool.parse("cannot open 'tank': no such pool"));
 }
