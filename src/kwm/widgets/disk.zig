@@ -103,10 +103,15 @@ pub fn update(cfg: anytype, data: *const Data, out: *common.Output) !void {
         try fmt.bufPrint(&buffer, "{}G", .{ sum.free / storage.gb }),
     );
 
+    const width = storage.max_label_width(usages[0..count]);
+    var line: std.Io.Writer.Allocating = .init(ctx.gpa);
+    defer line.deinit();
     for (usages[0..count], 0..) |*u, i| {
         if (i > 0) try out.tooltip.append(ctx.gpa, '\n');
         if (u.free < cfg.alert) try out.tooltip.print(ctx.gpa, "^#{x:0>8}", .{ critical });
-        try out.tooltip.print(ctx.gpa, "{f}", .{ u });
+        line.clearRetainingCapacity();
+        try u.write_line(&line.writer, width);
+        try out.tooltip.appendSlice(ctx.gpa, line.written());
     }
 }
 

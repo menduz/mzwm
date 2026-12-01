@@ -124,17 +124,28 @@ pub const Usage = struct {
         return if (usable == 0) 0 else self.used * 100 / usable;
     }
 
-    /// The line of the tooltip, in GB with two decimals as the waybar
-    /// tooltip: "/: 12.34 GB out of 500.00 GB available (97% used)".
-    pub fn format(self: *const Usage, writer: *std.Io.Writer) std.Io.Writer.Error!void {
-        try writer.print("{s}: {}.{:0>2} GB out of {}.{:0>2} GB available ({}% used)", .{
-            self.label(),
-            self.free / gb, self.free % gb / (gb / 100),
-            self.total / gb, self.total % gb / (gb / 100),
-            self.percent(),
-        });
+    /// The width of the label in characters, for `write_line`.
+    pub fn label_width(self: *const Usage) usize {
+        return std.unicode.utf8CountCodepoints(self.label()) catch self.label_len;
+    }
+
+    /// The line of the tooltip: "/:     97% (12GB free / 500GB)". The
+    /// spaces after the colon put the percent in a column: `width` is the
+    /// largest label_width of the tooltip (refer to max_label_width). The
+    /// tooltip font is monospace.
+    pub fn write_line(self: *const Usage, writer: *std.Io.Writer, width: usize) std.Io.Writer.Error!void {
+        try writer.print("{s}:", .{ self.label() });
+        try writer.splatByteAll(' ', width -| self.label_width() + 1);
+        try writer.print("{}% ({}GB free / {}GB)", .{ self.percent(), self.free / gb, self.total / gb });
     }
 };
+
+/// The largest label_width of `usages`.
+pub fn max_label_width(usages: []const Usage) usize {
+    var width: usize = 0;
+    for (usages) |*u| width = @max(width, u.label_width());
+    return width;
+}
 
 pub const gb: u64 = 1_000_000_000;
 
@@ -288,8 +299,31 @@ test "a full disk shows the widget when another disk has much free space" {
 test "the tooltip line of a file system" {
     const u: Usage = .init("/", 500 * gb, 12_345_678_900, 487 * gb);
     var buffer: [128]u8 = undefined;
-    const line = try std.fmt.bufPrint(&buffer, "{f}", .{ &u });
-    try testing.expectEqualStrings("/: 12.34 GB out of 500.00 GB available (97% used)", line);
+    var writer: std.Io.Writer = .fixed(&buffer);
+    try u.write_line(&writer, u.label_width());
+    try testing.expectEqualStrings("/: 97% (12GB free / 500GB)", writer.buffered());
+}
+
+test "the percents of the tooltip are in one column" {
+    const usages = [_]Usage{
+        .init("/", 20 * gb, 10 * gb, 10 * gb),
+        .init("trunk", 100 * gb, 20 * gb, 80 * gb),
+        .init("/média", 100 * gb, 20 * gb, 80 * gb),
+    };
+    const width = max_label_width(&usages);
+    try testing.expectEqual(6, width);
+    var buffer: [128]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    for (&usages) |*u| {
+        try u.write_line(&writer, width);
+        try writer.writeByte('\n');
+    }
+    try testing.expectEqualStrings(
+        \\/:      50% (10GB free / 20GB)
+        \\trunk:  80% (20GB free / 100GB)
+        \\/média: 80% (20GB free / 100GB)
+        \\
+    , writer.buffered());
 }
 
 test "the tooltip is in the order of the mount points" {
