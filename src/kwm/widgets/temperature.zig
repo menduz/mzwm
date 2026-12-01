@@ -11,8 +11,6 @@ const fmt = std.fmt;
 const mem = std.mem;
 const Io = std.Io;
 
-const posix = @import("posix");
-
 const common = @import("common.zig");
 const script = @import("script.zig");
 const thermal = @import("thermal.zig");
@@ -50,20 +48,11 @@ pub fn start_nvidia_smi(cfg: anytype, data: *Data, process: *script.Data) void {
 /// Read the output of nvidia-smi. Return true when it stopped: `data` then
 /// has its GPUs and `process` is null.
 pub fn read_nvidia_smi(data: *Data, process: *script.Data) bool {
-    const p = if (process.*) |*p| p else return false;
-
-    var buffer: [1024]u8 = undefined;
-    while (true) {
-        const n = posix.read(p.fd, &buffer) catch |err| switch (err) {
-            error.WouldBlock => return false,
-            else => 0,
-        };
-        if (n == 0) break;
-        p.line.appendSlice(ctx.gpa, buffer[0..n]) catch break;
-    }
+    var output = script.read_to_end(process) orelse return false;
+    defer output.deinit(ctx.gpa);
 
     data.gpu_count = 0;
-    var lines = mem.splitScalar(u8, p.line.items, '\n');
+    var lines = mem.splitScalar(u8, output.items, '\n');
     while (lines.next()) |line| {
         if (data.gpu_count == max_gpus) break;
         const gpu = thermal.parse_nvidia_smi(line) orelse continue;
@@ -71,10 +60,6 @@ pub fn read_nvidia_smi(data: *Data, process: *script.Data) bool {
         data.gpus[data.gpu_count] = .init(thermal.nvidia_smi_device, @intCast(data.gpu_count), gpu.millidegrees, "nvidia", gpu.name);
         data.gpu_count += 1;
     }
-
-    posix.close(p.fd);
-    p.line.deinit(ctx.gpa);
-    process.* = null;
     return true;
 }
 

@@ -98,6 +98,29 @@ pub fn stop(data: *Data) void {
 }
 
 
+/// Read the output of a command that runs to its end (nvidia-smi, zfs
+/// list). When the command stopped, return all its output and set `data`
+/// to null. The caller frees the output. null: the command runs.
+pub fn read_to_end(data: *Data) ?std.ArrayList(u8) {
+    const process = if (data.*) |*p| p else return null;
+
+    var buffer: [1024]u8 = undefined;
+    while (true) {
+        const n = posix.read(process.fd, &buffer) catch |err| switch (err) {
+            error.WouldBlock => return null,
+            else => 0,
+        };
+        if (n == 0) break;
+        process.line.appendSlice(ctx.gpa, buffer[0..n]) catch break;
+    }
+
+    posix.close(process.fd);
+    const output = process.line;
+    data.* = null;
+    return output;
+}
+
+
 /// Read the output of the command. Parse the newest complete line into
 /// `out`, and return true when there was one. When the command stops,
 /// `data` becomes null.
