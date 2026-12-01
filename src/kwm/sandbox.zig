@@ -14,17 +14,37 @@
 //!
 //! kwm does not read the environment of the process. The program can change
 //! it. SANDBOX_NAME and SANDBOX_COLOR are only for the programs in the
-//! sandbox, for example the shell prompt. Thus a run without a scope
-//! (SANDBOX_NO_SCOPE) is on the host for kwm.
+//! sandbox, for example the shell prompt.
+//!
+//! kwm then verifies the cgroup with a second source: the Wayland security
+//! context of the client (wp_security_context_v1). The sandbox launcher
+//! gives each sandbox a Wayland socket with a security context: the engine
+//! `engine` and the app ID <name>. The compositor knows the clients of that
+//! socket, and a client cannot change its security context. river sends it
+//! to kwm (protocol/river-window-security-context-v1.xml).
+//! `verify` compares the two sources:
+//!
+//! - A process in the sandbox <name> must have the security context of
+//!   <name>.
+//! - A process on the host, or a process whose cgroup kwm cannot read, must
+//!   have no security context.
 //!
 //! The bar, the title bar, the border and the label of the window then show
 //! the sandbox. A window on the host shows no name: only its border has the
 //! color of the host. Refer to sandbox_label.zig.
 //!
+//! When the two sources do not agree, the window shows a red warning
+//! "!!! <name>" in place of the name, and its tooltip tells what each source
+//! gives. Examples: a program of a sandbox with the Wayland socket of the
+//! host, or a run without a scope (SANDBOX_NO_SCOPE) that opens a window. A
+//! river without that protocol gives no security contexts: then each window
+//! of a sandbox shows the warning, because kwm cannot verify its cgroup.
+//!
 //! `zig build test` runs the tests below.
 
 const std = @import("std");
 const fmt = std.fmt;
+const Io = std.Io;
 const mem = std.mem;
 const testing = std.testing;
 
@@ -122,6 +142,115 @@ pub fn resolve(allocator: mem.Allocator, cgroup: []const u8, json: ?[]const u8) 
         info.color = color_of(host);
     }
     return info;
+}
+
+
+/// The Wayland security context of the client of a window, from river. A
+/// value that the sandbox engine did not set is null.
+pub const SecurityContext = struct {
+    engine: ?[]const u8 = null,
+    app_id: ?[]const u8 = null,
+    instance_id: ?[]const u8 = null,
+};
+
+/// What the compositor tells about the security context of a client.
+pub const Wayland = union(enum) {
+    /// The compositor does not give the security contexts.
+    unknown,
+    /// The client has no security context.
+    none,
+    context: SecurityContext,
+};
+
+/// The sandbox engine of the sandbox launcher of mzde, in its security
+/// contexts (sandboxes/src/wayland.rs of mzde).
+pub const engine = "mzde.sandboxes";
+
+/// The color of the warning of a window whose cgroup and security context
+/// do not agree. It is not dim when the window does not have the focus.
+pub const warning_color: u32 = 0xff0000ff;
+
+
+/// The cgroup (`info`, null: kwm cannot read it) and the Wayland security
+/// context of a client agree. Refer to the description at the top of this
+/// file.
+pub fn verify(info: ?Info, wayland: Wayland) bool {
+    const sandbox_info = info orelse return wayland != .context;
+    if (sandbox_info.host) return wayland != .context;
+
+    const context = switch (wayland) {
+        .context => |c| c,
+        .unknown, .none => return false,
+    };
+    const context_engine = context.engine orelse return false;
+    const app_id = context.app_id orelse return false;
+    return mem.eql(u8, context_engine, engine) and mem.eql(u8, app_id, sandbox_info.name);
+}
+
+
+/// Write the label of a window whose two sources do not agree: "!!!" and
+/// the sandbox name that each source gives. Two different names have "≠"
+/// between them.
+pub fn write_warning_label(w: *Io.Writer, info: ?Info, wayland: Wayland) !void {
+    try w.writeAll("!!!");
+    const cgroup_name: ?[]const u8 = if (info) |i| (if (i.host) null else i.name) else null;
+    if (cgroup_name) |name| try w.print(" {s}", .{ name });
+
+    const context = switch (wayland) {
+        .context => |c| c,
+        .unknown, .none => return,
+    };
+    if (cgroup_name) |name| {
+        if (context.app_id) |app_id| if (mem.eql(u8, app_id, name)) return;
+        try w.writeAll(" \u{2260}");
+    }
+    try w.writeByte(' ');
+    try write_value(w, context.app_id orelse "?", label_max);
+}
+
+
+/// Write the tooltip of a window whose two sources do not agree: what each
+/// source gives. `pid` is the process of the client.
+pub fn write_warning(w: *Io.Writer, info: ?Info, wayland: Wayland, pid: i32) !void {
+    try w.writeAll("!!! kwm cannot verify the sandbox of this window\n\n");
+
+    try w.print("cgroup of process {}: ", .{ pid });
+    if (info) |i| {
+        if (i.host) {
+            try w.writeAll("host, in no sandbox slice\n");
+        } else {
+            try w.print("sandbox {s}\n", .{ i.name });
+        }
+    } else {
+        try w.writeAll("unknown, kwm cannot read it\n");
+    }
+
+    try w.writeAll("Wayland security context: ");
+    switch (wayland) {
+        .unknown => try w.writeAll("unknown, the compositor does not give it"),
+        .none => try w.writeAll("none"),
+        .context => |c| {
+            try w.writeAll("app ID ");
+            try write_value(w, c.app_id orelse "(none)", tooltip_max);
+            try w.writeAll(", engine ");
+            try write_value(w, c.engine orelse "(none)", tooltip_max);
+            try w.writeAll(", instance ");
+            try write_value(w, c.instance_id orelse "(none)", tooltip_max);
+        },
+    }
+}
+
+const label_max = 32;
+const tooltip_max = 64;
+
+/// Write a value of a security context. A program on the host can give any
+/// text: write at most `max` bytes, and "?" for each byte that is not
+/// printable ASCII.
+fn write_value(w: *Io.Writer, value: []const u8, max: usize) !void {
+    for (value[0..@min(value.len, max)]) |c| {
+        try w.writeByte(if (c > ' ' and c < 0x7f) c else '?');
+    }
+    if (value.len > max) try w.writeAll("...");
 }
 
 
@@ -235,6 +364,13 @@ pub fn dim(color: u32) u32 {
     const g = (color >> 16) & 0xff;
     const b = (color >> 8) & 0xff;
     return ((r / 2) << 24) | ((g / 2) << 16) | ((b / 2) << 8) | (color & 0xff);
+}
+
+
+/// The color of the name of a sandbox: dim when the window does not have the
+/// focus. A warning is never dim.
+pub fn name_color(color: u32, focused: bool, warning: bool) u32 {
+    return if (focused or warning) color else dim(color);
 }
 
 
@@ -396,6 +532,82 @@ test "resolve: only the cgroup gives a sandbox" {
     // A cgroup v1 line does not give a sandbox. The process is on the host.
     const info = resolve(arena.allocator(), "1:name=systemd:/sandbox.slice/sandbox-work.slice/a.scope\n0::/app.slice/a.scope\n", test_config).?;
     try testing.expect(info.host);
+}
+
+const test_work_info: Info = .{ .name = "work", .color = 0x3a7d44ff };
+const test_host_info: Info = .{ .name = "host", .color = 0x808080ff, .host = true };
+const test_work_context: Wayland = .{ .context = .{ .engine = engine, .app_id = "work", .instance_id = "work-1234" } };
+
+test "verify: a sandbox needs the security context of the same sandbox" {
+    try testing.expect(verify(test_work_info, test_work_context));
+    // No security context: for example the Wayland socket of the host.
+    try testing.expect(!verify(test_work_info, .none));
+    // The compositor does not give the security contexts.
+    try testing.expect(!verify(test_work_info, .unknown));
+    // An other sandbox, an other engine, or values that are not set.
+    try testing.expect(!verify(test_work_info, .{ .context = .{ .engine = engine, .app_id = "web" } }));
+    try testing.expect(!verify(test_work_info, .{ .context = .{ .engine = "org.flatpak", .app_id = "work" } }));
+    try testing.expect(!verify(test_work_info, .{ .context = .{ .engine = engine } }));
+    try testing.expect(!verify(test_work_info, .{ .context = .{ .app_id = "work" } }));
+}
+
+test "verify: the host needs no security context" {
+    try testing.expect(verify(test_host_info, .none));
+    try testing.expect(verify(test_host_info, .unknown));
+    try testing.expect(!verify(test_host_info, test_work_context));
+    try testing.expect(!verify(test_host_info, .{ .context = .{} }));
+    // kwm cannot read the cgroup.
+    try testing.expect(verify(null, .none));
+    try testing.expect(verify(null, .unknown));
+    try testing.expect(!verify(null, test_work_context));
+}
+
+fn expect_label(expected: []const u8, info: ?Info, wayland: Wayland) !void {
+    var buffer: [128]u8 = undefined;
+    var w: Io.Writer = .fixed(&buffer);
+    try write_warning_label(&w, info, wayland);
+    try testing.expectEqualStrings(expected, w.buffered());
+}
+
+test "write_warning_label: the names of the two sources" {
+    try expect_label("!!! work", test_work_info, .none);
+    try expect_label("!!! work", test_work_info, .unknown);
+    try expect_label("!!! work", test_host_info, test_work_context);
+    try expect_label("!!! work", null, test_work_context);
+    try expect_label("!!! work \u{2260} web", test_work_info, .{ .context = .{ .engine = engine, .app_id = "web" } });
+    // The same name from an other engine.
+    try expect_label("!!! work", test_work_info, .{ .context = .{ .engine = "org.flatpak", .app_id = "work" } });
+    try expect_label("!!! work \u{2260} ?", test_work_info, .{ .context = .{ .engine = engine } });
+    try expect_label("!!! ?", test_host_info, .{ .context = .{} });
+    // A long app ID, with a byte that is not printable.
+    const long = "a\nb" ++ "x" ++ "0123456789" ++ "0123456789" ++ "0123456789" ++ "0123456789";
+    try expect_label("!!! a?bx" ++ "0123456789" ++ "0123456789" ++ "01234567...", test_host_info, .{ .context = .{ .app_id = long } });
+}
+
+test "write_warning: what each source gives" {
+    var buffer: [512]u8 = undefined;
+    var w: Io.Writer = .fixed(&buffer);
+    try write_warning(&w, test_work_info, .none, 42);
+    try testing.expectEqualStrings(
+        \\!!! kwm cannot verify the sandbox of this window
+        \\
+        \\cgroup of process 42: sandbox work
+        \\Wayland security context: none
+    , w.buffered());
+
+    w = .fixed(&buffer);
+    try write_warning(&w, test_host_info, .{ .context = .{ .engine = engine, .app_id = "web" } }, 7);
+    try testing.expectEqualStrings(
+        \\!!! kwm cannot verify the sandbox of this window
+        \\
+        \\cgroup of process 7: host, in no sandbox slice
+        \\Wayland security context: app ID web, engine mzde.sandboxes, instance (none)
+    , w.buffered());
+
+    w = .fixed(&buffer);
+    try write_warning(&w, null, .unknown, 0);
+    try testing.expect(mem.indexOf(u8, w.buffered(), "cgroup of process 0: unknown, kwm cannot read it\n") != null);
+    try testing.expect(mem.indexOf(u8, w.buffered(), "Wayland security context: unknown, the compositor does not give it") != null);
 }
 
 test "dim and text_color" {

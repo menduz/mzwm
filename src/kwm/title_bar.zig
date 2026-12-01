@@ -43,6 +43,9 @@ const ctx = Context.get();
 pub const Sandbox = struct {
     name: []const u8,
     color: u32,
+    /// The cgroup and the security context do not agree: the name is the
+    /// warning, never dim. Refer to sandbox.zig.
+    warning: bool = false,
 };
 
 /// The values of a title bar. `render` draws again only for other values.
@@ -264,7 +267,7 @@ fn draw(self: *Self, bar: *Bar, state: State, icon: ?*pixman.Image) !void {
     // title color covers the title below the name and in the space before
     // the name.
     if (state.sandbox) |s| {
-        const bg = if (state.focused) s.color else sandbox.dim(s.color);
+        const bg = sandbox.name_color(s.color, state.focused, s.warning);
         const utf8 = try render_.utils.to_utf8(ctx.gpa, s.name);
         defer ctx.gpa.free(utf8);
         if (font.rasterize_text_run(utf8)) |run| {

@@ -35,7 +35,8 @@ let
   ]);
 
   # The pywayland modules of the virtual input protocols, for test-input.py,
-  # and of wlr-layer-shell, for test-layer.py. wayland.xml is necessary for
+  # of wlr-layer-shell, for test-layer.py, and of security-context-v1, for
+  # test-security-context.py. wayland.xml is necessary for
   # the types of the core protocol, xdg-shell.xml for wlr-layer-shell.
   # pywayland-scanner finds the directory of wayland.xml with pkg-config.
   protocols =
@@ -55,6 +56,7 @@ let
           ${wlr-protocols}/share/wlr-protocols/unstable/wlr-virtual-pointer-unstable-v1.xml \
           ${wlr-protocols}/share/wlr-protocols/unstable/wlr-layer-shell-unstable-v1.xml \
           ${wayland-protocols}/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml \
+          ${wayland-protocols}/share/wayland-protocols/staging/security-context/security-context-v1.xml \
           ${wlroots.src}/protocol/virtual-keyboard-unstable-v1.xml
       '';
 
@@ -106,6 +108,7 @@ let
         export TEST_PORTAL=${./test-portal.py}
         export TEST_CAPTIONS=${./test-captions.py}
         export TEST_TRAY=${./test-tray.py}
+        export TEST_SECURITY_CONTEXT=${./test-security-context.py}
         export TEST_DEFAULT_CONFIG=${../config.def.zon}
         export PYTHONPATH=${protocols}
         exec bash ${./. + "/test-${name}.sh"} "$@"
@@ -145,6 +148,7 @@ let
     layout-menu = mkTest "layout-menu";
     flex = mkTest "flex";
     overlay = mkTest "overlay";
+    sandbox-verify = mkTest "sandbox-verify";
   };
 in
 tests
@@ -167,5 +171,6 @@ tests
     layout-menu = mkCheck "layout-menu" "The mark of the selected tag shows the layout, and its menu selects the layout";
     flex = mkCheck "flex" "Super+= tiles one or two windows and arranges larger workspaces in floating columns";
     overlay = mkCheck "overlay" "Super down shows the band of the key bindings, and other modifiers filter it";
+    sandbox-verify = mkCheck "sandbox-verify" "A window whose cgroup and Wayland security context do not agree shows a red warning";
   };
 }

@@ -66,6 +66,9 @@ rwm_layer_shell: *river.LayerShellV1,
 /// null: the compositor has no wlr-layer-shell. Then the tooltip is a shell
 /// surface.
 zwlr_layer_shell: ?*zwlr.LayerShellV1,
+/// null: the compositor does not give the security contexts of the windows.
+/// Refer to sandbox.zig.
+rwm_security_context: ?*river.WindowSecurityContextV1,
 rwm_inputs: if (build_options.kwim_enabled) types.RiverInputs else void = if (build_options.kwim_enabled) .{} else {},
 
 // seperate layer between floating and nonfloating
@@ -130,6 +133,7 @@ pub fn init(
     rwm_xkb_bindings: *river.XkbBindingsV1,
     rwm_layer_shell: *river.LayerShellV1,
     zwlr_layer_shell: ?*zwlr.LayerShellV1,
+    rwm_security_context: ?*river.WindowSecurityContextV1,
     rwm_inputs: types.RiverInputs,
 ) !void {
     // initialize once
@@ -158,6 +162,7 @@ pub fn init(
         .rwm_xkb_bindings = rwm_xkb_bindings,
         .rwm_layer_shell = rwm_layer_shell,
         .zwlr_layer_shell = zwlr_layer_shell,
+        .rwm_security_context = rwm_security_context,
         .key_repeat = @as(KeyRepeat, undefined),
         .terminal_windows = .init(gpa),
         .output_states = .init(gpa),
@@ -195,6 +200,9 @@ pub fn init(
     }
 
     rwm.setListener(*Self, rwm_listener, &ctx);
+    if (rwm_security_context) |object| {
+        object.setListener(*Self, rwm_security_context_listener, &ctx);
+    }
     if (comptime build_options.kwim_enabled) {
         ctx.rwm_inputs = rwm_inputs;
 
@@ -247,6 +255,7 @@ pub fn deinit() void {
     ctx.rwm_xkb_bindings.destroy();
     ctx.rwm_layer_shell.destroy();
     if (ctx.zwlr_layer_shell) |zwlr_layer_shell| zwlr_layer_shell.destroy();
+    if (ctx.rwm_security_context) |object| object.destroy();
     @import("drop_preview.zig").deinit();
     ctx.layer_marker.deinit();
     ctx.wl_surface.destroy();
@@ -1541,6 +1550,28 @@ fn render_windows(self: *Self) void {
                 .below = self.layer_marker.rwm_shell_surface_node,
             });
         }
+    }
+}
+
+
+/// The security context of the client of a window. river sends it after the
+/// window event, before the next manage_start. Refer to sandbox.zig.
+fn rwm_security_context_listener(
+    _: *river.WindowSecurityContextV1,
+    event: river.WindowSecurityContextV1.Event,
+    _: *Self,
+) void {
+    switch (event) {
+        .security_context => |data| {
+            const rwm_window = data.window orelse return;
+            const window_data = rwm_window.getUserData() orelse return;
+            const window: *Window = @ptrCast(@alignCast(window_data));
+            window.set_security_context(.{
+                .engine = if (data.sandbox_engine) |s| mem.span(s) else null,
+                .app_id = if (data.app_id) |s| mem.span(s) else null,
+                .instance_id = if (data.instance_id) |s| mem.span(s) else null,
+            });
+        },
     }
 }
 

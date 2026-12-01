@@ -1162,7 +1162,7 @@ fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
         const text_w = render_.utils.str_width(self.font.font, name) catch break :draw_sandbox;
         const cell_w: i32 = @intCast(text_w + pad);
         const cell_x: i16 = @intCast(decoration.sandbox_name_x(start, end, cell_w, 0) orelse break :draw_sandbox);
-        const color = if (focused) label.color else sandbox.dim(label.color);
+        const color = sandbox.name_color(label.color, focused, label.warning);
         const sandbox_bg = render_.utils.color(color);
         const sandbox_fg = render_.utils.color(sandbox.text_color(color));
         var cell = [_]pixman.Rectangle16 {

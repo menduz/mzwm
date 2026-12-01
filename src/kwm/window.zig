@@ -131,8 +131,21 @@ close_requested_ms: ?i64 = null,
 app_id: ?[]const u8 = null,
 title: ?[]const u8 = null,
 /// The sandbox of the client, from its cgroup. null: no sandbox. Refer
-/// to sandbox.zig.
+/// to sandbox.zig. When the cgroup and the security context do not agree,
+/// it is the warning label ("!!! <name>").
 sandbox_name: ?[]const u8 = null,
+/// The tooltip of the warning, when the cgroup and the security context do
+/// not agree. null: they agree.
+sandbox_warning: ?[]const u8 = null,
+/// The sandbox of the cgroup when there is a warning, for the capabilities
+/// in the tooltip. null: the host, or no sandbox.
+sandbox_cgroup_name: ?[]const u8 = null,
+/// The Wayland security context of the client, from river. Refer to
+/// sandbox.zig.
+security_context: sandbox.Wayland = .unknown,
+/// kwm reads the sandbox again in the next manage sequence: the pid or the
+/// security context changed. river sends both before that manage sequence.
+sandbox_pending: bool = false,
 sandbox_color: u32 = sandbox.default_color,
 /// The GTK theme of the sandbox. The raised border uses its colors.
 sandbox_gtk_theme: ?[]const u8 = null,
@@ -232,6 +245,8 @@ pub fn create(rwm_window: *river.WindowV1, output: ?*Output) !*Self {
         .rwm_window = rwm_window,
         .rwm_window_node = rwm_window_node,
         .unhandled_events = try .initCapacity(ctx.gpa, 2),
+        // river sends the security context of a client that has one.
+        .security_context = if (ctx.rwm_security_context != null) .none else .unknown,
         .scroller_mfact =
             if (output) |o| o.scroller_mfact()
             else ctx.cfg.layout.scroller.mfact,
@@ -307,6 +322,7 @@ pub fn destroy(self: *Self) void {
     self.remove_sandbox_label();
     self.remove_title_bar();
     self.clear_sandbox();
+    self.clear_security_context();
 
     self.link.remove();
     self.flink.remove();
@@ -966,44 +982,108 @@ fn border_bevel(self: *const Self) config.Bevel {
 /// have `color`.
 pub fn border_color(self: *const Self, color: u32) u32 {
     if (self.sandbox_name == null) return color;
-    return if (self.border_focused) self.sandbox_color else sandbox.dim(self.sandbox_color);
+    return sandbox.name_color(self.sandbox_color, self.border_focused, self.sandbox_warning != null);
 }
 
 
-/// Read the sandbox of the client from its cgroup. Refer to sandbox.zig.
+/// Read the sandbox of the client from its cgroup, and verify it with the
+/// security context of the client. Refer to sandbox.zig.
 fn read_sandbox(self: *Self) void {
     self.clear_sandbox();
+    defer if (comptime build_options.bar_enabled) {
+        if (self.output) |output| output.bar.damage(.title);
+        // The label draws again: its name can change with the same color.
+        if (self.sandbox_label) |*label| label.drawn = null;
+    };
 
     var buffer: [sandbox.buffer_size]u8 = undefined;
-    const info = sandbox.read(self.pid, &buffer) orelse return;
+    const info = sandbox.read(self.pid, &buffer);
 
-    log.debug("<{*}> sandbox: {s}, color: 0x{x}", .{ self, info.name, info.color });
+    if (!sandbox.verify(info, self.security_context)) {
+        self.set_sandbox_warning(info) catch |err| {
+            log.err("<{*}> sandbox warning failed: {}", .{ self, err });
+        };
+        return;
+    }
 
-    self.sandbox_name = ctx.gpa.dupe(u8, info.name) catch return;
-    self.sandbox_color = info.color;
-    self.sandbox_has_label = info.has_label();
-    if (info.gtk_theme) |name| {
+    const i = info orelse return;
+    log.debug("<{*}> sandbox: {s}, color: 0x{x}", .{ self, i.name, i.color });
+
+    self.sandbox_name = ctx.gpa.dupe(u8, i.name) catch return;
+    self.sandbox_color = i.color;
+    self.sandbox_has_label = i.has_label();
+    if (i.gtk_theme) |name| {
         self.sandbox_gtk_theme = ctx.gpa.dupe(u8, name) catch null;
     }
-    if (info.gtk_theme_dark) |name| {
+    if (i.gtk_theme_dark) |name| {
         self.sandbox_gtk_theme_dark = ctx.gpa.dupe(u8, name) catch null;
     }
+}
 
-    if (comptime build_options.bar_enabled) {
-        if (self.output) |output| output.bar.damage(.title);
-    }
+
+/// The cgroup and the security context of the client do not agree: the
+/// window shows the warning label in the warning color, without the GTK
+/// theme of a sandbox.
+fn set_sandbox_warning(self: *Self, info: ?sandbox.Info) !void {
+    var label: std.Io.Writer.Allocating = .init(ctx.gpa);
+    defer label.deinit();
+    try sandbox.write_warning_label(&label.writer, info, self.security_context);
+    var warning: std.Io.Writer.Allocating = .init(ctx.gpa);
+    defer warning.deinit();
+    try sandbox.write_warning(&warning.writer, info, self.security_context, self.pid);
+
+    log.warn("<{*}> {s}: {s}", .{ self, label.written(), warning.written() });
+
+    self.sandbox_name = try label.toOwnedSlice();
+    self.sandbox_warning = try warning.toOwnedSlice();
+    self.sandbox_color = sandbox.warning_color;
+    self.sandbox_has_label = true;
+    if (info) |i| if (!i.host) {
+        self.sandbox_cgroup_name = try ctx.gpa.dupe(u8, i.name);
+    };
 }
 
 
 fn clear_sandbox(self: *Self) void {
     if (self.sandbox_name) |name| ctx.gpa.free(name);
+    if (self.sandbox_warning) |text| ctx.gpa.free(text);
+    if (self.sandbox_cgroup_name) |name| ctx.gpa.free(name);
     if (self.sandbox_gtk_theme) |name| ctx.gpa.free(name);
     if (self.sandbox_gtk_theme_dark) |name| ctx.gpa.free(name);
     self.sandbox_name = null;
+    self.sandbox_warning = null;
+    self.sandbox_cgroup_name = null;
     self.sandbox_gtk_theme = null;
     self.sandbox_gtk_theme_dark = null;
     self.sandbox_color = sandbox.default_color;
     self.sandbox_has_label = false;
+}
+
+
+/// The security context of the client, from river. kwm verifies the sandbox
+/// again in the next manage sequence.
+pub fn set_security_context(self: *Self, context: sandbox.SecurityContext) void {
+    self.clear_security_context();
+    self.security_context = .{ .context = .{
+        .engine = if (context.engine) |s| ctx.gpa.dupe(u8, s) catch null else null,
+        .app_id = if (context.app_id) |s| ctx.gpa.dupe(u8, s) catch null else null,
+        .instance_id = if (context.instance_id) |s| ctx.gpa.dupe(u8, s) catch null else null,
+    } };
+    self.sandbox_pending = true;
+}
+
+
+fn clear_security_context(self: *Self) void {
+    switch (self.security_context) {
+        .context => |c| {
+            if (c.engine) |s| ctx.gpa.free(s);
+            if (c.app_id) |s| ctx.gpa.free(s);
+            if (c.instance_id) |s| ctx.gpa.free(s);
+            // The compositor gives security contexts.
+            self.security_context = .none;
+        },
+        .unknown, .none => {},
+    }
 }
 
 
@@ -1045,7 +1125,8 @@ fn render_sandbox_label(self: *Self) void {
         &output.bar,
         name,
         self.sandbox_color,
-        self.border_focused,
+        // A warning is never dim.
+        self.border_focused or self.sandbox_warning != null,
         self.content_width,
         self.outline_inset(),
     );
@@ -1127,7 +1208,7 @@ fn render_title_bar(self: *Self) void {
 pub fn title_sandbox(self: *const Self) ?TitleBar.Sandbox {
     if (!self.sandbox_has_label) return null;
     const name = self.sandbox_name orelse return null;
-    return .{ .name = name, .color = self.sandbox_color };
+    return .{ .name = name, .color = self.sandbox_color, .warning = self.sandbox_warning != null };
 }
 
 
@@ -1579,6 +1660,11 @@ pub fn apply_rules(self: *Self) void {
 
 pub fn manage(self: *Self) void {
     log.debug("<{*}> managing, propose dimensions: (width: {}, height: {})", .{ self, self.width, self.height });
+
+    if (self.sandbox_pending) {
+        self.sandbox_pending = false;
+        self.read_sandbox();
+    }
 
     self.sync_maximized();
     self.sync_capabilities();
@@ -2085,7 +2171,9 @@ fn rwm_window_listener(rwm_window: *river.WindowV1, event: river.WindowV1.Event,
             log.debug("<{*}> unreliable pid: {}", .{ window, data.unreliable_pid });
 
             window.pid = data.unreliable_pid;
-            window.read_sandbox();
+            // The security context comes after this event. kwm verifies the
+            // sandbox in the next manage sequence.
+            window.sandbox_pending = true;
         },
         .presentation_hint => |data| {
             log.debug("<{*}> presentation_hint: {s}", .{ window, @tagName(data.hint) });

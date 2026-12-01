@@ -44,6 +44,7 @@ const Globals = struct {
     rwm_xkb_bindings: ?*river.XkbBindingsV1 = null,
     rwm_layer_shell: ?*river.LayerShellV1 = null,
     zwlr_layer_shell: ?*zwlr.LayerShellV1 = null,
+    rwm_security_context: ?*river.WindowSecurityContextV1 = null,
     rwm_inputs: kwm.RiverInputs = .{},
 };
 
@@ -151,6 +152,7 @@ pub fn main(init: process.Init) !void {
             rwm_xkb_bindings,
             rwm_layer_shell,
             globals.zwlr_layer_shell,
+            globals.rwm_security_context,
             globals.rwm_inputs,
         );
     }
@@ -187,6 +189,10 @@ fn registry_listener(registry: *wl.Registry, event: wl.Registry.Event, globals: 
                 // The tooltip of the bar is a layer surface. Refer to
                 // src/kwm/tooltip.zig.
                 globals.zwlr_layer_shell = registry.bind(global.name, zwlr.LayerShellV1, @min(global.version, 4)) catch return;
+            } else if (mem.orderZ(u8, global.interface, river.WindowSecurityContextV1.interface.name) == .eq) {
+                // The security contexts of the windows. Refer to
+                // src/kwm/sandbox.zig.
+                globals.rwm_security_context = registry.bind(global.name, river.WindowSecurityContextV1, 1) catch return;
             } else if (comptime build_options.kwim_enabled) {
                 if (mem.orderZ(u8, global.interface, river.InputManagerV1.interface.name) == .eq) {
                     globals.rwm_inputs.input_manager = registry.bind(global.name, river.InputManagerV1, 1) catch return;

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="river_window_security_context_v1">
+  <copyright>
+    SPDX-FileCopyrightText: © 2026 menduz
+    SPDX-License-Identifier: MIT
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to
+    deal in the Software without restriction, including without limitation the
+    rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+    sell copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+    IN THE SOFTWARE.
+  </copyright>
+
+  <description summary="the security context of the client of a window">
+    This protocol gives the river-window-management-v1 window manager the
+    security context (security-context-v1) of the client of each window. A
+    sandbox engine attaches a security context to a listening socket. The
+    compositor knows the clients that connect to that socket, and a client
+    cannot change its security context. The window manager can show the
+    sandbox of a window from this information.
+
+    The key words "must", "must not", "required", "shall", "shall not",
+    "should", "should not", "recommended", "may", and "optional" in this
+    document are to be interpreted as described in IETF RFC 2119.
+  </description>
+
+  <interface name="river_window_security_context_v1" version="1">
+    <description summary="security contexts of windows">
+      This global interface gives the security context of the client of each
+      window of the window manager.
+
+      Bind this global before the first manage sequence of the window
+      manager, in the same roundtrip as river_window_manager_v1. Then the
+      compositor sends a security_context event for each window with a
+      security context.
+
+      The compositor must not advertise this global to clients with a
+      security context.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the object">
+        This request indicates that the client will no longer use this
+        object. The compositor sends no more events on it.
+      </description>
+    </request>
+
+    <event name="security_context">
+      <description summary="the security context of the client of a window">
+        The client of the window has a security context with these values.
+        The sandbox engine sets them, see wp_security_context_v1. A value
+        that the engine did not set is null.
+
+        The compositor sends this event once, when it creates the
+        river_window_v1 object, before the manage_start event that follows
+        the window event. It does not send it for a window whose client has no
+        security context. Thus a window without this event before its first
+        manage_start event has no security context.
+
+        The window of an X11 client of the Xwayland server of the compositor
+        has no security context.
+      </description>
+      <arg name="window" type="object" interface="river_window_v1"/>
+      <arg name="sandbox_engine" type="string" allow-null="true"/>
+      <arg name="app_id" type="string" allow-null="true"/>
+      <arg name="instance_id" type="string" allow-null="true"/>
+    </event>
+  </interface>
+</protocol>

@@ -213,7 +213,10 @@ pub const Config = struct {
     /// The windows of a sandbox. A sandbox launcher starts a program in a
     /// systemd scope below "sandbox-<name>.slice". kwm then shows the name
     /// in the bar, and draws the border in the color of the sandbox from
-    /// /etc/sandboxes/config.json. Refer to sandbox.zig.
+    /// /etc/sandboxes/config.json. kwm verifies the cgroup with the Wayland
+    /// security context of the client: when they do not agree, the window
+    /// shows a red "!!! <name>" warning in place of the name. Refer to
+    /// sandbox.zig.
     sandbox: struct {
         /// Show a label with the name of the sandbox at the top right corner
         /// of each window of a sandbox. A window on the host has no label.

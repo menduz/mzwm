@@ -439,7 +439,7 @@ pub fn render() void {
         .sandbox => |s| blk: {
             const window = find_window(s.window) orelse return hide();
             const name = window.sandbox_name orelse return hide();
-            sandbox_info.write_of_process(ctx.gpa, &sandbox_text.writer, name, window.pid) catch |err| {
+            write_sandbox(&sandbox_text.writer, window, name) catch |err| {
                 log.err("sandbox tooltip failed: {}", .{ err });
                 return hide();
             };
@@ -469,6 +469,20 @@ pub fn deinit() void {
     target = null;
     visible = false;
     hide();
+}
+
+
+/// The tooltip of the sandbox of `window`, whose label is `name`. A window
+/// whose cgroup and security context do not agree shows the warning, then
+/// the capabilities of the sandbox of its cgroup. Refer to sandbox.zig.
+fn write_sandbox(w: *std.Io.Writer, window: *Window, name: []const u8) !void {
+    const warning = window.sandbox_warning orelse
+        return sandbox_info.write_of_process(ctx.gpa, w, name, window.pid);
+    try w.writeAll(warning);
+    if (window.sandbox_cgroup_name) |cgroup_name| {
+        try w.writeAll("\n\nthe sandbox of the cgroup:\n");
+        try sandbox_info.write_of_process(ctx.gpa, w, cgroup_name, window.pid);
+    }
 }
 
 
