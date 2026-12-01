@@ -180,6 +180,21 @@ When built with the `-Dkwim` option (defaults to `true`), `kwm` will call
 `kwim` at startup. You can also run `kwim` to list input devices or apply a
 single rule on demand.
 
+### Present a window
+
+river ignores xdg-activation, thus a program cannot ask for the focus of its
+window. With the tray, kwm has the name `io.github.menduz.kwm` on the session
+bus, and other programs can show and focus a window by its app ID:
+
+```sh
+busctl --user call io.github.menduz.kwm /io/github/menduz/kwm \
+    io.github.menduz.kwm.Windows PresentAppId s foot
+```
+
+The reply is `true` when kwm has a window with this app ID (of these windows,
+the window that had the focus last). When its output does not show the
+window, the output shows the first tag of the window.
+
 ## Acknowledgments
 Thanks to the following reference projects:
 

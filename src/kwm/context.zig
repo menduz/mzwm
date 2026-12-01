@@ -24,6 +24,7 @@ const utils = @import("utils.zig");
 const types = @import("types.zig");
 const drag_zig = @import("drag.zig");
 const nmaster_zig = @import("nmaster.zig");
+const present = @import("present.zig");
 const Seat = @import("seat.zig");
 const Output = @import("output.zig");
 const Window = @import("window.zig");
@@ -632,6 +633,34 @@ pub fn focused_window(self: *Self) ?*Window {
         }
     }
     return null;
+}
+
+
+/// Of the windows with the app ID `app_id`, the window that had the focus
+/// last. Refer to present.zig.
+pub fn window_with_app_id(self: *Self, app_id: []const u8) ?*Window {
+    var it = self.focus_stack.safeIterator(.forward);
+    while (it.next()) |window| {
+        if (present.matches(.{
+            .app_id = window.app_id,
+            .has_output = window.output != null,
+            .swallowed = window.swallowed_by != null,
+        }, app_id)) return window;
+    }
+    return null;
+}
+
+
+/// Show and focus the window of the request of present_bus.zig.
+fn present_requested(self: *Self) void {
+    const app_id = present.request.take() orelse return;
+    const window = self.window_with_app_id(app_id) orelse {
+        log.info("present {s}: the window is not there", .{ app_id });
+        return;
+    };
+    const output = window.output.?;
+    output.set_tag(present.output_tag(output.tag, window.tag, window.sticky));
+    self.focus(window, true);
 }
 
 
@@ -1460,6 +1489,10 @@ fn prepare_manage(self: *Self) void {
             window.handle_events();
         }
     }
+
+    // After the actions of the seats: the request of an other program
+    // comes last.
+    self.present_requested();
 
     if (self.cfg.single_tagset) single_tagset_blk: {
         const current_output = self.current_output

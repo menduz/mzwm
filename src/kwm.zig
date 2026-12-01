@@ -208,6 +208,7 @@ test {
     _ = @import("kwm/nmaster.zig");
     _ = @import("kwm/poll_timeout.zig");
     _ = @import("kwm/portal_setting.zig");
+    _ = @import("kwm/present.zig");
     _ = @import("kwm/refocus.zig");
     _ = @import("kwm/sandbox.zig");
     _ = @import("kwm/sandbox_info.zig");

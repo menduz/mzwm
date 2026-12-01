@@ -311,6 +311,7 @@ pub fn deinit() void {
     slots.clearAndFree(ctx.gpa);
     tray_menu.close();
     @import("settings_portal.zig").detach();
+    @import("present_bus.zig").detach();
     watcher = false;
     unique_name = "";
     bus = sd.sd_bus_flush_close_unref(bus);
@@ -587,6 +588,8 @@ fn open() !void {
 
     // The GTK theme of the desktop shares this connection.
     @import("settings_portal.zig").attach(b.?);
+    // The method PresentAppId also.
+    @import("present_bus.zig").attach(b.?);
 }
 
 
