@@ -313,6 +313,15 @@
         },
     },
 
+    // resize a window with the pointer or with the keys
+    .resize = .{
+        // a resize by the user (the border, pointer_resize, resize) does not make a window
+        // smaller than this, in logical pixels without the border and the title bar; a window
+        // that is smaller at the start keeps its size; a tiled column keeps this width too
+        .min_width = 200,
+        .min_height = 100,
+    },
+
     .auto_swallow = false,
 
     // .top: stack top

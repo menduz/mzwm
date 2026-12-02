@@ -29,6 +29,7 @@ const config = @import("config");
 const Context = @import("context.zig");
 const Window = @import("window.zig");
 const SolidColorComponent = @import("render/solid_color_component.zig");
+const border_resize = @import("border_resize.zig");
 
 const ctx = Context.get();
 
@@ -108,6 +109,22 @@ pub fn deinit(self: *Self) void {
     self.rwm_decoration.destroy();
     self.wp_viewport.destroy();
     self.wl_surface.destroy();
+}
+
+
+/// The edges of the border under the pointer at (`x`, `y`) on `surface`.
+/// null: `surface` is not a part of this border, or the pointer is not on
+/// the border. Refer to border_resize.zig.
+pub fn edges_at(self: *const Self, surface: *wl.Surface, x: i32, y: i32) ?border_resize.Edges {
+    const d = self.drawn orelse return null;
+    // The coordinates on a strip are relative to the strip.
+    const px, const py = if (surface == self.wl_surface) .{ x, y } else blk: {
+        for (&self.strips) |*strip| {
+            if (strip.wl_surface == surface) break :blk .{ x + strip.x, y + strip.y };
+        }
+        return null;
+    };
+    return border_resize.edges(px, py, d.width + 2 * d.border, d.height + d.top + 2 * d.border, d.border);
 }
 
 

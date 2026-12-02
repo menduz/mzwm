@@ -16,6 +16,9 @@ const ctx = Context.get();
 wl_surface: *wl.Surface,
 wl_subsurface: *wl.Subsurface,
 wp_viewport: *wp.Viewport,
+/// The position of the component on its parent, from the last `render`.
+x: i32 = 0,
+y: i32 = 0,
 
 
 pub fn init(self: *Self, parent: *wl.Surface) !void {
@@ -58,6 +61,8 @@ pub fn render(self: *Self, x: i32, y: i32, width: i32, height: i32, color: u32) 
     };
     defer wl_buffer.destroy();
 
+    self.x = x;
+    self.y = y;
     self.wl_subsurface.setPosition(x, y);
     self.wl_surface.attach(wl_buffer, 0, 0);
     self.wl_surface.damage(0, 0, width, height);

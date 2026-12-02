@@ -136,6 +136,7 @@ let
     bar = mkTest "bar";
     title-bar = mkTest "title-bar";
     drag = mkTest "drag";
+    border-resize = mkTest "border-resize";
     offscreen = mkTest "offscreen";
     tray = mkTest "tray";
     gauge = mkTest "gauge";
@@ -163,6 +164,7 @@ tests
     badge = mkCheck "badge" "A flashing badge changes between white text on a red fill and the text of the bar, at the same place";
     tray = mkCheck "tray" "The collapsed tray shows the symbolic items, the items that need attention, and all items under the pointer";
     drag = mkCheck "drag" "A drag of a window by its title bar makes it floating, and an edge of the output makes it tiled";
+    border-resize = mkCheck "border-resize" "A drag of the border resizes a floating window, and the column of a tiled window";
     offscreen = mkCheck "offscreen" "Floating windows can move and resize partly offscreen without losing their geometry";
     theme = mkCheck "theme" "kwm follows the GTK theme of the settings portal, also for the desktop color";
     deck = mkCheck "deck" "The stack of the deck layout is an accordion";

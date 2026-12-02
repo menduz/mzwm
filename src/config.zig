@@ -92,6 +92,19 @@ pub const Config = struct {
         } = .{},
     } = .{},
 
+    /// A resize of a window by the user: from the border, with the
+    /// pointer_resize binding, or with the resize binding. Refer to
+    /// src/kwm/border_resize.zig.
+    resize: struct {
+        /// The smallest size that a resize gives a window, in logical pixels,
+        /// without the border and the title bar. A window that is smaller at
+        /// the start of a resize (the client selected that size) keeps its
+        /// size. A column of a tiled window keeps this width (or this height,
+        /// with the master area at the top or at the bottom).
+        min_width: i32 = 200,
+        min_height: i32 = 100,
+    } = .{},
+
     auto_swallow: bool,
 
     default_attach_mode: meta.enum_struct(kwm.Layout.Type, kwm.WindowAttachMode),

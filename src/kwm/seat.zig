@@ -70,13 +70,21 @@ previous_focused: union(enum) {
 } = .none,
 /// Clear the focus once after a window closes. Refer to refocus.zig.
 refocus: refocus_zig.State = .{},
-/// A press on the title bar or on the border of this floating window, or on
-/// its title in the bar. The next manage sequence starts to move it, as the
-/// pointer_move binding does.
+/// A press on the title bar of this window, or on its title in the bar. The
+/// next manage sequence starts to move it, as the pointer_move binding does.
 decoration_move: ?struct {
     window: *Window,
     from_bar: bool = false,
 } = null,
+/// A press on the border of this window. The next manage sequence starts to
+/// resize it. Refer to border_resize.zig.
+decoration_resize: ?struct {
+    window: *Window,
+    direction: Window.ResizeDirection,
+} = null,
+/// The edges of the border under the pointer that the cursor shows. null:
+/// the cursor of kwm is the default cursor.
+border_cursor: ?Window.ResizeDirection = null,
 pointer_position: struct {
     x: i32 = 0,
     y: i32 = 0,
@@ -175,36 +183,42 @@ pub fn toggle_bindings(self: *Self, mode: []const u8, flag: bool) void {
 }
 
 
+fn resize_shape(direction: Window.ResizeDirection) wp.CursorShapeDeviceV1.Shape {
+    return
+        if (direction.horizontal == null)
+            switch (direction.vertical.?) {
+                .forward => .s_resize,
+                .reverse => .n_resize,
+            }
+        else if (direction.vertical == null)
+            switch (direction.horizontal.?) {
+                .forward => .e_resize,
+                .reverse => .w_resize,
+            }
+        else
+            switch (direction.vertical.?) {
+                .forward => switch (direction.horizontal.?) {
+                    .forward => .se_resize,
+                    .reverse => .sw_resize,
+                },
+                .reverse => switch (direction.horizontal.?) {
+                    .forward => .ne_resize,
+                    .reverse => .nw_resize,
+                },
+            };
+}
+
+
 pub fn op_start(self: *Self, @"type": union(enum) { move, resize: Window.ResizeDirection }) void {
     log.debug("<{*}> op begin", .{ self });
 
     if (self.cursor_shape_device) |cursor_shape_device| {
         cursor_shape_device.setShape(0, switch (@"type") {
             .move => .move,
-            .resize => |direction|
-                if (direction.horizontal == null)
-                    switch (direction.vertical.?) {
-                        .forward => .s_resize,
-                        .reverse => .n_resize,
-                    }
-                else if (direction.vertical == null)
-                    switch (direction.horizontal.?) {
-                        .forward => .e_resize,
-                        .reverse => .w_resize,
-                    }
-                else
-                    switch (direction.vertical.?) {
-                        .forward => switch (direction.horizontal.?) {
-                            .forward => .se_resize,
-                            .reverse => .sw_resize,
-                        },
-                        .reverse => switch (direction.horizontal.?) {
-                            .forward => .ne_resize,
-                            .reverse => .nw_resize,
-                        },
-                    }
+            .resize => |direction| resize_shape(direction),
         });
     }
+    self.border_cursor = null;
 
     self.rwm_seat.opStartPointer();
 }
@@ -216,6 +230,7 @@ pub fn op_end(self: *Self) void {
     if (self.cursor_shape_device) |cursor_shape_device| {
         cursor_shape_device.setShape(0, .default);
     }
+    self.border_cursor = null;
 
     self.rwm_seat.opEnd();
 }
@@ -231,6 +246,13 @@ pub fn manage(self: *Self) void {
         self.decoration_move = null;
         self.window_interaction(move.window);
         move.window.prepare_move(.{ .start = .{ .seat = self, .from_bar = move.from_bar } });
+    }
+
+    // A press on the border of a window resizes it.
+    if (self.decoration_resize) |resize| {
+        self.decoration_resize = null;
+        self.window_interaction(resize.window);
+        resize.window.prepare_resize(.{ .start = .{ .seat = self, .direction = resize.direction } });
     }
 
     // TODO: https://codeberg.org/river/river/issues/1317
@@ -586,14 +608,19 @@ fn handle_actions(self: *Self) void {
             .resize => |data| {
                 if (ctx.focused_window()) |window| {
                     window.ensure_floating();
+                    // The limits of a resize by the user, and only the
+                    // directions that the client lets change. Refer to
+                    // border_resize.zig.
                     switch (data.step) {
-                        .horizontal => |offset| {
-                            window.move(window.x-@divFloor(offset, 2), null);
-                            window.resize(window.width+offset, null);
+                        .horizontal => |offset| if (!window.size_hint.fixed_width()) {
+                            const width = window.user_size(.horizontal, window.width, offset);
+                            window.move(window.x-@divFloor(width-window.width, 2), null);
+                            window.resize(width, null);
                         },
-                        .vertical => |offset| {
-                            window.move(null, window.y-@divFloor(offset, 2));
-                            window.resize(null, window.height+offset);
+                        .vertical => |offset| if (!window.size_hint.fixed_height()) {
+                            const height = window.user_size(.vertical, window.height, offset);
+                            window.move(null, window.y-@divFloor(height-window.height, 2));
+                            window.resize(null, height);
                         }
                     }
                 }
@@ -1044,38 +1071,47 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                         );
                     }
                 },
+                .column_resize => |op_data| {
+                    if (op_data.seat == seat) {
+                        window.set_column_mfact(op_data.layout, op_data.plan.mfact(op_data.start_mfact, data.dx, data.dy));
+                    }
+                },
                 .resize => |op_data| {
                     if (op_data.seat == seat) {
+                        // The limits of a resize by the user. Refer to
+                        // border_resize.zig.
+                        const new_width =
+                            if (op_data.direction.horizontal) |direction|
+                                window.user_size(.horizontal, op_data.start_width, switch (direction) {
+                                    .forward => data.dx,
+                                    .reverse => -data.dx,
+                                })
+                            else null;
+                        const new_height =
+                            if (op_data.direction.vertical) |direction|
+                                window.user_size(.vertical, op_data.start_height, switch (direction) {
+                                    .forward => data.dy,
+                                    .reverse => -data.dy,
+                                })
+                            else null;
+
+                        // The left or the top edge moves, and the opposite
+                        // edge stays: also at a limit of the size.
                         const new_x =
                             if (op_data.direction.horizontal) |direction|
                                 switch (direction) {
                                     .forward => null,
-                                    .reverse => op_data.start_x + data.dx,
+                                    .reverse => op_data.start_x + op_data.start_width - new_width.?,
                                 }
                             else null;
                         const new_y =
                             if (op_data.direction.vertical) |direction|
                                 switch (direction) {
                                     .forward => null,
-                                    .reverse => op_data.start_y + data.dy,
+                                    .reverse => op_data.start_y + op_data.start_height - new_height.?,
                                 }
                             else null;
                         window.move(new_x, new_y);
-
-                        const new_width =
-                            if (op_data.direction.horizontal) |direction|
-                                op_data.start_width + switch (direction) {
-                                    .forward => data.dx,
-                                    .reverse => -data.dx,
-                                }
-                            else null;
-                        const new_height =
-                            if (op_data.direction.vertical) |direction|
-                                op_data.start_height + switch (direction) {
-                                    .forward => data.dy,
-                                    .reverse => -data.dy,
-                                }
-                            else null;
                         window.resize(new_width, new_height);
                     }
                 }
@@ -1099,7 +1135,7 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                             );
                         }
                     },
-                    .resize => |data| {
+                    inline .resize, .column_resize => |data| {
                         if (data.seat == seat) {
                             window.prepare_resize(.stop);
                         }
@@ -1282,11 +1318,13 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
                 if (SandboxLabel.pointer_button(surface, pressed)) return;
             }
 
-            // The title bar or the border of a floating window, or the title
-            // bar of a tiled window: a press moves the window in the next
-            // manage sequence. A release before it ends the move.
+            // The title bar of a window: a press moves the window in the
+            // next manage sequence. The border of a window: a press resizes
+            // the window in the next manage sequence. A release before it
+            // ends the move or the resize.
             if (!pressed) {
                 seat.decoration_move = null;
+                seat.decoration_resize = null;
                 return;
             }
 
@@ -1308,6 +1346,14 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
             var it = ctx.windows.safeIterator(.forward);
             while (it.next()) |window| {
                 if (!window.owns_decoration(surface)) continue;
+                // Refer to border_resize.zig.
+                if (window.border_edges(surface, seat.pointer_surface_x, seat.pointer_surface_y)) |edges| {
+                    if (window.border_resize_edges(edges)) |direction| {
+                        seat.decoration_resize = .{ .window = window, .direction = direction };
+                        ctx.manage_dirty(@src());
+                    }
+                    break;
+                }
                 if (decoration_zig.drag_moves(.{
                     .floating = !window.managed_by_layout(),
                     .maximized = window.maximize,
@@ -1328,14 +1374,17 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
                 cursor_shape_device.setShape(0, .default);
             }
 
+            seat.border_cursor = null;
             seat.pointer_surface = data.surface;
             seat.pointer_surface_x = data.surface_x.toInt();
             seat.pointer_surface_y = data.surface_y.toInt();
+            seat.hover_border();
             seat.hover_widget();
         },
         .motion => |data| {
             seat.pointer_surface_x = data.surface_x.toInt();
             seat.pointer_surface_y = data.surface_y.toInt();
+            seat.hover_border();
             seat.hover_widget();
         },
         .leave => {
@@ -1343,6 +1392,7 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
                 if (seat.pointer_surface) |surface| TitleBar.pointer_leave(surface);
             }
             seat.pointer_surface = null;
+            seat.border_cursor = null;
             seat.hover_widget();
         },
         .axis => |data| {
@@ -1386,6 +1436,30 @@ fn widget_under_pointer(self: *const Self) ?tooltip.Target {
         .pointer_x = self.pointer_position.x,
         .pointer_y = self.pointer_position.y,
     };
+}
+
+
+/// The edges that a press on the border under the pointer resizes. null: the
+/// pointer is not on a border, or the press does not resize.
+fn border_under_pointer(self: *const Self) ?Window.ResizeDirection {
+    const surface = self.pointer_surface orelse return null;
+    var it = ctx.windows.safeIterator(.forward);
+    while (it.next()) |window| {
+        const edges = window.border_edges(surface, self.pointer_surface_x, self.pointer_surface_y) orelse continue;
+        return window.border_resize_edges(edges);
+    }
+    return null;
+}
+
+
+/// The cursor on the border of a window shows the edges that a press
+/// resizes. Refer to border_resize.zig.
+fn hover_border(self: *Self) void {
+    const cursor_shape_device = self.cursor_shape_device orelse return;
+    const direction = self.border_under_pointer();
+    if (std.meta.eql(direction, self.border_cursor)) return;
+    self.border_cursor = direction;
+    cursor_shape_device.setShape(0, if (direction) |d| resize_shape(d) else .default);
 }
 
 

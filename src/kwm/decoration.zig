@@ -104,11 +104,13 @@ pub fn csd_margin(margin: i32, border: i32, raised: bool, outline: bool) i32 {
 }
 
 
-/// A press on the title bar or on the border of a floating window moves the
-/// window, as the pointer_move binding does. A press on the title bar of a
-/// tiled window also starts a move, when `tiled_moves` is true: the window
-/// becomes floating after a distance (refer to drag.zig). A maximized or
-/// fullscreen window does not move.
+/// A press on the title bar of a floating window moves the window, as the
+/// pointer_move binding does. A press on the title bar of a tiled window also
+/// starts a move, when `tiled_moves` is true: the window becomes floating
+/// after a distance (refer to drag.zig). A maximized or fullscreen window does
+/// not move. A press on the border resizes the window: refer to
+/// border_resize.zig. A press on the decoration out of the border and out of
+/// the title bar moves a floating window.
 pub fn drag_moves(window: struct {
     floating: bool,
     maximized: bool,

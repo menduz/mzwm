@@ -10,6 +10,7 @@ const Context = @import("../context.zig");
 const Output = @import("../output.zig");
 const Layout = @import("../layout.zig");
 const Window = @import("../window.zig");
+const border_resize = @import("../border_resize.zig");
 
 pub const Direction = enum {
     horizontal,
@@ -58,8 +59,9 @@ pub fn arrange(self: *const Self, output: *Output) !void {
     const window_num: i32 = @intCast(windows.items.len);
     const nmaster = @min(window_num, self.nmaster);
     const nstack = window_num - self.nmaster;
-    const n_left_stack: i32 = if (nstack <= 0) 0 else if (nstack == 1) 1 else @divFloor(nstack, 2);
-    const n_right_stack: i32 = if (nstack <= 0) 0 else nstack - n_left_stack;
+    const stacks = border_resize.centered_stacks(nstack);
+    const n_left_stack = stacks.left;
+    const n_right_stack = stacks.right;
 
     const half_gap = @divFloor(self.inner_gap, 2);
 

@@ -250,14 +250,17 @@ expect_caption_at() {
   failed=1
 }
 
-# A drag on the title bar or on the border of a floating window moves it.
+# A drag on the title bar of a floating window moves it. A drag on the
+# border resizes a window (test-border-resize.sh), but the size of f is fixed:
+# the window does not move and keeps its size.
 read -r fx fy _ <<<"$(floating_caption "$work/floating.png")"
 drag $((fx + 40)) $((fy + 9)) $((fx + 140)) $((fy + 59))
 expect_caption_at $((fx + 100)) $((fy + 50)) "a drag on the title bar moves the floating window"
 # The flat border of 2 pixels is at the left of the caption.
 fx=$((fx + 100)) fy=$((fy + 50))
 drag $((fx - 1)) $((fy + 40)) $((fx - 61)) $((fy + 40))
-expect_caption_at $((fx - 60)) "$fy" "a drag on the border moves the floating window"
+expect_caption_at "$fx" "$fy" "a drag on the border of a window of fixed size does not move it"
+expect_state f " width=300 height=200$" "a drag on the border of a window of fixed size does not resize it"
 
 if [ "$failed" -ne 0 ]; then
   echo "kwm-test-title-bar: the log of kwm:" >&2

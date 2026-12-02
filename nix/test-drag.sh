@@ -39,58 +39,6 @@ field() {
   sed -E "s/.* $2=([^ ]+).*/\1/" "$work/$1.state"
 }
 
-# captions <png> <rrggbb> [<rrggbb> <width>]: each caption of the color, one
-# line "x y rows" for each, from the top. A caption is a run of rows with a
-# horizontal run of at least 50 pixels of the color. With a second color, the caption is a
-# gradient from the first color to the second one over <width> pixels (the
-# caption of the focused window).
-captions() {
-  python3 - "$@" <<'PY'
-import sys
-from PIL import Image
-image = Image.open(sys.argv[1]).convert("RGB")
-def rgb(hex_color):
-    return tuple(int(hex_color[i:i + 2], 16) for i in (0, 2, 4))
-def gradient(a, b, x, span):
-    return tuple(ca + ((cb - ca) * x + span // 2) // span for ca, cb in zip(a, b))
-if len(sys.argv) > 3:
-    start, end, span = rgb(sys.argv[2]), rgb(sys.argv[3]), int(sys.argv[4]) - 1
-    wanted = {gradient(start, end, x, span) for x in range(span + 1)}
-else:
-    wanted = {rgb(sys.argv[2])}
-pixels = image.load()
-width, height = image.size
-# The longest horizontal run of the color in a row, as (left, length). A
-# border of another window can have the color too, thus the run is the
-# caption, not the leftmost pixel.
-def longest(y):
-    best, start = (0, 0), None
-    for x in range(width + 1):
-        if x < width and pixels[x, y] in wanted:
-            if start is None:
-                start = x
-        elif start is not None:
-            if x - start > best[1]:
-                best = (start, x - start)
-            start = None
-    return best
-# A caption is a run of rows whose runs of 50 pixels or more overlap. The
-# title text cuts some rows: the caption starts at the smallest left end.
-runs = []
-group = None
-for y in range(height + 1):
-    left, length = longest(y) if y < height else (0, 0)
-    if length >= 50 and group is not None and left < group[1] and left + length > group[0]:
-        group = [min(group[0], left), max(group[1], left + length), group[2]]
-        continue
-    if group is not None and y - group[2] >= 10:
-        runs.append((group[0], group[2], y - group[2]))
-    group = [left, left + length, y] if length >= 50 else None
-for run in runs:
-    print(*run)
-PY
-}
-
 # focused_caption <name>: the caption of the focused window <name>, as
 # "x y".
 focused_caption() {

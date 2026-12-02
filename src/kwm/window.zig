@@ -16,6 +16,7 @@ const utils = @import("utils.zig");
 const types = @import("types.zig");
 const Seat = @import("seat.zig");
 const Output = @import("output.zig");
+const Layout = @import("layout.zig");
 const Context = @import("context.zig");
 const CustomBorder = @import("custom_border.zig");
 const RaisedBorder = @import("raised_border.zig");
@@ -29,6 +30,7 @@ const SandboxLabel = if (build_options.bar_enabled) @import("sandbox_label.zig")
 const TitleBar = if (build_options.bar_enabled) @import("title_bar.zig") else void;
 const decoration_zig = @import("decoration.zig");
 const drag_zig = @import("drag.zig");
+const border_resize = @import("border_resize.zig");
 const force_close = @import("force_close.zig");
 
 pub const Decoration = enum {
@@ -42,10 +44,7 @@ pub const Edge = enum {
     left,
     right,
 };
-pub const ResizeDirection = struct {
-    horizontal: ?types.Direction,
-    vertical: ?types.Direction,
-};
+pub const ResizeDirection = border_resize.Edges;
 
 const MoveState = union(enum) {
     const Data = struct {
@@ -186,6 +185,8 @@ width: i32 = 0,
 height: i32 = 0,
 min_width: i32 = 1,
 min_height: i32 = 1,
+/// The last size hints of the client. Refer to border_resize.zig.
+size_hint: border_resize.SizeHint = .{},
 scroller_mfact: f32 = undefined,
 scroller_x: ?union(enum) {
     x: i32,
@@ -227,6 +228,14 @@ operator: union(enum) {
         start_width: i32,
         start_height: i32,
         direction: ResizeDirection,
+        seat: *Seat,
+    },
+    /// A resize of a tiled window: the `mfact` of the layout changes. Refer
+    /// to border_resize.zig.
+    column_resize: struct {
+        layout: Layout.Type,
+        plan: border_resize.Plan,
+        start_mfact: f32,
         seat: *Seat,
     },
 } = .none,
@@ -279,6 +288,9 @@ pub fn destroy(self: *Self) void {
             // refocus.zig.
             if (seat.decoration_move) |pressed| {
                 if (pressed.window == self) seat.decoration_move = null;
+            }
+            if (seat.decoration_resize) |pressed| {
+                if (pressed.window == self) seat.decoration_resize = null;
             }
 
             seat.refocus.window_closed(switch (seat.previous_focused) {
@@ -1394,6 +1406,132 @@ pub fn toggle_sticky(self: *Self) void {
 }
 
 
+/// The edges of the border of this window under the pointer at (`x`, `y`)
+/// on `surface`. null: `surface` is not a part of the border of this window,
+/// or the pointer is not on the border.
+pub fn border_edges(self: *const Self, surface: *wl.Surface, x: i32, y: i32) ?ResizeDirection {
+    const raised = if (self.raised_border) |*raised| raised else return null;
+    return raised.edges_at(surface, x, y);
+}
+
+
+/// The edges that a press on the `edges` of the border resizes. A floating
+/// window resizes from the edges that its client lets move. A tiled window
+/// resizes its column, from the edge that faces the next column. null: the
+/// press does not resize the window. Refer to border_resize.zig.
+pub fn border_resize_edges(self: *Self, edges: ResizeDirection) ?ResizeDirection {
+    if (self.maximize or self.fullscreen != .none) return null;
+    if (!self.managed_by_layout()) return border_resize.resizable(edges, self.size_hint);
+    const column = self.column_plan(edges) orelse return null;
+    return column.plan.direction();
+}
+
+
+/// The size of a floating window in one direction after a resize of `delta`
+/// pixels by the user from `start`. Refer to border_resize.zig.
+pub fn user_size(self: *const Self, axis: border_resize.Axis, start: i32, delta: i32) i32 {
+    return switch (axis) {
+        .horizontal => border_resize.size(start, delta, ctx.cfg.resize.min_width, self.size_hint.min_width, self.size_hint.max_width),
+        .vertical => border_resize.size(start, delta, ctx.cfg.resize.min_height, self.size_hint.min_height, self.size_hint.max_height),
+    };
+}
+
+
+/// The minimum of a column of a tiled layout, along `axis`: the minimum size
+/// of the configuration, with the border and the title bar.
+fn min_column(axis: border_resize.Axis) i32 {
+    const border = 2 * @max(0, ctx.cfg.border.width);
+    return switch (axis) {
+        .horizontal => ctx.cfg.resize.min_width + border,
+        .vertical => ctx.cfg.resize.min_height + border + @as(i32, if (ctx.cfg.title_bar) decoration_zig.height else 0),
+    };
+}
+
+
+/// The resize of the column of this tiled window from its `edges`, with the
+/// layout and its `mfact` now. null: the layout has no columns, or the edges
+/// do not face the next column. Refer to border_resize.zig.
+pub fn column_plan(self: *Self, edges: ResizeDirection) ?struct {
+    layout: Layout.Type,
+    plan: border_resize.Plan,
+    mfact: f32,
+} {
+    const output = self.output orelse return null;
+
+    // The place of this window in the tiled windows, in the order of the
+    // layouts.
+    var index: ?i32 = null;
+    var count: i32 = 0;
+    var it = ctx.windows.safeIterator(.forward);
+    while (it.next()) |window| {
+        if (!window.is_visible_in(output) or window.floating) continue;
+        if (window == self) index = count;
+        count += 1;
+    }
+    const i = index orelse return null;
+
+    const width = output.exclusive_width();
+    const height = output.exclusive_height();
+    switch (output.current_layout()) {
+        .tile => |tile| {
+            // The same space as layout/tile.zig.
+            const gap = Layout.outer_gap(tile.outer_gap, @intCast(count));
+            const usable = @max(0, switch (tile.master_location) {
+                .left, .right => width,
+                .top, .bottom => height,
+            } - 2 * gap);
+            const column_gap = @min(@max(0, tile.inner_gap), usable);
+            const plan = border_resize.tile(tile.master_location, i < tile.nmaster, count > tile.nmaster, edges, usable - column_gap, min_column(switch (tile.master_location) {
+                .left, .right => .horizontal,
+                .top, .bottom => .vertical,
+            })) orelse return null;
+            return .{ .layout = .tile, .plan = plan, .mfact = tile.mfact };
+        },
+        .deck => |deck| {
+            // The same space as layout/deck.zig.
+            const gap = Layout.outer_gap(deck.outer_gap, @intCast(count));
+            const usable = @max(0, switch (deck.master_location) {
+                .left, .right => width,
+                .top, .bottom => height,
+            } - 2 * gap);
+            // Each column also has half of the gap.
+            const plan = border_resize.tile(deck.master_location, i < deck.nmaster, count > deck.nmaster, edges, usable, min_column(switch (deck.master_location) {
+                .left, .right => .horizontal,
+                .top, .bottom => .vertical,
+            }) + @divFloor(@max(0, deck.inner_gap), 2)) orelse return null;
+            return .{ .layout = .deck, .plan = plan, .mfact = deck.mfact };
+        },
+        .centered_master => |centered| {
+            // The same space as layout/centered_master.zig.
+            const gap = Layout.outer_gap(centered.outer_gap, @intCast(count));
+            const axis: border_resize.Axis, const usable = switch (centered.direction) {
+                .horizontal => .{ .horizontal, @max(0, width - 2 * gap) },
+                .vertical => .{ .vertical, @max(0, height - 2 * gap) },
+            };
+            const stacks = border_resize.centered_stacks(count - centered.nmaster);
+            const column = border_resize.centered_column(i, centered.nmaster, stacks.right);
+            // The master column has half of the gap at each side.
+            const plan = border_resize.centered(axis, column, stacks.left, stacks.right, edges, usable, min_column(axis) + @max(0, centered.inner_gap)) orelse return null;
+            return .{ .layout = .centered_master, .plan = plan, .mfact = centered.mfact };
+        },
+        else => return null,
+    }
+}
+
+
+/// Set the `mfact` of the layout of a column resize. The layout of the
+/// output can change during the resize: then nothing changes.
+pub fn set_column_mfact(self: *Self, layout: Layout.Type, mfact: f32) void {
+    const output = self.output orelse return;
+    switch (output.current_layout()) {
+        inline .tile, .deck, .centered_master => |current, tag| {
+            if (tag == layout) current.mfact = mfact;
+        },
+        else => {},
+    }
+}
+
+
 // if the window is managed by any layout
 pub fn managed_by_layout(self: *const Self) bool {
     return
@@ -1601,8 +1739,24 @@ pub fn handle_events(self: *Self) void {
                 log.debug("<{*}> managing resize, state: {s}", .{ self, @tagName(state) });
 
                 switch (state) {
-                    .start => |data| {
-                        data.seat.op_start(.{ .resize = data.direction });
+                    .start => |data| if (self.managed_by_layout()) {
+                        // A tiled window resizes its column, or does not
+                        // resize. Refer to border_resize.zig.
+                        if (self.column_plan(data.direction)) |column| {
+                            data.seat.op_start(.{ .resize = column.plan.direction() });
+                            self.rwm_window.informResizeStart();
+                            self.operator = .{
+                                .column_resize = .{
+                                    .layout = column.layout,
+                                    .plan = column.plan,
+                                    .start_mfact = column.mfact,
+                                    .seat = data.seat,
+                                },
+                            };
+                        }
+                    } else if (border_resize.resizable(data.direction, self.size_hint)) |direction| {
+                        // Only the edges that the client lets move.
+                        data.seat.op_start(.{ .resize = direction });
                         self.rwm_window.informResizeStart();
                         self.operator = .{
                             .resize = .{
@@ -1610,14 +1764,14 @@ pub fn handle_events(self: *Self) void {
                                 .start_y = self.y,
                                 .start_width = self.width,
                                 .start_height = self.height,
-                                .direction = data.direction,
+                                .direction = direction,
                                 .seat = data.seat,
                             },
                         };
                     },
                     .stop => {
                         switch (self.operator) {
-                            .resize => |op_data| {
+                            inline .resize, .column_resize => |op_data| {
                                 op_data.seat.op_end();
                                 self.rwm_window.informResizeEnd();
                             },
@@ -2065,6 +2219,12 @@ fn rwm_window_listener(rwm_window: *river.WindowV1, event: river.WindowV1.Event,
 
             window.min_width = @max(window.min_width, data.min_width);
             window.min_height = @max(window.min_height, data.min_height);
+            window.size_hint = .{
+                .min_width = data.min_width,
+                .max_width = data.max_width,
+                .min_height = data.min_height,
+                .max_height = data.max_height,
+            };
 
             // make small fixed-zise child windows to be floating, for
             // software doesn't use xdg_toplevel.set_parent
@@ -2147,7 +2307,13 @@ fn rwm_window_listener(rwm_window: *river.WindowV1, event: river.WindowV1.Event,
         .pointer_resize_requested => |data| {
             log.debug("<{*}> pointer resize requested: {*}", .{ window, data.seat });
 
-            if (window.managed_by_layout()) return;
+            const direction: ResizeDirection = .{
+                .horizontal = if (data.edges.right) .forward else (if (data.edges.left) .reverse else null),
+                .vertical = if (data.edges.bottom) .forward else (if (data.edges.top) .reverse else null),
+            };
+            // A tiled window resizes its column, from the edge that faces
+            // the next column. Refer to border_resize.zig.
+            if (window.managed_by_layout() and window.column_plan(direction) == null) return;
 
             if (data.seat) |rwm_seat| {
                 const seat: *Seat = @ptrCast(
@@ -2156,10 +2322,7 @@ fn rwm_window_listener(rwm_window: *river.WindowV1, event: river.WindowV1.Event,
                 window.prepare_resize(.{
                     .start = .{
                         .seat = seat,
-                        .direction = .{
-                            .horizontal = if (data.edges.right) .forward else (if (data.edges.left) .reverse else null),
-                            .vertical = if (data.edges.bottom) .forward else (if (data.edges.top) .reverse else null),
-                        }
+                        .direction = direction,
                     }
                 });
             }
