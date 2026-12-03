@@ -317,6 +317,25 @@ no_line "^closed $(id hover) " "no expiry while the pointer is on the notificati
 input move 400 400
 expect_line "^closed $(id hover) 1$" "it expires after the pointer leaves" 4
 
+# A replace (for example a new progress) while the pointer is on the
+# notification: the pointer is still on it, no expiry.
+send notify hover-replaced Hover timeout=1500
+sleep 0.6
+input move 1000 40
+sleep 0.3
+send notify hover-replaced2 Hover\\s2 replaces="$(id hover-replaced)" timeout=1500
+no_line "^closed $(id hover-replaced) " "no expiry after a replace while the pointer is on the notification" 3
+input move 400 400
+expect_line "^closed $(id hover-replaced) 1$" "it expires after the pointer leaves" 4
+
+# A notification that shows below the pointer, and the pointer does not move.
+input move 1000 40
+sleep 0.3
+send notify hover-still Still timeout=1500
+no_line "^closed $(id hover-still) " "no expiry for a notification that shows below the pointer" 3
+input move 400 400
+expect_line "^closed $(id hover-still) 1$" "it expires after the pointer leaves" 4
+
 # The pause: the notifications wait; the sound plays once.
 send set-paused true
 send notify paused Paused

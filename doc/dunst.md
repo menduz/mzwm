@@ -279,7 +279,9 @@ sets a timer for the next change (4.8).
 - Timeout 0: never.
 - The pointer is over the notification: not expired, and its start time is
   now, so the full timeout starts again when the pointer leaves. Per
-  notification (dunst: for all, the pointer over its one window).
+  notification (dunst: for all, the pointer over its one window). The queue
+  keeps the ID below the pointer: a replace (the same ID, for example a new
+  progress) stays below the pointer and does not expire.
 - Else expired when now − start > timeout (strict).
 
 ### 4.6 Pause (F-4.6)

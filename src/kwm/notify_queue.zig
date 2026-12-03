@@ -140,11 +140,9 @@ pub const Notification = struct {
     redisplayed: bool = false,
     /// Its sound played.
     sounded: bool = false,
-    /// The pointer is on it: it does not expire.
-    hovered: bool = false,
     /// The pointer was on it once: a critical one does not flash after that
     /// (notify_colors.zig). A replace is a new notification and flashes
-    /// again, as its sound plays again.
+    /// again, as its sound plays again, but not while the pointer is on it.
     seen: bool = false,
     /// A click closes it in the next update.
     closing: ?Reason = null,
@@ -328,6 +326,10 @@ pub const Queue = struct {
     sounds: std.ArrayList(u32) = .empty,
     /// The lists changed since the last `clean`.
     dirty: bool = false,
+    /// The ID of the displayed notification below the pointer: it does not
+    /// expire. The queue keeps the ID, not a flag of the notification, so
+    /// that a replace (the same ID) keeps it.
+    hovered: ?u32 = null,
 
     pub fn init(gpa: Allocator) Queue {
         return .{ .gpa = gpa };
@@ -484,7 +486,7 @@ pub const Queue = struct {
     }
 
     fn push_history(self: *Queue, n: *Notification) void {
-        n.hovered = false;
+        if (self.hovered == n.id) self.hovered = null;
         n.closing = null;
         if (self.history.items.len >= constants.history_length) {
             const oldest = self.history.orderedRemove(0);
@@ -533,10 +535,10 @@ pub const Queue = struct {
     pub fn hover(self: *Queue, id: ?u32, now: i64) void {
         for (self.displayed.items) |n| {
             const on = if (id) |i| n.id == i else false;
-            if (n.hovered and !on) n.start = now;
-            n.hovered = on;
+            if (self.hovered == n.id and !on) n.start = now;
             if (on) n.seen = true;
         }
+        self.hovered = id;
     }
 
     pub fn set_paused(self: *Queue, paused: bool) void {
@@ -622,8 +624,9 @@ pub const Queue = struct {
                 _ = self.close(n.id, reason);
                 continue;
             }
-            if (n.hovered) {
+            if (self.hovered == n.id) {
                 n.start = now;
+                n.seen = true;
             } else if (n.timeout > 0 and now - n.start > n.timeout) {
                 _ = self.close(n.id, .expired);
                 continue;
@@ -666,7 +669,7 @@ pub const Queue = struct {
 
     fn show_now(self: *Queue, n: *Notification, now: i64) void {
         n.start = now;
-        n.hovered = false;
+        if (self.hovered == n.id) self.hovered = null;
         self.play(n);
         self.dirty = true;
         self.insert_sorted(&self.displayed, n) catch n.destroy(self.gpa);
@@ -677,7 +680,7 @@ pub const Queue = struct {
     pub fn next_change(self: *const Queue, now: i64) ?i64 {
         var next: ?i64 = null;
         for (self.displayed.items) |n| {
-            if (n.timeout > 0 and !n.hovered) {
+            if (n.timeout > 0 and self.hovered != n.id) {
                 const at = n.start + n.timeout + 1;
                 next = if (next) |t| @min(t, at) else at;
             }
@@ -857,6 +860,31 @@ test "the pointer on a notification stops its timeout until it leaves" {
     try testing.expectEqual(@as(usize, 0), q.displayed.items.len);
 }
 
+test "a replace keeps the pointer on the notification: no expiry" {
+    var q: Queue = .init(testing.allocator);
+    defer q.deinit();
+    _ = try q.notify(.{ .summary = "a", .expire_timeout = 1000 }, 0, 0);
+    q.update(0);
+    q.hover(1, 500);
+    try testing.expectEqual(@as(u32, 1), try q.notify(.{ .summary = "b", .replaces_id = 1, .expire_timeout = 1000 }, 600, 0));
+    q.update(5000);
+    try testing.expectEqual(@as(usize, 1), q.displayed.items.len);
+    try testing.expect(q.find(1).?.seen);
+    q.hover(null, 6000);
+    q.update(7001);
+    try testing.expectEqual(@as(usize, 0), q.displayed.items.len);
+}
+
+test "a closed notification is not below the pointer when it shows again" {
+    var q: Queue = .init(testing.allocator);
+    defer q.deinit();
+    _ = try q.notify(.{ .summary = "a", .expire_timeout = 1000 }, 0, 0);
+    q.update(0);
+    q.hover(1, 10);
+    try testing.expect(q.close(1, .dismissed));
+    try testing.expect(q.hovered == null);
+}
+
 test "D-4: the pause holds all, the sound plays once" {
     var q: Queue = .init(testing.allocator);
     defer q.deinit();
@@ -925,7 +953,7 @@ test "the pointer on a notification marks it seen, also after it leaves" {
     q.hover(1, 10);
     q.hover(null, 20);
     try testing.expect(q.find(1).?.seen);
-    try testing.expect(!q.find(1).?.hovered);
+    try testing.expect(q.hovered == null);
     try testing.expect(!q.find(2).?.seen);
 }
 
