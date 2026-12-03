@@ -1,0 +1,655 @@
+//! The displayed notifications: a layer surface for each one, on the
+//! overlay layer, at the top right of its output, below the bar. Refer to
+//! doc/dunst.md, sections 7, 8, 10 and 11, and to notify_constants.zig.
+//!
+//! - A notification gets the output with the focus when it shows first, and
+//!   stays there. Each output has its own column of notifications.
+//! - The text: the indicators, the summary in bold, the body with its
+//!   markup, and the age (notify_text.zig), wrapped to the width.
+//! - The colors of the urgency and of the GTK theme, or of the hints of the
+//!   client. A notification of a sandbox has a tag at its top right corner:
+//!   the name of the sandbox on its color, as sandbox_label.zig.
+//! - With more notifications than the limit, the last row is "(N more)".
+//! - The buttons of the pointer act when they go up: left, the action of
+//!   the notification and then close it; middle, close all; right, close
+//!   it. While the pointer is on a notification, it does not expire.
+//!
+//! Shell surfaces change only in a render sequence: `request_render` asks
+//! for one, and `render` makes all changes.
+
+const std = @import("std");
+const mem = std.mem;
+const log = std.log.scoped(.notify_view);
+
+const wayland = @import("wayland");
+const wl = wayland.client.wl;
+const wp = wayland.client.wp;
+const zwlr = wayland.client.zwlr;
+const pixman = @import("pixman");
+const fcft = @import("fcft");
+
+const utils = @import("utils.zig");
+const render_ = @import("render.zig");
+const Context = @import("context.zig");
+const Output = @import("output.zig");
+const Bar = @import("bar.zig");
+const theme = @import("theme.zig");
+const sandbox = @import("sandbox.zig");
+const icons = @import("icons.zig");
+const tray_menu = @import("tray_menu.zig");
+const types = @import("types.zig");
+const constants = @import("notify_constants.zig");
+const text = @import("notify_text.zig");
+const queue_zig = @import("notify_queue.zig");
+const notify = @import("notify.zig");
+
+const ctx = Context.get();
+
+/// The ID of the view of the "(N more)" row.
+const more_id = 0;
+
+const View = struct {
+    id: u32,
+    output: *Output,
+    wl_surface: *wl.Surface,
+    layer: *zwlr.LayerSurfaceV1,
+    wp_viewport: *wp.Viewport,
+    configured: bool = false,
+    /// The compositor closed the layer surface: a new view takes its place.
+    closed: bool = false,
+    buffers: [2]render_.Buffer = .{ .{}, .{} },
+    /// The height of the last draw, in logical pixels.
+    height: i32 = 0,
+    seen: bool = false,
+
+    fn create(id: u32, output: *Output) !*View {
+        const layer_shell = ctx.zwlr_layer_shell orelse return error.NoLayerShell;
+        const wl_output = output.wl_output orelse return error.NoOutput;
+        const self = try ctx.gpa.create(View);
+        errdefer ctx.gpa.destroy(self);
+        const wl_surface = try ctx.wl_compositor.createSurface();
+        errdefer wl_surface.destroy();
+        const wp_viewport = try ctx.wp_viewporter.getViewport(wl_surface);
+        errdefer wp_viewport.destroy();
+        const layer = try layer_shell.getLayerSurface(wl_surface, wl_output, .overlay, "kwm-notification");
+        self.* = .{
+            .id = id,
+            .output = output,
+            .wl_surface = wl_surface,
+            .layer = layer,
+            .wp_viewport = wp_viewport,
+        };
+        layer.setListener(*View, layer_listener, self);
+        layer.setAnchor(.{ .top = true, .right = true });
+        layer.setExclusiveZone(-1);
+        layer.setKeyboardInteractivity(.none);
+        layer.setSize(constants.width, 1);
+        wl_surface.commit();
+        return self;
+    }
+
+    fn destroy(self: *View) void {
+        self.layer.destroy();
+        self.wp_viewport.destroy();
+        self.wl_surface.destroy();
+        self.buffers[0].deinit();
+        self.buffers[1].deinit();
+        ctx.gpa.destroy(self);
+    }
+
+    fn next_buffer(self: *View) ?*render_.Buffer {
+        for (&self.buffers) |*buffer| {
+            if (!buffer.busy) {
+                buffer.occupy();
+                return buffer;
+            }
+        }
+        return null;
+    }
+};
+
+
+fn layer_listener(layer: *zwlr.LayerSurfaceV1, event: zwlr.LayerSurfaceV1.Event, view: *View) void {
+    switch (event) {
+        .configure => |data| {
+            layer.ackConfigure(data.serial);
+            if (!view.configured) {
+                view.configured = true;
+                request_render();
+            }
+        },
+        // The compositor closed the surface: the next render makes a new
+        // view.
+        .closed => {
+            view.closed = true;
+            request_render();
+        },
+    }
+}
+
+
+var views: std.ArrayList(*View) = .empty;
+var dirty = false;
+/// The view under the pointer, by ID.
+var hovered: ?u32 = null;
+
+
+pub fn request_render() void {
+    dirty = true;
+    ctx.manage_dirty(@src());
+}
+
+
+pub fn needs_render() bool {
+    return dirty;
+}
+
+
+pub fn deinit() void {
+    for (views.items) |v| v.destroy();
+    views.clearAndFree(ctx.gpa);
+    fonts_deinit();
+}
+
+
+/// An output goes away: its views go.
+pub fn forget(output: *Output) void {
+    var i: usize = 0;
+    while (i < views.items.len) {
+        if (views.items[i].output == output) {
+            views.orderedRemove(i).destroy();
+        } else i += 1;
+    }
+    request_render();
+}
+
+
+fn find_view(id: u32) ?*View {
+    for (views.items) |v| if (v.id == id) return v;
+    return null;
+}
+
+
+fn output_alive(output: *Output) bool {
+    var it = ctx.outputs.safeIterator(.forward);
+    while (it.next()) |o| if (o == output) return true;
+    return false;
+}
+
+
+fn target_output() ?*Output {
+    if (ctx.current_output) |o| return o;
+    var it = ctx.outputs.safeIterator(.forward);
+    return it.next();
+}
+
+
+/// Call in each render sequence.
+pub fn render() void {
+    if (!dirty) return;
+    dirty = false;
+    const q = notify.queue();
+    const t = notify.now();
+
+    for (views.items) |v| v.seen = false;
+
+    // The next free y of each output, in logical pixels.
+    var columns: std.AutoHashMapUnmanaged(*Output, i32) = .empty;
+    defer columns.deinit(ctx.gpa);
+
+    for (q.displayed.items) |n| place_view(n.id, n, &columns, t);
+    const hidden = q.hidden();
+    if (hidden > 0) place_view(more_id, null, &columns, t);
+
+    // The views of notifications that do not show go away.
+    var i: usize = 0;
+    while (i < views.items.len) {
+        if (!views.items[i].seen) {
+            const v = views.orderedRemove(i);
+            if (hovered == v.id) hovered = null;
+            v.destroy();
+        } else i += 1;
+    }
+}
+
+
+fn place_view(id: u32, n: ?*queue_zig.Notification, columns: *std.AutoHashMapUnmanaged(*Output, i32), t: i64) void {
+    var view = find_view(id);
+    if (view) |v| if (v.closed or !output_alive(v.output)) {
+        _ = views.swapRemove(mem.indexOfScalar(*View, views.items, v).?);
+        v.destroy();
+        view = null;
+    };
+    if (view == null) {
+        const output = target_output() orelse return;
+        const v = View.create(id, output) catch |err| {
+            log.err("create the surface of notification {} failed: {}", .{ id, err });
+            return;
+        };
+        views.append(ctx.gpa, v) catch {
+            v.destroy();
+            return;
+        };
+        view = v;
+    }
+    const v = view.?;
+    v.seen = true;
+
+    const output = v.output;
+    const bar = &output.bar;
+    const top = top_margin(output);
+    const entry = columns.getOrPut(ctx.gpa, output) catch return;
+    if (!entry.found_existing) entry.value_ptr.* = top;
+    const y = entry.value_ptr.*;
+
+    if (v.configured) {
+        draw(v, bar, n, y, t) catch |err| log.err("draw notification {} failed: {}", .{ id, err });
+    }
+    entry.value_ptr.* = y + v.height + constants.gap;
+}
+
+
+/// The space above the first notification: below a bar at the top.
+fn top_margin(output: *Output) i32 {
+    const bar = &output.bar;
+    if (ctx.cfg.bar.position == .top and !bar.hidden) return bar.height(true) + constants.gap;
+    return constants.gap;
+}
+
+
+// The fonts: the bar font, and its bold, italic and bold italic forms.
+
+const FontSet = struct {
+    scale: u32,
+    bold: render_.Font,
+    italic: render_.Font,
+    bold_italic: render_.Font,
+};
+
+var font_sets: std.ArrayList(FontSet) = .empty;
+
+fn fonts_deinit() void {
+    for (font_sets.items) |*f| {
+        f.bold.deinit();
+        f.italic.deinit();
+        f.bold_italic.deinit();
+    }
+    font_sets.clearAndFree(ctx.gpa);
+}
+
+fn font_set(scale: u32) ?*FontSet {
+    for (font_sets.items) |*f| if (f.scale == scale) return f;
+    var buffer: [512]u8 = undefined;
+    const base = ctx.cfg.bar.font;
+    var set: FontSet = .{ .scale = scale, .bold = undefined, .italic = undefined, .bold_italic = undefined };
+    set.bold.init(std.fmt.bufPrint(&buffer, "{s}:weight=bold", .{ base }) catch return null, scale) catch return null;
+    set.italic.init(std.fmt.bufPrint(&buffer, "{s}:slant=italic", .{ base }) catch return null, scale) catch {
+        set.bold.deinit();
+        return null;
+    };
+    set.bold_italic.init(std.fmt.bufPrint(&buffer, "{s}:weight=bold:slant=italic", .{ base }) catch return null, scale) catch {
+        set.bold.deinit();
+        set.italic.deinit();
+        return null;
+    };
+    font_sets.append(ctx.gpa, set) catch return null;
+    return &font_sets.items[font_sets.items.len - 1];
+}
+
+const Fonts = struct {
+    regular: *const render_.Font,
+    set: ?*const FontSet,
+
+    fn pick(self: *const Fonts, style: text.Style) *const render_.Font {
+        const set = self.set orelse return self.regular;
+        if (style.bold and style.italic) return &set.bold_italic;
+        if (style.bold) return &set.bold;
+        if (style.italic) return &set.italic;
+        return self.regular;
+    }
+
+    fn width(context: *const anyopaque, style: text.Style, str: []const u8) u32 {
+        const self: *const Fonts = @ptrCast(@alignCast(context));
+        const utf32 = render_.utils.to_utf8(ctx.gpa, str) catch return 0;
+        defer ctx.gpa.free(utf32);
+        const run = self.pick(style).rasterize_text_run(utf32) orelse return 0;
+        defer run.destroy();
+        return render_.utils.text_width(run);
+    }
+};
+
+
+// The colors.
+
+const Colors = struct { bg: u32, fg: u32, frame: u32, highlight: u32 };
+
+fn colors_of(n: ?*const queue_zig.Notification) Colors {
+    var c: Colors = .{
+        .bg = constants.fallback_bg,
+        .fg = constants.fallback_fg,
+        .frame = constants.fallback_frame,
+        .highlight = constants.highlight,
+    };
+    const note = n orelse return themed(c);
+    if (note.urgency == .critical) {
+        c = .{ .bg = constants.critical_bg, .fg = constants.critical_fg, .frame = constants.critical_frame, .highlight = constants.highlight };
+    } else c = themed(c);
+    if (note.colors.bg) |v| c.bg = v;
+    if (note.colors.fg) |v| c.fg = v;
+    if (note.colors.frame) |v| c.frame = v;
+    if (note.colors.highlight) |v| c.highlight = v;
+    return c;
+}
+
+/// The colors of the title bar of the active window in the GTK theme, as
+/// dunst-theme gave them to dunst.
+fn themed(fallback: Colors) Colors {
+    const bg = theme.color("active_color_1") orelse return fallback;
+    const fg = theme.color("active_text_color") orelse return fallback;
+    return .{ .bg = bg, .fg = fg, .frame = text.lighten(bg, constants.frame_lighten_percent), .highlight = fallback.highlight };
+}
+
+
+fn fill(buffer: *render_.Buffer, color: u32, x: i32, y: i32, w: i32, h: i32) void {
+    if (w <= 0 or h <= 0) return;
+    const c = render_.utils.color(color);
+    var rect = [_]pixman.Rectangle16{.{ .x = @intCast(x), .y = @intCast(y), .width = @intCast(w), .height = @intCast(h) }};
+    _ = pixman.Image.fillRectangles(.src, buffer.image, &c, 1, &rect);
+}
+
+
+/// The spans of the text of `n`: the indicators, the summary in bold, the
+/// body, and the age.
+fn display_spans(a: mem.Allocator, n: *const queue_zig.Notification, t: i64) ![]text.Span {
+    var spans: std.ArrayList(text.Span) = .empty;
+    var buffer: [32]u8 = undefined;
+    const prefix = text.indicators(&buffer, n.valid and n.actions.len > 0, n.urls.len > 0, n.dup_count);
+    if (prefix.len > 0) try spans.append(a, .{ .text = try a.dupe(u8, prefix) });
+    if (n.summary.len > 0) try spans.append(a, .{ .text = n.summary, .style = .{ .bold = true } });
+
+    // The body, without the white space at its end (dunst g_strchomp).
+    var body_end = n.spans.len;
+    while (body_end > 0 and mem.trim(u8, n.spans[body_end - 1].text, " \t\r\n").len == 0) body_end -= 1;
+    if (body_end > 0) {
+        if (n.summary.len > 0) try spans.append(a, .{ .text = "\n" });
+        for (n.spans[0..body_end], 0..) |span, k| {
+            const s = if (k == body_end - 1) mem.trimEnd(u8, span.text, " \t\r\n") else span.text;
+            try spans.append(a, .{ .text = s, .style = span.style });
+        }
+    }
+    const shown_at = n.timestamp - @mod(n.timestamp, 1000);
+    const age = text.age(&buffer, t - shown_at, constants.show_age_after);
+    if (age.len > 0) try spans.append(a, .{ .text = try a.dupe(u8, age) });
+    return spans.items;
+}
+
+
+fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64) !void {
+    const scale = bar.scale;
+    const px = struct {
+        fn of(value: i32, s: u32) i32 {
+            return @max(1, utils.logical2physics(i32, value, s));
+        }
+    }.of;
+    var arena: std.heap.ArenaAllocator = .init(ctx.gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const fonts: Fonts = .{ .regular = &bar.font, .set = font_set(scale) };
+    const line_h: i32 = bar.font.height();
+    const w = px(constants.width, scale);
+    const border = px(constants.border, scale);
+    const pad = px(constants.padding, scale);
+    // The "(N more)" row has the colors of the first waiting notification.
+    const q = notify.queue();
+    const colors = colors_of(n orelse if (q.waiting.items.len > 0) q.waiting.items[0] else null);
+
+    // The content.
+    const has_progress = if (n) |note| note.progress != null else false;
+    const progress_h = if (has_progress) px(constants.progress_height, scale) + pad else 0;
+    const icon = if (n) |note| icon_of(note, px(constants.icon_size, scale)) else null;
+    const icon_size = if (icon != null) px(constants.icon_size, scale) else 0;
+    const text_x = border + pad + (if (icon != null) icon_size + pad else 0);
+    const text_w: u32 = @intCast(@max(1, w - text_x - pad - border));
+
+    const spans: []const text.Span = if (n) |note| try display_spans(a, note, t) else blk: {
+        var buf: [32]u8 = undefined;
+        const more = try std.fmt.bufPrint(&buf, "({} more)", .{ q.hidden() });
+        const s = try a.alloc(text.Span, 1);
+        s[0] = .{ .text = try a.dupe(u8, more) };
+        break :blk s;
+    };
+    const max_text_h = px(constants.max_height, scale) - 2 * pad - 2 * border - progress_h;
+    const max_lines: usize = @intCast(@max(1, @divFloor(max_text_h, line_h)));
+    const lines = try text.wrap(a, spans, text_w, max_lines, .{ .context = &fonts, .width = Fonts.width });
+    const text_h: i32 = @as(i32, @intCast(lines.len)) * line_h;
+
+    const content_h = @max(text_h, icon_size);
+    const h = @min(px(constants.max_height, scale), content_h + progress_h + 2 * pad + 2 * border);
+    const h_without_progress = h - progress_h;
+
+    const buffer = v.next_buffer() orelse return error.NoBuffer;
+    buffer.init(w, h) catch |err| {
+        buffer.busy = false;
+        return err;
+    };
+
+    // The border and the background.
+    fill(buffer, colors.frame, 0, 0, w, h);
+    fill(buffer, colors.bg, border, border, w - 2 * border, h - 2 * border);
+
+    // The text and the icon, centered above the progress bar.
+    const text_y = @divFloor(h_without_progress, 2) - @divFloor(text_h, 2);
+    if (icon) |image| {
+        const icon_y = text_y + @divFloor(text_h, 2) - @divFloor(icon_size, 2);
+        Bar.draw_image(buffer, image, border + pad, icon_y, icon_size);
+        if (n != null and n.?.image != null) _ = image.unref();
+    }
+    const fg = render_.utils.color(colors.fg);
+    var y = text_y;
+    for (lines) |line| {
+        var x = text_x;
+        for (line.segments) |seg| {
+            const font = fonts.pick(seg.style);
+            const utf32 = try render_.utils.to_utf8(a, seg.text);
+            const run = font.rasterize_text_run(utf32) orelse continue;
+            defer run.destroy();
+            const seg_w: i32 = @intCast(render_.utils.text_width(run));
+            _ = font.render_text(buffer, run, &fg, x, y);
+            const thickness = @max(1, @divFloor(line_h, 14));
+            if (seg.style.underline) fill(buffer, colors.fg, x, y + font.font.ascent + thickness, seg_w, thickness);
+            if (seg.style.strike) fill(buffer, colors.fg, x, y + @divFloor(font.font.ascent * 2, 3), seg_w, thickness);
+            x += seg_w;
+        }
+        y += line_h;
+    }
+
+    // The progress bar (dunst render_content).
+    if (n) |note| if (note.progress) |progress| {
+        const bar_w = @min(w - 2 * pad, px(constants.progress_max_width, scale));
+        const bar_h = px(constants.progress_height, scale);
+        const bar_x = @divFloor(w, 2) - @divFloor(bar_w, 2);
+        const bar_y = h_without_progress - border;
+        const frame_w = px(constants.progress_border, scale);
+        fill(buffer, colors.frame, bar_x, bar_y, bar_w, bar_h);
+        fill(buffer, colors.bg, bar_x + frame_w, bar_y + frame_w, bar_w - 2 * frame_w, bar_h - 2 * frame_w);
+        const done = @divFloor((bar_w - 2 * frame_w) * @min(progress, 100), 100);
+        fill(buffer, colors.highlight, bar_x + frame_w, bar_y + frame_w, done, bar_h - 2 * frame_w);
+    };
+
+    // The tag of the sandbox, at the top right corner.
+    if (n) |note| if (note.sandbox) |s| {
+        const utf32 = try render_.utils.to_utf8(a, s.name);
+        if (bar.font.rasterize_text_run(utf32)) |run| {
+            defer run.destroy();
+            const pad_x: i32 = @divFloor(bar.font.height(), 2);
+            const pad_y: i32 = @max(1, @divFloor(bar.font.height(), 8));
+            const tag_w: i32 = @as(i32, @intCast(render_.utils.text_width(run))) + 2 * pad_x;
+            const tag_h: i32 = bar.font.height() + 2 * pad_y;
+            const tag_x = w - border - tag_w;
+            fill(buffer, s.color, tag_x, border, tag_w, tag_h);
+            const tag_fg = render_.utils.color(sandbox.text_color(s.color));
+            _ = bar.font.render_text(buffer, run, &tag_fg, tag_x + pad_x, border + pad_y);
+        }
+    };
+
+    const logical_w = utils.physics2logical(i32, w, scale);
+    const logical_h = utils.physics2logical(i32, h, scale);
+    v.height = logical_h;
+    v.layer.setSize(@intCast(logical_w), @intCast(logical_h));
+    v.layer.setMargin(y_logical, constants.margin_right, 0, 0);
+    v.wl_surface.attach(buffer.wl_buffer, 0, 0);
+    v.wl_surface.damageBuffer(0, 0, w, h);
+    v.wp_viewport.setDestination(logical_w, logical_h);
+    v.wl_surface.commit();
+}
+
+
+/// The icon of `n` for a square of `size` physical pixels: the raw image,
+/// else the icon name or path. The caller unrefs a raw image.
+fn icon_of(n: *const queue_zig.Notification, size: i32) ?*pixman.Image {
+    if (n.image) |img| return image_of(img);
+    if (n.icon.len == 0) return null;
+    var name = n.icon;
+    var path_buffer: [4096]u8 = undefined;
+    if (mem.startsWith(u8, name, "file://")) {
+        name = uri_path(name["file://".len..], &path_buffer) orelse return null;
+    } else if (!mem.startsWith(u8, name, "/")) {
+        for (constants.icon_aliases) |alias| if (mem.eql(u8, alias[0], name)) {
+            name = alias[1];
+        };
+    }
+    const found = icons.app(name, size, 0xffffffff) orelse return null;
+    return found.image;
+}
+
+
+/// A file:// path without its percent encoding.
+fn uri_path(encoded: []const u8, buffer: []u8) ?[]const u8 {
+    var len: usize = 0;
+    var i: usize = 0;
+    while (i < encoded.len) : (i += 1) {
+        if (len >= buffer.len) return null;
+        if (encoded[i] == '%' and i + 2 < encoded.len) {
+            buffer[len] = std.fmt.parseInt(u8, encoded[i + 1 .. i + 3], 16) catch return null;
+            i += 2;
+        } else buffer[len] = encoded[i];
+        len += 1;
+    }
+    return buffer[0..len];
+}
+
+
+/// A pixman image of the raw image of a hint (RGB or RGBA, 8 bits),
+/// premultiplied.
+fn image_of(img: queue_zig.Image) ?*pixman.Image {
+    const image = pixman.Image.createBits(.a8r8g8b8, img.width, img.height, null, 0) orelse return null;
+    const data = image.getData() orelse return image;
+    const stride: usize = @intCast(@divExact(image.getStride(), 4));
+    const channels: usize = @intCast(img.channels);
+    for (0..@intCast(img.height)) |row| {
+        for (0..@intCast(img.width)) |col| {
+            const p = img.data[row * @as(usize, @intCast(img.rowstride)) + col * channels ..];
+            const alpha: u32 = if (img.has_alpha) p[3] else 255;
+            const r: u32 = @as(u32, p[0]) * alpha / 255;
+            const g: u32 = @as(u32, p[1]) * alpha / 255;
+            const b: u32 = @as(u32, p[2]) * alpha / 255;
+            data[row * stride + col] = alpha << 24 | r << 16 | g << 8 | b;
+        }
+    }
+    return image;
+}
+
+
+// The pointer.
+
+/// The notification of the surface `wl_surface`, or null.
+fn id_at(wl_surface: *wl.Surface) ?u32 {
+    for (views.items) |v| if (v.wl_surface == wl_surface) return v.id;
+    return null;
+}
+
+
+pub fn is_surface(wl_surface: *wl.Surface) bool {
+    return id_at(wl_surface) != null;
+}
+
+
+/// The pointer is on `wl_surface`, or on no surface of kwm (null).
+pub fn pointer(wl_surface: ?*wl.Surface) void {
+    const id: ?u32 = if (wl_surface) |s| id_at(s) else null;
+    const on: ?u32 = if (id) |i| if (i == more_id) null else i else null;
+    if (on == hovered) return;
+    hovered = on;
+    notify.queue().hover(on, notify.now());
+    notify.changed();
+}
+
+
+/// A button on `wl_surface`. True when it is the surface of a notification.
+/// The buttons act when they go up (dunst input_handle_click).
+pub fn pointer_button(wl_surface: *wl.Surface, button: types.Button, pressed: bool) bool {
+    const id = id_at(wl_surface) orelse return false;
+    if (pressed or id == more_id) return true;
+    const q = notify.queue();
+    switch (button) {
+        .left => {
+            const n = q.find(id) orelse return true;
+            if (queue_zig.choice(n) == .menu) {
+                // The menu closes the notification after a choice.
+                open_menu_closing(n, true);
+            } else {
+                _ = notify.do_action(id);
+                q.mark_closing(id, .dismissed);
+            }
+        },
+        .middle => q.close_all(),
+        .right => q.mark_closing(id, .dismissed),
+        else => {},
+    }
+    notify.changed();
+    return true;
+}
+
+
+// The menu of the actions and of the URLs.
+
+var menu_closes = false;
+
+pub fn open_menu(n: *queue_zig.Notification) void {
+    open_menu_closing(n, false);
+}
+
+fn open_menu_closing(n: *queue_zig.Notification, closes: bool) void {
+    var arena: std.heap.ArenaAllocator = .init(ctx.gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const count = queue_zig.menu_len(n);
+    const rows = a.alloc([]const u8, count) catch return;
+    for (rows, 0..) |*row, i| {
+        row.* = switch (queue_zig.menu_row(n, i).?) {
+            .action => |action| action.label,
+            .url => |u| if (u.label.len > 0)
+                std.fmt.allocPrint(a, "[{s}] {s}", .{ u.label, u.url }) catch u.url
+            else u.url,
+        };
+    }
+    menu_closes = closes;
+    const view = find_view(n.id);
+    const output = if (view) |v| v.output else target_output();
+    const place: tray_menu.Place = if (output) |o| .{
+        .x = o.width - constants.margin_right - constants.width,
+        .y = top_margin(o),
+        .right = constants.margin_right,
+    } else .{ .x = 0, .y = 0, .right = 0 };
+    tray_menu.choose(n.summary, rows, place, .{ .callback = menu_done, .cookie = n.id });
+}
+
+fn menu_done(id: u32, row: ?usize) void {
+    if (row) |r| {
+        notify.menu_chosen(id, r);
+        // dunst closes the notification only after a choice.
+        if (menu_closes) notify.queue().mark_closing(id, .dismissed);
+    }
+    notify.changed();
+}

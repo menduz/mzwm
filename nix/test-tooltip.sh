@@ -53,7 +53,7 @@ source "$TEST_LIB"
 start_input
 
 # A red layer surface on the overlay layer below the bar, from y 20 to y 200,
-# as a notification of dunst. The tooltip must be above it.
+# as a menu of rofi. The tooltip must be above it.
 python3 "$TEST_LAYER" "$work/layer.mapped" 20 180 &
 pids+=("$!")
 for _ in $(seq 50); do

@@ -66,6 +66,11 @@ pub fn build(b: *std.Build) void {
     // The overlay draws with the fonts of the bar, and reads the escape
     // sequences of its command with libghostty-vt.
     const overlay_enabled = bar_enabled and (b.option(bool, "overlay", "if enable the overlay of the Super key (needs libghostty-vt)") orelse false);
+    // The sound of a new notification: a player and a sound file, for
+    // example paplay and message.oga of sound-theme-freedesktop. Empty: no
+    // sound. Refer to src/kwm/notify.zig.
+    const notify_sound_player = b.option([]const u8, "notify-sound-player", "the program that plays the sound of a notification") orelse "";
+    const notify_sound_file = b.option([]const u8, "notify-sound-file", "the sound of a notification") orelse "";
 
     const scanner = wayland.Scanner.create(b, .{});
 
@@ -284,6 +289,9 @@ pub fn build(b: *std.Build) void {
     kwm_options.addOption(bool, "tray_enabled", tray_enabled);
     kwm_options.addOption(bool, "kwim_enabled", kwim_enabled);
     kwm_options.addOption(bool, "overlay_enabled", overlay_enabled);
+    kwm_options.addOption([]const u8, "version", full_version);
+    kwm_options.addOption([]const u8, "notify_sound_player", notify_sound_player);
+    kwm_options.addOption([]const u8, "notify_sound_file", notify_sound_file);
     kwm_mod.addOptions("build_options", kwm_options);
 
     const root_options = b.addOptions();

@@ -99,6 +99,9 @@ pub fn create(
 pub fn destroy(self: *Self) void {
     defer log.debug("<{*}> destroyed", .{ self });
 
+    // The notifications on this output go to another output.
+    if (comptime build_options.tray_enabled) @import("notify_view.zig").forget(self);
+
     {
         var it = ctx.seats.safeIterator(.forward);
         while (it.next()) |seat| {

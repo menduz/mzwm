@@ -1,6 +1,6 @@
-# A layer surface on the overlay layer, as the notifications of dunst: a red
-# band below the bar, over all the width of the output. It has no input
-# region, thus the pointer goes through it to the bar and to the tooltip.
+# A layer surface on the overlay layer, as a menu of rofi: a red band below
+# the bar, over all the width of the output. It has no input region, thus
+# the pointer goes through it to the bar and to the tooltip.
 #
 # Usage: test-layer.py <mapped file> <top> <height>
 #

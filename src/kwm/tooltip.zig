@@ -12,8 +12,8 @@
 //! sequence, so `render` makes all changes.
 //!
 //! The surface is a layer surface on the overlay layer: river puts shell
-//! surfaces below the top and overlay layers, and then the notifications
-//! (dunst) and the menus (rofi) cover the tooltip. A new layer surface is
+//! surfaces below the top and overlay layers, and then the layer surfaces of
+//! other programs, as the menus of rofi, cover the tooltip. A new layer surface is
 //! above the other layer surfaces, and each tooltip is a new surface. Without
 //! wlr-layer-shell, the surface is a shell surface.
 //!

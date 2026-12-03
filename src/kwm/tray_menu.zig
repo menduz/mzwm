@@ -54,9 +54,18 @@ const Process = struct {
     output: std.ArrayList(u8) = .empty,
 };
 
+/// A menu of rows that kwm gives (`choose`), not of a tray item: the
+/// callback gets the index of the chosen row, or null.
+pub const Choice = struct {
+    callback: *const fn (cookie: u32, row: ?usize) void,
+    cookie: u32,
+};
+
 const Menu = struct {
     arena: std.heap.ArenaAllocator,
     bus: *sd.Bus,
+    /// A menu of `choose`, not of a tray item.
+    choice: ?Choice = null,
     service: [:0]const u8,
     path: [:0]const u8,
     title: []const u8,
@@ -114,8 +123,51 @@ pub fn is_open(service: []const u8) bool {
 pub fn dismiss() void {
     const m = menu orelse return;
     log.debug("{s}: dismiss the menu", .{ m.service });
+    if (m.choice) |c| {
+        close();
+        c.callback(c.cookie, null);
+        return;
+    }
     send_event(m, 0, "closed");
     close();
+}
+
+
+/// Show `rows` in the menu program, with the title `title`. The callback of
+/// `choice` gets the index of the chosen row, or null without a choice.
+pub fn choose(title: []const u8, rows: []const []const u8, place: Place, choice: Choice) void {
+    close();
+    open_count +%= 1;
+    start_choice(title, rows, place, choice) catch |err| {
+        log.err("open the menu {s} failed: {}", .{ title, err });
+        close();
+        choice.callback(choice.cookie, null);
+    };
+}
+
+
+fn start_choice(title: []const u8, rows: []const []const u8, place: Place, choice: Choice) !void {
+    if (rows.len == 0) return error.NoRows;
+    const m = try ctx.gpa.create(Menu);
+    m.* = .{
+        .arena = .init(ctx.gpa),
+        .bus = undefined,
+        .choice = choice,
+        .service = "",
+        .path = "",
+        .title = "",
+        .place = place,
+    };
+    menu = m;
+    const a = m.arena.allocator();
+    m.title = try a.dupe(u8, title);
+    var text: std.Io.Writer.Allocating = .init(a);
+    for (rows) |row| {
+        // Each row is one line.
+        for (row) |c| try text.writer.writeByte(if (c == '\n' or c == '\r' or c == 0) ' ' else c);
+        try text.writer.writeByte('\n');
+    }
+    try run_program(m, text.written());
 }
 
 
@@ -172,6 +224,12 @@ pub fn handle_fd() void {
 
     // The program stopped.
     const text = mem.trim(u8, process.output.items, " \t\r\n");
+    if (m.choice) |c| {
+        const row: ?usize = std.fmt.parseInt(usize, text, 10) catch null;
+        close();
+        c.callback(c.cookie, row);
+        return;
+    }
     if (std.fmt.parseInt(usize, text, 10)) |row| {
         if (row < m.row_ids.items.len and m.row_ids.items[row] != no_id) {
             const id = m.row_ids.items[row];
@@ -440,7 +498,6 @@ fn strip_mnemonics(a: mem.Allocator, label: []const u8) ![]const u8 {
 // The menu program.
 
 fn show(m: *Menu) !void {
-    const cfg = ctx.cfg.bar.tray orelse return error.NoTray;
     const a = m.arena.allocator();
 
     var rows: std.Io.Writer.Allocating = .init(a);
@@ -450,6 +507,15 @@ fn show(m: *Menu) !void {
         close();
         return;
     }
+    try run_program(m, rows.written());
+}
+
+
+/// Start the menu program with the rows `rows`, with the title and the
+/// place of `m` in its arguments.
+fn run_program(m: *Menu, rows: []const u8) !void {
+    const cfg = ctx.cfg.bar.tray orelse return error.NoTray;
+    const a = m.arena.allocator();
 
     // The arguments, with the places of the menu.
     const argv = try a.allocSentinel(?[*:0]const u8, cfg.menu_command.len, null);
@@ -475,7 +541,7 @@ fn show(m: *Menu) !void {
     }
     if (argv.len == 0) return error.NoMenuCommand;
 
-    m.process = try spawn(a, argv, rows.written());
+    m.process = try spawn(a, argv, rows);
 }
 
 

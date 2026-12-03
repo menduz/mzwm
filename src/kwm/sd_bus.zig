@@ -64,6 +64,17 @@ pub extern "c" fn sd_bus_message_new_method_return(call: *Message, ret: *?*Messa
 pub extern "c" fn sd_bus_send(bus: ?*Bus, m: *Message, ret_cookie: ?*u64) c_int;
 pub extern "c" fn sd_bus_message_unref(m: ?*Message) ?*Message;
 
+pub extern "c" fn sd_bus_message_new_signal(bus: *Bus, m: *?*Message, path: [*:0]const u8, interface: [*:0]const u8, member: [*:0]const u8) c_int;
+pub extern "c" fn sd_bus_message_set_destination(m: *Message, destination: [*:0]const u8) c_int;
+pub extern "c" fn sd_bus_message_get_bus(m: *Message) *Bus;
+
+/// The credentials of a peer. Refer to sd_bus_creds_get_pid(3).
+pub const Creds = opaque {};
+pub const CREDS_PID: u64 = 1 << 0;
+pub extern "c" fn sd_bus_get_name_creds(bus: *Bus, name: [*:0]const u8, mask: u64, ret: *?*Creds) c_int;
+pub extern "c" fn sd_bus_creds_get_pid(c: *Creds, pid: *i32) c_int;
+pub extern "c" fn sd_bus_creds_unref(c: ?*Creds) ?*Creds;
+
 pub extern "c" fn sd_bus_message_get_sender(m: *Message) ?[*:0]const u8;
 pub extern "c" fn sd_bus_message_get_member(m: *Message) ?[*:0]const u8;
 pub extern "c" fn sd_bus_message_get_path(m: *Message) ?[*:0]const u8;

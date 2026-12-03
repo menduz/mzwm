@@ -1308,6 +1308,11 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
                 if (tooltip.pointer_button(surface, seat.button, pressed)) return;
             }
 
+            // A notification. Refer to notify_view.zig.
+            if (comptime build_options.tray_enabled) {
+                if (@import("notify_view.zig").pointer_button(surface, seat.button, pressed)) return;
+            }
+
             // The close button of a title bar.
             if (comptime build_options.bar_enabled) {
                 if (TitleBar.pointer_button(surface, seat.pointer_surface_x, seat.pointer_surface_y, pressed)) return;
@@ -1380,6 +1385,7 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
             seat.pointer_surface_y = data.surface_y.toInt();
             seat.hover_border();
             seat.hover_widget();
+            if (comptime build_options.tray_enabled) @import("notify_view.zig").pointer(data.surface);
         },
         .motion => |data| {
             seat.pointer_surface_x = data.surface_x.toInt();
@@ -1394,6 +1400,7 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
             seat.pointer_surface = null;
             seat.border_cursor = null;
             seat.hover_widget();
+            if (comptime build_options.tray_enabled) @import("notify_view.zig").pointer(null);
         },
         .axis => |data| {
             if (data.axis != .vertical_scroll) return;

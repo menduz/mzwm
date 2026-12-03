@@ -35,6 +35,8 @@
   libspng,
   resvg,
   libghostty-vt,
+  pulseaudio,
+  sound-theme-freedesktop,
   kwmSource ? ../.,
   version ? "0-unstable",
   withBackground ? false,
@@ -114,6 +116,10 @@ stdenv.mkDerivation (finalAttrs: {
     "-Dtray=true"
     # The overlay of the Super key.
     "-Doverlay=true"
+    # The sound of a new notification (src/kwm/notify.zig): message.oga of
+    # sound-theme-freedesktop, with paplay.
+    "-Dnotify-sound-player=${lib.getExe' pulseaudio "paplay"}"
+    "-Dnotify-sound-file=${sound-theme-freedesktop}/share/sounds/freedesktop/stereo/message.oga"
   ];
 
   # `zig build test`, with the dependencies of the build. Without --system,

@@ -57,6 +57,7 @@ let
           ${wlr-protocols}/share/wlr-protocols/unstable/wlr-layer-shell-unstable-v1.xml \
           ${wayland-protocols}/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml \
           ${wayland-protocols}/share/wayland-protocols/staging/security-context/security-context-v1.xml \
+          ${wayland-protocols}/share/wayland-protocols/staging/ext-session-lock/ext-session-lock-v1.xml \
           ${wlroots.src}/protocol/virtual-keyboard-unstable-v1.xml
       '';
 
@@ -109,6 +110,8 @@ let
         export TEST_CAPTIONS=${./test-captions.py}
         export TEST_TRAY=${./test-tray.py}
         export TEST_SECURITY_CONTEXT=${./test-security-context.py}
+        export TEST_NOTIFY=${./test-notify.py}
+        export TEST_LOCK=${./test-lock.py}
         export TEST_DEFAULT_CONFIG=${../config.def.zon}
         export PYTHONPATH=${protocols}
         exec bash ${./. + "/test-${name}.sh"} "$@"
@@ -150,6 +153,7 @@ let
     flex = mkTest "flex";
     overlay = mkTest "overlay";
     sandbox-verify = mkTest "sandbox-verify";
+    notify = mkTest "notify";
   };
 in
 tests
@@ -174,5 +178,6 @@ tests
     flex = mkCheck "flex" "Super+= tiles one or two windows and arranges larger workspaces in floating columns";
     overlay = mkCheck "overlay" "Super down shows the band of the key bindings, and other modifiers filter it";
     sandbox-verify = mkCheck "sandbox-verify" "A window whose cgroup and Wayland security context do not agree shows a red warning";
+    notify = mkCheck "notify" "The notification server: the look, the pointer, the pause, the history and the control methods";
   };
 }

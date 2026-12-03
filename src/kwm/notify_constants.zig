@@ -1,0 +1,74 @@
+//! The constants of the notifications. kwm has no settings for the
+//! notifications: to change a value, change it here. Each value is the value
+//! that nix-config gave dunst before kwm showed the notifications, or the
+//! default of dunst 1.13.2 where nix-config gave none. Refer to
+//! doc/dunst.md, section 1.
+
+// The queues and the time. Times are in milliseconds.
+
+/// The notifications on the screen at once (dunst notification_limit).
+pub const limit = 20;
+/// With more notifications than `limit`, the last row is "(N more)", so
+/// `limit` - 1 notifications show (dunst indicate_hidden).
+pub const indicate_hidden = true;
+/// The closed notifications that kwm keeps (dunst history_length).
+pub const history_length = 20;
+/// The time on the screen for each urgency; 0: until the user closes it
+/// (nix-config urgency_low, urgency_normal, urgency_critical).
+pub const timeout_low = 30_000;
+pub const timeout_normal = 30_000;
+pub const timeout_critical = 0;
+/// A notification with the age of this or more shows its age (dunst
+/// show_age_threshold).
+pub const show_age_after = 60_000;
+/// The longest text, in bytes (dunst DUNST_NOTIF_MAX_CHARS).
+pub const max_text = 50_000;
+
+// The look, in logical pixels.
+
+/// The width of each notification (nix-config width).
+pub const width = 420;
+/// The largest height of a notification (dunst height = (0, 300)).
+pub const max_height = 300;
+/// The space between the right edge of the output and a notification
+/// (nix-config offset, colors.view-padding).
+pub const margin_right = 4;
+/// The space between the bar and the first notification, and between two
+/// notifications (nix-config offset and gap_size, colors.view-padding).
+pub const gap = 4;
+/// The border of each notification (nix-config frame_width).
+pub const border = 1;
+/// The space between the border and the content, on each side (nix-config
+/// padding and horizontal_padding, colors.spacing), and between the icon and
+/// the text (dunst text_icon_padding = 0: the horizontal padding).
+pub const padding = 12;
+/// The size of the icon (nix-config max_icon_size, dunst min_icon_size).
+pub const icon_size = 32;
+/// The progress bar (the defaults of dunst).
+pub const progress_height = 10;
+pub const progress_border = 1;
+pub const progress_max_width = 300;
+
+// The colors, 0xRRGGBBAA. The low and normal notifications take their
+// colors from xfwm4/themerc of the GTK theme, as dunst-theme did.
+
+/// The progress bar of all urgencies (colors.accent).
+pub const highlight = 0xf29718ff;
+/// A critical notification (colors.alert, white text, the alert 30% nearer to
+/// white).
+pub const critical_bg = 0xff3333ff;
+pub const critical_fg = 0xffffffff;
+pub const critical_frame = 0xff7070ff;
+/// Without the colors of the theme (colors.desktop.bar,
+/// colors.desktop.foreground).
+pub const fallback_bg = 0x0e1419ff;
+pub const fallback_fg = 0xa1a1a1ff;
+pub const fallback_frame = 0xa1a1a1ff;
+/// The border is the background this part nearer to white (dunst-theme).
+pub const frame_lighten_percent = 30;
+
+/// The icons that no icon theme has: the name that the client gives, and the
+/// name that kwm looks up in its place (nix-config, the rule yubikey-touch).
+pub const icon_aliases = [_][2][]const u8{
+    .{ "yubikey-touch-detector", "dialog-password" },
+};

@@ -63,6 +63,11 @@ sticky
 - **Status Bar:** dwm-like bar, supporting static text, stdin, and fifo, with
   customized colors
 
+- **Notifications:** with the tray, kwm is the notification server
+  (`org.freedesktop.Notifications`), with the behavior of dunst and fixed
+  values in the code: refer to [doc/dunst.md](./doc/dunst.md). A
+  notification of a sandbox shows a tag with the name of the sandbox
+
 - **Configuration:** support both compile-time and runtime configuration,
   reloading on the fly
 
@@ -194,6 +199,20 @@ busctl --user call io.github.menduz.kwm /io/github/menduz/kwm \
 The reply is `true` when kwm has a window with this app ID (of these windows,
 the window that had the focus last). When its output does not show the
 window, the output shows the first tag of the window.
+
+### Notifications
+
+With the tray, kwm shows the notifications of the programs. The control
+methods are on the same name:
+
+```sh
+busctl --user call io.github.menduz.kwm /io/github/menduz/kwm/Notifications \
+    io.github.menduz.kwm.Notifications CloseTop
+```
+
+`CloseTop`, `CloseAll`, `Action u` (the action of the notification at that
+position), `ShowLast`, `Show u`, `Remove u`, `ClearHistory`, `History`, and
+the property `Paused`. Refer to [doc/dunst.md](./doc/dunst.md), section 12.
 
 ## Acknowledgments
 Thanks to the following reference projects:

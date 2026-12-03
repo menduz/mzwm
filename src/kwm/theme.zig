@@ -7,6 +7,7 @@
 //! themerc is a simple list of keys; the CSS of GTK is not.
 
 const std = @import("std");
+const build_options = @import("build_options");
 const fmt = std.fmt;
 const mem = std.mem;
 const log = std.log.scoped(.theme);
@@ -74,6 +75,8 @@ pub fn set_gtk_theme(name: []const u8) void {
     load(&colors, name);
     ctx.desktop_color_changed();
     if (ctx.cfg.bar.gtk_colors != null or bar_caption()) ctx.bar_colors_changed();
+    // The notifications have the colors of the title bar of the theme.
+    if (comptime build_options.tray_enabled) @import("notify_view.zig").request_render();
     ctx.manage_dirty(@src());
 }
 

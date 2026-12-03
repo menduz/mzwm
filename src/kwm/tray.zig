@@ -312,6 +312,7 @@ pub fn deinit() void {
     tray_menu.close();
     @import("settings_portal.zig").detach();
     @import("present_bus.zig").detach();
+    @import("notify_bus.zig").detach();
     watcher = false;
     unique_name = "";
     bus = sd.sd_bus_flush_close_unref(bus);
@@ -590,6 +591,8 @@ fn open() !void {
     @import("settings_portal.zig").attach(b.?);
     // The method PresentAppId also.
     @import("present_bus.zig").attach(b.?);
+    // The notification server also. Refer to notify.zig.
+    @import("notify_bus.zig").attach(b.?);
 }
 
 

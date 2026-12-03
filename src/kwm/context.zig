@@ -230,6 +230,7 @@ pub fn deinit() void {
 
     if (comptime build_options.tray_enabled) {
         @import("tray.zig").deinit();
+        @import("notify.zig").deinit();
     }
 
     @import("theme.zig").deinit();
@@ -1680,6 +1681,10 @@ fn rwm_listener(rwm: *river.WindowManagerV1, event: river.WindowManagerV1.Event,
                 @import("tooltip.zig").render();
             }
 
+            if (comptime build_options.tray_enabled) {
+                @import("notify_view.zig").render();
+            }
+
             if (comptime build_options.overlay_enabled) {
                 @import("overlay.zig").render();
             }
@@ -1746,11 +1751,16 @@ fn rwm_listener(rwm: *river.WindowManagerV1, event: river.WindowManagerV1.Event,
 
             _ = fmt.bufPrintSentinel(&cache.mode, "{s}", .{ context.mode }, 0) catch unreachable;
             context.switch_mode(config.lock_mode);
+
+            // No notification text on the lock screen (doc/dunst.md, 4.6).
+            if (comptime build_options.tray_enabled) @import("notify.zig").set_locked(true);
         },
         .session_unlocked => {
             log.debug("session unlocked", .{});
 
             context.switch_mode(mem.span(@as([*:0]const u8, @ptrCast(&cache.mode))));
+
+            if (comptime build_options.tray_enabled) @import("notify.zig").set_locked(false);
         }
     }
 }

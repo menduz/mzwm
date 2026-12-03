@@ -80,6 +80,7 @@
           test-title-bar = b.tests.title-bar;
           test-drag = b.tests.drag;
           test-border-resize = b.tests.border-resize;
+          test-notify = b.tests.notify;
           test-offscreen = b.tests.offscreen;
           test-tray = b.tests.tray;
           test-gauge = b.tests.gauge;
