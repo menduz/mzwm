@@ -67,10 +67,13 @@ pub const default_color: u32 = 0xc01c28ff;
 pub const config_path = "/etc/sandboxes/config.json";
 
 /// The size of the buffer that `read` needs: the cgroup file, the
-/// configuration file and the memory to parse the configuration.
-pub const buffer_size = 64 * 1024;
+/// configuration file and the memory to parse the configuration. The
+/// configuration of the sandboxes of mzde has all options of each sandbox:
+/// 12 KB for 10 sandboxes, 44 KB in the VM test of mzde.
+pub const buffer_size = 256 * 1024;
 const cgroup_max = 4 * 1024;
-const config_max = 28 * 1024;
+const config_max = 188 * 1024;
+const parse_max = buffer_size - cgroup_max - config_max;
 
 
 /// The sandbox values of a process. The slices point into the buffer of
@@ -108,7 +111,10 @@ pub fn read(pid: i32, buffer: *[buffer_size]u8) ?Info {
     var json = read_file(config_path, buffer[cgroup_max..][0..config_max]);
     // A file that fills the buffer is cut. Its JSON text is not valid.
     if (json) |text| {
-        if (text.len == config_max) json = "";
+        if (text.len == config_max) {
+            std.log.scoped(.sandbox).warn("{s} has {} bytes or more: the colors of the sandboxes are lost", .{ config_path, config_max });
+            json = "";
+        }
     }
 
     var fba: std.heap.FixedBufferAllocator = .init(buffer[cgroup_max + config_max ..]);
@@ -623,3 +629,25 @@ test "gtk_theme_of: the dark theme only when the host prefers dark" {
     try testing.expectEqualStrings("light", gtk_theme_of("light", null, true).?);
     try testing.expectEqual(@as(?[]const u8, null), gtk_theme_of(null, null, true));
 }
+
+
+test "resolve: a configuration of more than 100 KB, as read() can hold" {
+    var json: std.ArrayList(u8) = .empty;
+    defer json.deinit(testing.allocator);
+    try json.appendSlice(testing.allocator, "{\"host\": {\"color\": \"#123456\"}, \"environments\": {");
+    for (0..60) |i| {
+        // Each sandbox has many options that kwm does not read.
+        try json.print(testing.allocator, "{s}\"env{}\": {{\"color\": \"#00{x:0>2}80\", \"paths\": [", .{ if (i == 0) "" else ",", i, i });
+        for (0..60) |k| try json.print(testing.allocator, "{s}\"~/some/long/path/number/{}\"", .{ if (k == 0) "" else ",", k });
+        try json.appendSlice(testing.allocator, "], \"commands\": {\"a\": {\"package\": \"/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-a\"}}}");
+    }
+    try json.appendSlice(testing.allocator, "}}");
+    try testing.expect(json.items.len > 100 * 1024 and json.items.len < config_max);
+
+    var memory: [parse_max]u8 = undefined;
+    var fba: std.heap.FixedBufferAllocator = .init(&memory);
+    const info = resolve(fba.allocator(), "0::/user.slice/user-1000.slice/user@1000.service/sandbox.slice/sandbox-env59.slice/x.scope\n", json.items).?;
+    try testing.expectEqualStrings("env59", info.name);
+    try testing.expectEqual(@as(u32, 0x003b80ff), info.color);
+}
+
