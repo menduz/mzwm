@@ -66,6 +66,9 @@ pub const Image = struct {
 };
 
 /// The colors of the hints fgcolor, bgcolor, frcolor and hlcolor.
+/// The app_name of a notification whose client gave none (dunst).
+pub const unknown_app = "unknown";
+
 pub const Colors = struct {
     fg: ?u32 = null,
     bg: ?u32 = null,
@@ -177,7 +180,7 @@ pub const Notification = struct {
         n.* = .{
             .arena = n.arena,
             .id = id,
-            .app_name = try a.dupe(u8, if (req.app_name.len > 0) req.app_name else "unknown"),
+            .app_name = try a.dupe(u8, if (req.app_name.len > 0) req.app_name else unknown_app),
             .summary = try a.dupe(u8, req.summary[0..@min(req.summary.len, constants.max_text)]),
             .body = try a.dupe(u8, body),
             .icon = try a.dupe(u8, req.app_icon),

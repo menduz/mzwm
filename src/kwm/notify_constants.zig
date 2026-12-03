@@ -36,33 +36,36 @@ pub const margin_right = 4;
 /// The space between the bar and the first notification, and between two
 /// notifications (nix-config offset and gap_size, colors.view-padding).
 pub const gap = 4;
-/// The border of each notification (nix-config frame_width).
-pub const border = 1;
-/// The space between the border and the content, on each side (nix-config
+/// The frame of each notification is the frame of a palette window: 4
+/// lines (notify_frame.zig).
+/// The space between the frame and the content, on each side (nix-config
 /// padding and horizontal_padding, colors.spacing), and between the icon and
 /// the text (dunst text_icon_padding = 0: the horizontal padding).
 pub const padding = 12;
 /// The size of the icon (nix-config max_icon_size, dunst min_icon_size).
 pub const icon_size = 32;
-/// The progress bar (the defaults of dunst).
-pub const progress_height = 10;
-pub const progress_border = 1;
-pub const progress_max_width = 300;
+/// The height of the progress bar with its edge. The progress bar of
+/// win-classic-theme (gtk-progressbar.css) is 22 pixels high; 18 pixels keep
+/// the notification small. The progress bar is as wide as the notification
+/// less the frame and the padding.
+pub const progress_height = 18;
+/// The title bar, as the title bar of a palette window: as high as a line
+/// of the bar font and this space above and below it. The name of the
+/// program starts `caption_title_x` from the frame.
+pub const caption_padding = 1;
+pub const caption_title_x = 4;
 
-// The colors, 0xRRGGBBAA. The low and normal notifications take their
-// colors from xfwm4/themerc of the GTK theme, as dunst-theme did.
+// The colors, 0xRRGGBBAA. The background of a low or normal notification
+// is the color of the title bar of the GTK theme (active_color_1 of
+// xfwm4/themerc), as dunst-theme gave dunst; all other colors come from the
+// background (notify_colors.zig). A critical notification flashes with the
+// color `critical` of the flashing widgets of the bar, and the progress has
+// the color `accent` (`bar.widget_colors` of the configuration).
 
-/// The progress bar of all urgencies (colors.accent).
-pub const highlight = 0xf29718ff;
-/// A critical notification flashes with the colors of the flashing widgets
-/// of the bar, `bar.widget_colors` of the configuration: the fill
-/// `critical`, the text `badge_text` (notify_colors.zig).
-/// Without the colors of the theme (colors.desktop.bar,
-/// colors.desktop.foreground).
+/// The background without the colors of the theme (colors.desktop.bar).
 pub const fallback_bg = 0x0e1419ff;
-pub const fallback_fg = 0xa1a1a1ff;
-pub const fallback_frame = 0xa1a1a1ff;
-/// The border is the background this part nearer to white (dunst-theme).
+/// The right end of the title bar, and the outline of a critical
+/// notification: the background this part nearer to white (dunst-theme).
 pub const frame_lighten_percent = 30;
 
 /// The icons that no icon theme has: the name that the client gives, and the
