@@ -142,13 +142,26 @@ fn play_sound(id: u32) void {
 /// method Action. Returns false when it has no action and no URL.
 pub fn do_action(id: u32) bool {
     const n = queue().find(id) orelse return false;
-    switch (queue_zig.choice(n)) {
+    return do_choice(n, queue_zig.choice(n));
+}
+
+
+/// Do `choice` for `n`. Returns false for `.none`.
+pub fn do_choice(n: *Notification, choice: queue_zig.Choice) bool {
+    switch (choice) {
         .none => return false,
         .invoke => |key| invoke(n, key),
         .open => |url| open_url(n, url),
         .menu => view.open_menu(n),
     }
     return true;
+}
+
+
+/// The button of the action `index` of the notification `id` was clicked.
+pub fn button_chosen(id: u32, index: usize) void {
+    const n = queue().find(id) orelse return;
+    if (index < n.actions.len) invoke(n, n.actions[index].key);
 }
 
 

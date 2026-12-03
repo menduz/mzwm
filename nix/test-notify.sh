@@ -243,22 +243,58 @@ input move 400 400
 expect_line "^action $(id left) default$" "a left click invokes the default action"
 expect_line "^closed $(id left) 2$" "and then closes the notification"
 
-# Two actions: the left click shows the menu; the script chooses the
-# second row; then the notification closes.
-send notify menu Menu actions=one,First,two,Second
+# The buttons: each action but "default" has a button, in the bottom right
+# corner, as a dialog. The button at the right is "No": 75 pixels wide, its
+# right edge and its bottom 13 pixels in from the edges of the
+# notification (the border and the padding). Without a GTK theme the bevel
+# has the colors of .border.raised.focus: highlight #ffffff, shadow #808080
+# and frame #000000.
+send notify buttons Buttons actions=default,Open,yes,Yes,no,No
+shot buttons
+read -r top bottom _ _ <<<"$(boxes "$work/buttons.png" | head -1)"
+low=$((bottom - 14))
+[ "$(pixel "$work/buttons.png" 1262 "$low") $(pixel "$work/buttons.png" 1261 $((low - 1))) $(pixel "$work/buttons.png" 1188 $((low - 5)))" = "000000 808080 ffffff" ] \
+  && echo "ok: a raised button in the bottom right corner" \
+  || { echo "FAIL: the button: $(pixel "$work/buttons.png" 1262 "$low") $(pixel "$work/buttons.png" 1261 $((low - 1))) $(pixel "$work/buttons.png" 1188 $((low - 5)))"; failed=1; }
+input move 1225 $((low - 8))
+input press
+shot buttons-down
+[ "$(pixel "$work/buttons-down.png" 1188 $((low - 5)))" = 000000 ] && echo "ok: a pressed button is sunken" || { echo "FAIL: the pressed button: $(pixel "$work/buttons-down.png" 1188 $((low - 5)))"; failed=1; }
+input move 400 400
+input release
+no_line "^action $(id buttons) " "a release away from the button does nothing" 1
+input move 1225 $((low - 8))
+input press
+input release
+input move 400 400
+expect_line "^action $(id buttons) no$" "a click on a button invokes its action"
+expect_line "^closed $(id buttons) 2$" "and then closes the notification"
+
+# With buttons, the body has only the action "default": without it, a
+# click on the body closes the notification and invokes nothing.
+send notify single Single actions=only,Only
 sleep 0.6
 input move 1000 40
 input press
 input release
 input move 400 400
+expect_line "^closed $(id single) 2$" "a click on the body of a notification with buttons closes it"
+no_line "^action $(id single) " "and invokes no action" 0.5
+
+# The control method Action of a notification with two actions shows the
+# menu of the actions; the script chooses the second row.
+send notify menu Menu actions=one,First,two,Second
+sleep 0.6
+send call action0 Action u:0
 expect_line "^action $(id menu) two$" "the menu of the actions invokes the chosen action"
-expect_line "^closed $(id menu) 2$" "and then closes the notification"
 if [ "$(cat "$HOME/menu-rows" 2>/dev/null)" = "$(printf 'First\nSecond')" ]; then
   echo "ok: the menu shows the labels of the actions"
 else
   echo "FAIL: the rows of the menu: $(cat "$HOME/menu-rows" 2>/dev/null)"
   failed=1
 fi
+send close "$(id menu)"
+expect_line "^closed $(id menu) 3$" "CloseNotification closes it"
 
 # The pointer on a notification stops its timeout.
 send notify hover Hover timeout=1500

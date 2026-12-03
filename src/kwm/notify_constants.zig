@@ -72,3 +72,12 @@ pub const frame_lighten_percent = 30;
 pub const icon_aliases = [_][2][]const u8{
     .{ "yubikey-touch-detector", "dialog-password" },
 };
+
+/// The buttons of the actions, as the push buttons of a dialog of
+/// win-classic-theme (notify_buttons.zig): the smallest width and the
+/// height, the space between two buttons, and the space between the label and
+/// the sides of the button.
+pub const button_min_width = 75;
+pub const button_height = 23;
+pub const button_gap = 6;
+pub const button_label_padding = 8;

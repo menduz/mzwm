@@ -66,7 +66,9 @@ sticky
 - **Notifications:** with the tray, kwm is the notification server
   (`org.freedesktop.Notifications`), with the behavior of dunst and fixed
   values in the code: refer to [doc/dunst.md](./doc/dunst.md). A
-  notification of a sandbox shows a tag with the name of the sandbox
+  notification of a sandbox shows a tag with the name of the sandbox, and
+  the actions of a notification are buttons, as in a dialog of
+  win-classic-theme
 
 - **Configuration:** support both compile-time and runtime configuration,
   reloading on the fly

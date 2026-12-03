@@ -32,6 +32,7 @@ const Allocator = mem.Allocator;
 
 const constants = @import("notify_constants.zig");
 const text = @import("notify_text.zig");
+const buttons = @import("notify_buttons.zig");
 
 pub const Urgency = enum(u8) { low = 0, normal = 1, critical = 2 };
 
@@ -262,6 +263,28 @@ pub fn choice(n: *const Notification) Choice {
         if (n.actions.len == 1) return .{ .invoke = n.actions[0].key };
         return .menu;
     }
+    if (n.urls.len == 1) return .{ .open = n.urls[0].url };
+    if (n.urls.len > 1) return .menu;
+    return .none;
+}
+
+/// The number of buttons of `n` (notify_buttons.zig): the actions other than
+/// "default", while the client can get them.
+pub fn button_count(n: *const Notification) usize {
+    if (!n.valid) return 0;
+    var count: usize = 0;
+    for (n.actions) |action| {
+        if (buttons.has_button(action.key)) count += 1;
+    }
+    return count;
+}
+
+/// What a left click on the body of `n` does. A notification with buttons is
+/// as a dialog: its buttons give the actions, and the body gives only the
+/// action "default", else its URLs. Without buttons, as `choice`.
+pub fn click_choice(n: *const Notification) Choice {
+    if (button_count(n) == 0) return choice(n);
+    for (n.actions) |action| if (mem.eql(u8, action.key, "default")) return .{ .invoke = action.key };
     if (n.urls.len == 1) return .{ .open = n.urls[0].url };
     if (n.urls.len > 1) return .menu;
     return .none;
@@ -920,6 +943,31 @@ test "the action of a notification" {
     q.update(0);
     _ = q.close(2, .dismissed);
     try testing.expect(choice(q.find(2).?) == .none);
+}
+
+test "the buttons: the actions other than default; the body gives default" {
+    var q: Queue = .init(testing.allocator);
+    defer q.deinit();
+    _ = try q.notify(.{ .summary = "a", .actions = &.{ .{ .key = "x", .label = "X" }, .{ .key = "default", .label = "D" } } }, 0, 0);
+    _ = try q.notify(.{ .summary = "b", .actions = &.{.{ .key = "only", .label = "O" }} }, 0, 0);
+    _ = try q.notify(.{ .summary = "c", .body = "https://a.example", .actions = &.{ .{ .key = "1", .label = "1" }, .{ .key = "2", .label = "2" } } }, 0, 0);
+    _ = try q.notify(.{ .summary = "d", .actions = &.{.{ .key = "default", .label = "D" }} }, 0, 0);
+    try testing.expectEqual(@as(usize, 1), button_count(q.find(1).?));
+    try testing.expectEqualStrings("default", click_choice(q.find(1).?).invoke);
+    // One action: a button, and the body does nothing but close.
+    try testing.expectEqual(@as(usize, 1), button_count(q.find(2).?));
+    try testing.expect(click_choice(q.find(2).?) == .none);
+    try testing.expectEqualStrings("only", choice(q.find(2).?).invoke);
+    // Two actions and a URL: the body opens the URL, not the menu.
+    try testing.expectEqual(@as(usize, 2), button_count(q.find(3).?));
+    try testing.expectEqualStrings("https://a.example", click_choice(q.find(3).?).open);
+    // Only the action default: no buttons.
+    try testing.expectEqual(@as(usize, 0), button_count(q.find(4).?));
+    try testing.expectEqualStrings("default", click_choice(q.find(4).?).invoke);
+    // After NotificationClosed the buttons are gone.
+    q.update(0);
+    _ = q.close(2, .dismissed);
+    try testing.expectEqual(@as(usize, 0), button_count(q.find(2).?));
 }
 
 test "a raw image is checked" {

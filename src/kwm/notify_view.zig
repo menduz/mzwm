@@ -10,9 +10,12 @@
 //!   client. A notification of a sandbox has a tag at its top right corner:
 //!   the name of the sandbox on its color, as sandbox_label.zig.
 //! - With more notifications than the limit, the last row is "(N more)".
-//! - The buttons of the pointer act when they go up: left, the action of
-//!   the notification and then close it; middle, close all; right, close
-//!   it. While the pointer is on a notification, it does not expire.
+//! - A notification with actions other than "default" has a button for each
+//!   one, in its bottom right corner, as a dialog (notify_buttons.zig).
+//! - The buttons of the pointer act when they go up: left, on a button its
+//!   action, else the action of the notification (`click_choice`), and then
+//!   close it; middle, close all; right, close it. While the pointer is on a
+//!   notification, it does not expire.
 //!
 //! Shell surfaces change only in a render sequence: `request_render` asks
 //! for one, and `render` makes all changes.
@@ -42,11 +45,16 @@ const constants = @import("notify_constants.zig");
 const text = @import("notify_text.zig");
 const queue_zig = @import("notify_queue.zig");
 const notify = @import("notify.zig");
+const buttons = @import("notify_buttons.zig");
 
 const ctx = Context.get();
 
 /// The ID of the view of the "(N more)" row.
 const more_id = 0;
+
+/// The most buttons of a notification; kwm shows no buttons for more
+/// actions.
+const max_buttons = 16;
 
 const View = struct {
     id: u32,
@@ -61,6 +69,23 @@ const View = struct {
     /// The height of the last draw, in logical pixels.
     height: i32 = 0,
     seen: bool = false,
+    /// The scale of the last draw.
+    scale: u32 = 120,
+    /// The buttons of the last draw, in physical pixels, and the index of
+    /// the action of each one.
+    button_rects: [max_buttons]buttons.Rect = undefined,
+    button_actions: [max_buttons]usize = undefined,
+    button_len: usize = 0,
+
+    /// The button at `x`, `y` in logical pixels, by its index.
+    fn button_at(self: *const View, x: i32, y: i32) ?usize {
+        const px = utils.logical2physics(i32, x, self.scale);
+        const py = utils.logical2physics(i32, y, self.scale);
+        for (self.button_rects[0..self.button_len], 0..) |r, i| {
+            if (r.contains(px, py)) return i;
+        }
+        return null;
+    }
 
     fn create(id: u32, output: *Output) !*View {
         const layer_shell = ctx.zwlr_layer_shell orelse return error.NoLayerShell;
@@ -132,6 +157,8 @@ var views: std.ArrayList(*View) = .empty;
 var dirty = false;
 /// The view under the pointer, by ID.
 var hovered: ?u32 = null;
+/// The button that the left button of the pointer holds down.
+var pressed: ?struct { id: u32, index: usize } = null;
 
 
 pub fn request_render() void {
@@ -207,6 +234,7 @@ pub fn render() void {
         if (!views.items[i].seen) {
             const v = views.orderedRemove(i);
             if (hovered == v.id) hovered = null;
+            if (pressed != null and pressed.?.id == v.id) pressed = null;
             v.destroy();
         } else i += 1;
     }
@@ -363,7 +391,9 @@ fn fill(buffer: *render_.Buffer, color: u32, x: i32, y: i32, w: i32, h: i32) voi
 fn display_spans(a: mem.Allocator, n: *const queue_zig.Notification, t: i64) ![]text.Span {
     var spans: std.ArrayList(text.Span) = .empty;
     var buffer: [32]u8 = undefined;
-    const prefix = text.indicators(&buffer, n.valid and n.actions.len > 0, n.urls.len > 0, n.dup_count);
+    // The buttons show the actions; "(A)" only for the action "default".
+    const actions = n.valid and n.actions.len > 0 and queue_zig.button_count(n) == 0;
+    const prefix = text.indicators(&buffer, actions, n.urls.len > 0, n.dup_count);
     if (prefix.len > 0) try spans.append(a, .{ .text = try a.dupe(u8, prefix) });
     if (n.summary.len > 0) try spans.append(a, .{ .text = n.summary, .style = .{ .bold = true } });
 
@@ -419,14 +449,40 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
         s[0] = .{ .text = try a.dupe(u8, more) };
         break :blk s;
     };
-    const max_text_h = px(constants.max_height, scale) - 2 * pad - 2 * border - progress_h;
+    // The buttons, in a box at the bottom with the padding above it.
+    v.scale = scale;
+    v.button_len = 0;
+    var button_widths: [max_buttons]i32 = undefined;
+    const button_h = @max(px(constants.button_height, scale), line_h + px(8, scale));
+    const button_gap = px(constants.button_gap, scale);
+    const buttons_max_w = w - 2 * border - 2 * pad;
+    if (n) |note| if (queue_zig.button_count(note) <= max_buttons) {
+        for (note.actions, 0..) |action, i| {
+            if (!note.valid or !buttons.has_button(action.key)) continue;
+            const run = bar.font.rasterize_text_run(try render_.utils.to_utf8(a, label_of(action))) orelse continue;
+            defer run.destroy();
+            const label_w: i32 = @intCast(render_.utils.text_width(run));
+            const bw = buttons.width(label_w, px(constants.button_label_padding, scale), px(constants.button_min_width, scale));
+            button_widths[v.button_len] = @min(bw, buttons_max_w);
+            v.button_actions[v.button_len] = i;
+            v.button_len += 1;
+        }
+    };
+    // The rows of the buttons, from a box at 0, 0: the layout again after
+    // the height is known.
+    const buttons_h = if (v.button_len > 0)
+        buttons.layout(button_widths[0..v.button_len], 0, 0, buttons_max_w, button_h, button_gap, &v.button_rects) + pad
+    else 0;
+
+    const max_text_h = px(constants.max_height, scale) - 2 * pad - 2 * border - progress_h - buttons_h;
     const max_lines: usize = @intCast(@max(1, @divFloor(max_text_h, line_h)));
     const lines = try text.wrap(a, spans, text_w, max_lines, .{ .context = &fonts, .width = Fonts.width });
     const text_h: i32 = @as(i32, @intCast(lines.len)) * line_h;
 
     const content_h = @max(text_h, icon_size);
-    const h = @min(px(constants.max_height, scale), content_h + progress_h + 2 * pad + 2 * border);
-    const h_without_progress = h - progress_h;
+    const h = @min(px(constants.max_height, scale), content_h + progress_h + buttons_h + 2 * pad + 2 * border);
+    const h_above_buttons = h - buttons_h;
+    const h_without_progress = h_above_buttons - progress_h;
 
     const buffer = v.next_buffer() orelse return error.NoBuffer;
     buffer.init(w, h) catch |err| {
@@ -477,6 +533,34 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
         fill(buffer, colors.highlight, bar_x + frame_w, bar_y + frame_w, done, bar_h - 2 * frame_w);
     };
 
+    // The buttons, in the bottom right corner.
+    if (v.button_len > 0) {
+        _ = buttons.layout(button_widths[0..v.button_len], w - border - pad, h - border - pad, buttons_max_w, button_h, button_gap, &v.button_rects);
+        const note = n.?;
+        const bevel = theme.bevel(true);
+        const label_fg = render_.utils.color(theme.title_colors_of(null, true).button_text);
+        const unit = px(1, scale);
+        for (v.button_rects[0..v.button_len], v.button_actions[0..v.button_len], 0..) |r, action, i| {
+            const down = if (pressed) |p| p.id == note.id and p.index == i else false;
+            for (buttons.bevel(down, r.width, r.height, unit)) |f| {
+                const color = switch (f.color) {
+                    .highlight => bevel.highlight,
+                    .face => bevel.face,
+                    .shadow => bevel.shadow,
+                    .frame => bevel.frame,
+                };
+                fill(buffer, color, r.x + f.rect.x, r.y + f.rect.y, f.rect.width, f.rect.height);
+            }
+            const run = bar.font.rasterize_text_run(try render_.utils.to_utf8(a, label_of(note.actions[action]))) orelse continue;
+            defer run.destroy();
+            const label_w: i32 = @intCast(render_.utils.text_width(run));
+            const shift: i32 = if (down) unit else 0;
+            const label_x = r.x + @max(2 * unit, @divFloor(r.width - label_w, 2)) + shift;
+            const label_y = r.y + @divFloor(r.height - line_h, 2) + shift;
+            _ = bar.font.render_text(buffer, run, &label_fg, label_x, label_y);
+        }
+    }
+
     // The tag of the sandbox, at the top right corner.
     if (n) |note| if (note.sandbox) |s| {
         const utf32 = try render_.utils.to_utf8(a, s.name);
@@ -502,6 +586,12 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
     v.wl_surface.damageBuffer(0, 0, w, h);
     v.wp_viewport.setDestination(logical_w, logical_h);
     v.wl_surface.commit();
+}
+
+
+/// The label of the button of `action`: its key when the label is empty.
+fn label_of(action: queue_zig.Action) []const u8 {
+    return if (action.label.len > 0) action.label else action.key;
 }
 
 
@@ -581,26 +671,58 @@ pub fn pointer(wl_surface: ?*wl.Surface) void {
     const on: ?u32 = if (id) |i| if (i == more_id) null else i else null;
     if (on == hovered) return;
     hovered = on;
+    if (pressed != null) {
+        pressed = null;
+        request_render();
+    }
     notify.queue().hover(on, notify.now());
     notify.changed();
 }
 
 
-/// A button on `wl_surface`. True when it is the surface of a notification.
-/// The buttons act when they go up (dunst input_handle_click).
-pub fn pointer_button(wl_surface: *wl.Surface, button: types.Button, pressed: bool) bool {
+/// A button on `wl_surface` at `x`, `y` (logical pixels). True when it is
+/// the surface of a notification. The buttons act when they go up (dunst
+/// input_handle_click); a button of an action acts only when the left button
+/// goes down and up on it.
+pub fn pointer_button(wl_surface: *wl.Surface, x: i32, y: i32, button: types.Button, pressed_now: bool) bool {
     const id = id_at(wl_surface) orelse return false;
-    if (pressed or id == more_id) return true;
+    if (id == more_id) return true;
+    const v = find_view(id).?;
+    const on_button = v.button_at(x, y);
+    if (button == .left and pressed_now) {
+        if (on_button) |index| {
+            pressed = .{ .id = id, .index = index };
+            request_render();
+        }
+        return true;
+    }
+    if (pressed_now) return true;
+
+    const held = pressed;
+    if (button == .left and held != null) {
+        pressed = null;
+        request_render();
+    }
     const q = notify.queue();
     switch (button) {
         .left => {
             const n = q.find(id) orelse return true;
-            if (queue_zig.choice(n) == .menu) {
-                // The menu closes the notification after a choice.
-                open_menu_closing(n, true);
-            } else {
-                _ = notify.do_action(id);
+            if (held) |p| {
+                // Released away from the button that went down: nothing.
+                if (p.id != id or on_button != p.index) return true;
+                notify.button_chosen(id, v.button_actions[p.index]);
                 q.mark_closing(id, .dismissed);
+            } else if (on_button != null) {
+                return true;
+            } else {
+                const c = queue_zig.click_choice(n);
+                // The menu closes the notification after a choice.
+                if (c == .menu) {
+                    open_menu_closing(n, true);
+                } else {
+                    _ = notify.do_choice(n, c);
+                    q.mark_closing(id, .dismissed);
+                }
             }
         },
         .middle => q.close_all(),

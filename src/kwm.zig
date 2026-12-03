@@ -195,6 +195,7 @@ test {
     _ = @import("kwm/border_resize.zig");
     _ = @import("kwm/notify_text.zig");
     _ = @import("kwm/notify_queue.zig");
+    _ = @import("kwm/notify_buttons.zig");
     _ = @import("kwm/child.zig");
     _ = @import("kwm/layout/accordion.zig");
     _ = @import("kwm/layout_cycle.zig");

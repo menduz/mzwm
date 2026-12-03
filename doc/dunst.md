@@ -85,7 +85,9 @@ because nix-config gives none.
 | `text_align` | left; long lines wrap at words, then characters; a text higher than the notification is cut in the middle with `…` | dunst `alignment`, `word_wrap`, `ellipsize` |
 | `progress_bar` | 10 px high, 1 px border, 150 to 300 px wide, centered, below the text | dunst |
 | `corner_radius` | 0 | dunst |
-| `show_indicators` | true: `(A)` with actions, `(U)` with URLs | dunst |
+| `show_indicators` | true: `(A)` with actions and no buttons (only the action `default`), `(U)` with URLs | dunst |
+| `button_min_width`, `button_height` | 75 × 23 px: a button of an action is as wide as its label + 2 × 8 px, at least 75 px | the push button of a dialog of win-classic-theme |
+| `button_gap` | 6 px between two buttons | win-classic-theme |
 
 ### 1.3 Colors
 
@@ -118,7 +120,7 @@ host or of another sandbox. A notification of the host has no tag.
 
 | Button | Action | Source |
 |---|---|---|
-| left (and a touch) | the action of the notification (section 11), then close it | nix-config `mouse_left_click = "do_action, close_current"` |
+| left (and a touch) | on a button, its action; else the action of the notification (section 11); then close it | nix-config `mouse_left_click = "do_action, close_current"` |
 | middle | close all shown notifications | nix-config `mouse_middle_click = "close_all"` |
 | right | close it | nix-config `mouse_right_click = "close_current"` |
 
@@ -334,7 +336,8 @@ notification in variables `DUNST_*`; kwm runs `paplay` with no details.
 end is trimmed; at most 50000 bytes. Without a summary, the body starts on
 the first line (dunst shows an empty first line). Before it, when present:
 
-- `(A)` with actions, `(U)` with URLs, `(AU)`; with a duplicate count `(3AU)`;
+- `(A)` with actions and no buttons (section 11), `(U)` with URLs, `(AU)`;
+  with a duplicate count `(3AU)`;
 - after it, when older than 60 s: ` (1h 2m 3s old)`, ` (2m 3s old)` or
   ` (45s old)` (`notification_update_text_to_render`).
 
@@ -376,14 +379,17 @@ From `draw.c` of dunst, with the constants of section 1.2.
   catch the pointer, and each one has its own pointer focus (4.5).
 - At the top right of the output: 4 px from the right edge, the first one
   24 px from the top (below the bar), each next one 4 px below the one before.
-- 420 px wide; as high as the content + 2 × 12 px, at most 300 px.
+- 420 px wide; as high as the content + 2 × 12 px (+ the buttons and 12
+  px), at most 300 px.
 - A border of 1 px in the border color, the background color inside.
 - The icon at the left, 32 × 32; the text at its right; the icon and the
-  text are centered in the height above the progress bar.
+  text are centered in the height above the progress bar and the buttons.
 - The progress bar: 300 px wide (the width less 2 × 12, at most 300),
-  centered, 10 px high, 12 px above the bottom: a border of 1 px in the
-  border color, the background color, and the part of the progress in the
-  progress bar color.
+  centered, 10 px high, 12 px above the bottom (or above the buttons): a
+  border of 1 px in the border color, the background color, and the part of
+  the progress in the progress bar color.
+- The buttons of the actions (section 11): in the bottom right corner, 12
+  px from the border, as the buttons of a dialog of win-classic-theme.
 - The `(N more)` row: a notification of its own with the colors of the first
   waiting notification, no icon, no bar.
 - A notification of a sandbox: the tag of section 1.3.1.
@@ -410,6 +416,8 @@ window does not hold them: they show above it (the overlay layer).
 ## 10. The pointer (F-10)
 
 - A button acts when it goes **up**, as in dunst (`input.c:input_handle_click`).
+  A button of an action shows sunken while the left button holds it, and
+  acts only when the left button goes up on it.
 - The buttons of section 1.4. A touch is a left click.
 - The `(N more)` row: no action.
 - While the pointer is over a notification, it does not expire (4.5).
@@ -419,11 +427,28 @@ window does not hold them: they show above it (the overlay layer).
 
 ## 11. Actions (F-11)
 
-- The action of a notification (`notification.c:notification_do_action`):
-  the action with the key `default`; else, with exactly one action, that one;
-  else, with more than one action, the menu of the actions; without actions
-  but with URLs: one URL opens with `xdg-open`, more than one: the menu of the
-  URLs.
+- The buttons: a notification has a button for each action but `default`
+  (the notification specification makes `default` the action of a click on
+  the notification), as a dialog: in the bottom right corner, in the order
+  of the actions, a row from the right; buttons that do not fit in one row
+  go to more rows, the last row at the bottom. A button has the label of the
+  action (its key when the label is empty), and the raised bevel of a push
+  button of win-classic-theme in the colors of `border.raised` of the theme
+  (`theme.bevel`), the label in `buttons_color` of `xfwm4/themerc`. A
+  notification with only the action `default`, or with more than 16
+  actions, has no buttons; after `NotificationClosed` the buttons go
+  (`notify_buttons.zig`, `notify_queue.zig:button_count`). dunst has no
+  buttons: it shows `(A)` and the menu.
+- A left click on a button invokes its action, then closes the
+  notification.
+- A left click on the body of a notification with buttons
+  (`notify_queue.zig:click_choice`): the action `default`; else one URL
+  opens with `xdg-open`, more than one: the menu; else only close.
+- The action of a notification without buttons, and the control method
+  `Action` (`notification.c:notification_do_action`): the action with the
+  key `default`; else, with exactly one action, that one; else, with more
+  than one action, the menu of the actions; without actions but with URLs:
+  one URL opens with `xdg-open`, more than one: the menu of the URLs.
 - dunst opens the menu with `/usr/bin/dmenu -p dunst` (the default; nix-config
   gives none), which NixOS does not have: today the menu does not open, and a
   left click on a notification with more than one action only closes it.

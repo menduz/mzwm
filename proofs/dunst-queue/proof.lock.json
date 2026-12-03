@@ -1,9 +1,9 @@
 {
-  "because": "notify_bus.zig: only its header comment changed (another notification server in the place of dunst); no decision of K05",
+  "because": "notify_queue.zig: button_count and click_choice (a click on the body of a notification with buttons), an import and a test; notify_view.zig: the buttons of the actions, drawn and clicked. Compared with K01-K04 and K06: notify, play, update, displayed_at and menu_done are unchanged; the menu still finds the notification by its ID (D-6), and Action still uses choice and displayed_at (D-7)",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
     "dunst": "untracked",
-    "kwm": "a2065df0f5594d8eb0b86d9ac15e87c76d96cc33"
+    "kwm": "88183c8dc415c90ab233b4ea52293c20f84ac487"
   },
   "files": {
     "dunst/src/queues.c": "c255c69cc1fa448edeca8a30ab7396e869ae2d5edb4065a575379a7cc14d79d9",
@@ -15,9 +15,9 @@
     "dunst/src/settings_data.h": "126882b80087b0a3f9c30192dc005c923972d9fef2680cf23fde48b70e529218",
     "dunst/src/notification.h": "dcd294ffdeb9cb7bbff1ff59f3d59fb5b65fdebd15f3901829051951d7ea6db4",
     "dunst/src/dunst.h": "745f9bad123aaabcbecc9d3d4a1133f3408afa2e1814c51ffa820101c41aa70c",
-    "kwm/src/kwm/notify_queue.zig": "ea1ff15a870a681f3d574debd0d2dc499b8ee30322ea29c18cfd13f6fd204ce6",
+    "kwm/src/kwm/notify_queue.zig": "e27c1f9c2c68183d26ac86d69257de58d3600af26e09c01e9b648bc25e604b5c",
     "kwm/src/kwm/notify_bus.zig": "40b6e069ca9483fd7048089d84e72d1205b0946d73df1184bc47b78b15da0ba9",
-    "kwm/src/kwm/notify_view.zig": "35cdf9dd1e66074adda80565f024a86215fe8699cdb41509ecc1219a74f9d07a"
+    "kwm/src/kwm/notify_view.zig": "594e154741c7394b64d7afdf5d30e70c2ceff9bafe8869720a4fb463a73bafce"
   },
   "claims": {
     "C01": {
