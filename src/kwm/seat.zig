@@ -20,6 +20,7 @@ const types = @import("types.zig");
 const binding = @import("binding.zig");
 const widgets = @import("widgets.zig");
 const tooltip = @import("tooltip.zig");
+const sandbox_info = @import("sandbox_info.zig");
 const Output = @import("output.zig");
 const Window = @import("window.zig");
 const Context = @import("context.zig");
@@ -96,8 +97,12 @@ window_below_pointer: struct {
 } = .{},
 has_pointer_interaction: bool = false,
 /// The modifiers that river sends modifiers_update for, for the overlay:
-/// Super, and all modifiers while Super is down. Refer to overlay.zig.
+/// Super, and all modifiers while Super is down. Refer to overlay.zig. Also
+/// Alt, while the pointer is on the name of a sandbox. Refer to tooltip.zig.
 modifiers_watched: u32 = 0,
+/// Alt is down. This is correct only while river tells kwm about Alt
+/// (modifiers_watched); else it is false.
+alt: bool = false,
 /// The surface of kwm under the pointer, from wl_pointer, for the widgets.
 pointer_surface: ?*wl.Surface = null,
 pointer_surface_x: i32 = 0,
@@ -279,12 +284,18 @@ pub fn manage(self: *Self) void {
 
     // modifiers_watch is part of the manage sequence. river 0.5 has it in
     // version 3 of river_xkb_bindings_v1.
+    var watch: u32 = 0;
     if (comptime build_options.overlay_enabled) {
-        const watch: u32 = if (ctx.cfg.overlay.enabled) @import("overlay.zig").watched_modifiers() else 0;
-        if (watch != self.modifiers_watched and self.rwm_xkb_binding_seat.getVersion() >= 3) {
-            self.rwm_xkb_binding_seat.modifiersWatch(@bitCast(watch));
-            self.modifiers_watched = watch;
-        }
+        if (ctx.cfg.overlay.enabled) watch |= @import("overlay.zig").watched_modifiers();
+    }
+    if (comptime build_options.bar_enabled) {
+        if (tooltip.watches_alt(self)) watch |= sandbox_info.alt_modifier;
+    }
+    if (watch != self.modifiers_watched and self.rwm_xkb_binding_seat.getVersion() >= 3) {
+        self.rwm_xkb_binding_seat.modifiersWatch(@bitCast(watch));
+        self.modifiers_watched = watch;
+        // Without the watch, river does not tell when Alt goes up.
+        if (watch & sandbox_info.alt_modifier == 0) self.alt = false;
     }
 
     if (self.chorded.state != .enabled) {
@@ -1251,6 +1262,13 @@ fn rwm_xkb_binding_seat_listener(rwm_xkb_binding_seat: *river.XkbBindingsSeatV1,
 
             if (comptime build_options.overlay_enabled) {
                 @import("overlay.zig").modifiers(@bitCast(data.old), @bitCast(data.new));
+            }
+            if (comptime build_options.bar_enabled) {
+                const alt = @as(u32, @bitCast(data.new)) & sandbox_info.alt_modifier != 0;
+                if (alt != seat.alt) {
+                    seat.alt = alt;
+                    tooltip.alt_changed(seat);
+                }
             }
         },
     }

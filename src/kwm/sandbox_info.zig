@@ -6,12 +6,20 @@
 //!   modes that are not "none" ("ssh read", "zed write"), and the lists
 //!   ("paths: ~/code"). The values that only describe the sandbox (color,
 //!   theme, files, environment) do not show.
-//! - The mount points of the program of the window, from
-//!   /proc/<pid>/mountinfo, as a tree sorted by path. Each mount shows its
-//!   path below the mount that contains it, "ro" for a read-only mount, and
-//!   the type of a file system that is not on a device (tmpfs, proc).
-//!   The mounts of a gVisor sandbox are inside the gVisor kernel: kwm cannot
-//!   see them.
+//! - The processes of the sandbox: the output of `sandbox ps NAME` on the
+//!   host, with the process tree of each container and run. kwm starts the
+//!   command when the tooltip shows, and does not wait for it: the tooltip
+//!   shows "processes: ..." until the output comes. Then the line
+//!   `alt_hint`.
+//! - While Alt is down (alt mode), the mount points of the program of the
+//!   window in place of the processes, from /proc/<pid>/mountinfo, as a tree
+//!   sorted by path. Each mount shows its path below the mount that contains
+//!   it, "ro" for a read-only mount, and the type of a file system that is
+//!   not on a device (tmpfs, proc). The mounts of a gVisor sandbox are
+//!   inside the gVisor kernel: kwm cannot see them. river tells kwm about
+//!   Alt only while the pointer is on the name (modifiers_watch). Thus an
+//!   Alt that is down before the pointer comes to the name does not give
+//!   the alt mode: release Alt and push it again.
 //!
 //! `zig build test` runs the tests below.
 
@@ -31,6 +39,16 @@ const ctx = Context.get();
 /// continues on the next line.
 const line_width = 64;
 
+/// The maximum width of a line of the processes, in characters. A longer
+/// line ends with "…".
+const process_line_width = 120;
+
+/// The bit of Alt (mod1) in the modifiers of river.
+pub const alt_modifier: u32 = 8;
+
+/// The last line of the tooltip without alt mode.
+pub const alt_hint = "Hold Alt to see mounted directories";
+
 /// The keys of a sandbox block that do not give a capability.
 const skipped_keys = [_][]const u8{
     "backend",        "backendArgs", "bin",         "color",
@@ -42,16 +60,24 @@ const skipped_keys = [_][]const u8{
 };
 
 
+/// The part of the tooltip below the capabilities.
+pub const Detail = union(enum) {
+    /// The output of `sandbox ps NAME`. null: the command runs.
+    processes: ?[]const u8,
+    /// Alt mode: the text of /proc/<pid>/mountinfo. null: kwm cannot see
+    /// the mounts, `no_mounts` tells why.
+    mounts: struct { mountinfo: ?[]const u8, no_mounts: []const u8 = "" },
+};
+
+
 /// Write the tooltip of the sandbox `name`: its capabilities from the JSON
-/// text `config` (null: no configuration file), then the mount points of
-/// `mountinfo` (null: kwm cannot see the mounts, `no_mounts` tells why).
+/// text `config` (null: no configuration file), then `detail`.
 pub fn write(
     allocator: mem.Allocator,
     w: *Io.Writer,
     name: []const u8,
     config: ?[]const u8,
-    mountinfo: ?[]const u8,
-    no_mounts: []const u8,
+    detail: Detail,
 ) !void {
     var arena: std.heap.ArenaAllocator = .init(allocator);
     defer arena.deinit();
@@ -64,21 +90,49 @@ pub fn write(
         try w.print("{s}\n", .{ name });
     }
 
-    try w.writeAll("\nmounts:");
-    if (mountinfo) |text| {
-        try w.writeByte('\n');
-        try write_mounts(a, w, text);
-    } else {
-        try w.print(" {s}", .{ no_mounts });
+    switch (detail) {
+        .processes => |output| {
+            try w.writeAll("\nprocesses:");
+            if (output) |text| {
+                if (mem.trim(u8, text, " \n").len == 0) {
+                    try w.writeAll(" unknown, sandbox ps gave no output");
+                } else {
+                    try w.writeByte('\n');
+                    try write_processes(w, text);
+                }
+            } else {
+                try w.writeAll(" ...");
+            }
+            try w.print("\n\n{s}", .{ alt_hint });
+        },
+        .mounts => |m| {
+            try w.writeAll("\nmounts:");
+            if (m.mountinfo) |text| {
+                try w.writeByte('\n');
+                try write_mounts(a, w, text);
+            } else {
+                try w.print(" {s}", .{ m.no_mounts });
+            }
+        },
     }
 }
 
 
 /// Write the tooltip of a window of the sandbox `name`, whose client is the
-/// process `pid`.
-pub fn write_of_process(allocator: mem.Allocator, w: *Io.Writer, name: []const u8, pid: i32) !void {
+/// process `pid`. `alt`: show the mounts, else `processes` (refer to
+/// Detail.processes).
+pub fn write_of_process(
+    allocator: mem.Allocator,
+    w: *Io.Writer,
+    name: []const u8,
+    pid: i32,
+    alt: bool,
+    processes: ?[]const u8,
+) !void {
     const config: ?[]u8 = common.read_file_alloc(allocator, sandbox.config_path, 1 << 20) catch null;
     defer if (config) |c| allocator.free(c);
+
+    if (!alt) return write(allocator, w, name, config, .{ .processes = processes });
 
     var mountinfo: ?[]u8 = null;
     defer if (mountinfo) |m| allocator.free(m);
@@ -105,7 +159,56 @@ pub fn write_of_process(allocator: mem.Allocator, w: *Io.Writer, name: []const u
             break :mounts;
         };
     }
-    try write(allocator, w, name, config, mountinfo, no_mounts);
+    try write(allocator, w, name, config, .{ .mounts = .{ .mountinfo = mountinfo, .no_mounts = no_mounts } });
+}
+
+
+/// The shell command that gives the processes of the sandbox `name`:
+/// `sandbox ps 'name'`. A quote in the name becomes '\''.
+pub fn ps_command(a: mem.Allocator, name: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "exec sandbox ps '");
+    for (name) |c| {
+        if (c == '\'') try out.appendSlice(a, "'\\''") else try out.append(a, c);
+    }
+    try out.append(a, '\'');
+    return out.items;
+}
+
+
+/// The lines of the output of `sandbox ps`, without the last new line. A
+/// line longer than `process_line_width` characters ends with "…".
+fn write_processes(w: *Io.Writer, output: []const u8) !void {
+    const text = mem.trimEnd(u8, output, "\n");
+    var lines = mem.splitScalar(u8, text, '\n');
+    var first = true;
+    while (lines.next()) |line| {
+        if (!first) try w.writeByte('\n');
+        first = false;
+        const shown = truncate(line, process_line_width);
+        try w.writeAll(shown);
+        if (shown.len < line.len) try w.writeAll("…");
+    }
+}
+
+
+/// The first `max` characters of the UTF-8 text `line`. One character less
+/// when the line is longer, so "…" can follow.
+fn truncate(line: []const u8, max: usize) []const u8 {
+    var count: usize = 0;
+    var i: usize = 0;
+    while (i < line.len) {
+        if (count == max) break;
+        const len = std.unicode.utf8ByteSequenceLength(line[i]) catch 1;
+        i = @min(line.len, i + len);
+        count += 1;
+    }
+    if (i == line.len) return line;
+    if (i == 0) return "";
+    // Remove one more character for the "…".
+    var end = i - 1;
+    while (end > 0 and line[end] & 0xc0 == 0x80) end -= 1;
+    return line[0..end];
 }
 
 
@@ -436,7 +539,7 @@ test "write: the capabilities that the sandbox allows, then the mounts" {
     ;
     var out: Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
-    try write(testing.allocator, &out.writer, "code", config, "1 0 0:1 / / rw - tmpfs tmpfs rw", "");
+    try write(testing.allocator, &out.writer, "code", config, .{ .mounts = .{ .mountinfo = "1 0 0:1 / / rw - tmpfs tmpfs rw" } });
     try testing.expectEqualStrings(
         \\code: code and editors
         \\backend: bwrap
@@ -452,8 +555,68 @@ test "write: the capabilities that the sandbox allows, then the mounts" {
 test "write: a sandbox without configuration, and mounts that kwm cannot see" {
     var out: Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
-    try write(testing.allocator, &out.writer, "ai", null, null, "inside gVisor");
+    try write(testing.allocator, &out.writer, "ai", null, .{ .mounts = .{ .mountinfo = null, .no_mounts = "inside gVisor" } });
     try testing.expectEqualStrings("ai\n\nmounts: inside gVisor", out.written());
+}
+
+test "write: without alt mode, the processes and the hint for the mounts" {
+    var out: Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    const ps =
+        \\SANDBOX      PID      COMMAND
+        \\code         10       [container]
+        \\             10       └─ bwrap
+        \\             20          └─ sandbox-init
+        \\
+    ;
+    try write(testing.allocator, &out.writer, "code", null, .{ .processes = ps });
+    try testing.expectEqualStrings(
+        \\code
+        \\
+        \\processes:
+        \\SANDBOX      PID      COMMAND
+        \\code         10       [container]
+        \\             10       └─ bwrap
+        \\             20          └─ sandbox-init
+        \\
+        \\Hold Alt to see mounted directories
+    , out.written());
+}
+
+test "write: the processes while sandbox ps runs, and without output" {
+    var out: Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    try write(testing.allocator, &out.writer, "ai", null, .{ .processes = null });
+    try testing.expectEqualStrings("ai\n\nprocesses: ...\n\nHold Alt to see mounted directories", out.written());
+    out.clearRetainingCapacity();
+    try write(testing.allocator, &out.writer, "ai", null, .{ .processes = "\n" });
+    try testing.expectEqualStrings("ai\n\nprocesses: unknown, sandbox ps gave no output\n\nHold Alt to see mounted directories", out.written());
+}
+
+test "write_processes: a long line ends with an ellipsis" {
+    var out: Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    const long = "│  └─ " ++ @as([200]u8, @splat('a'));
+    try write_processes(&out.writer, "short\n" ++ long ++ "\n");
+    const written = out.written();
+    try testing.expect(mem.startsWith(u8, written, "short\n│  └─ aaa"));
+    try testing.expect(mem.endsWith(u8, written, "a…"));
+    const second = written["short\n".len..];
+    try testing.expectEqual(process_line_width, try std.unicode.utf8CountCodepoints(second));
+}
+
+test "truncate: counts characters, not bytes" {
+    try testing.expectEqualStrings("└─ ab", truncate("└─ ab", 5));
+    try testing.expectEqualStrings("└─ a", truncate("└─ abc", 5));
+    try testing.expectEqualStrings("└", truncate("└─ abc", 2));
+    try testing.expectEqualStrings("", truncate("", 3));
+}
+
+test "ps_command: the name is one word of the shell" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    try testing.expectEqualStrings("exec sandbox ps 'code'", try ps_command(arena.allocator(), "code"));
+    try testing.expectEqualStrings("exec sandbox ps 'a'\\''b'", try ps_command(arena.allocator(), "a'b"));
 }
 
 test "write_list: long lists continue on the next line" {

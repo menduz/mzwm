@@ -27,6 +27,7 @@ const FDType = enum {
     tray,
     tray_menu,
     overlay,
+    sandbox_ps,
 };
 
 pub const Layout = @import("kwm/layout.zig");
@@ -121,6 +122,13 @@ pub fn run(wl_display: *wl.Display) !void {
             }
         }
 
+        if (comptime build_options.bar_enabled) {
+            if (@import("kwm/tooltip.zig").ps_poll_fd()) |fd| {
+                try poll_fds.appendBounded(fd);
+                try fd_types.appendBounded(.sandbox_ps);
+            }
+        }
+
         if (comptime build_options.overlay_enabled) {
             if (@import("kwm/overlay.zig").poll_fd()) |fd| {
                 try poll_fds.appendBounded(fd);
@@ -142,7 +150,7 @@ pub fn run(wl_display: *wl.Display) !void {
             // A script that stops gives POLL.HUP. Read to the end of the pipe.
             // sd-bus reads and writes the bus, and finds the errors.
             const events: i16 = switch (fd_type) {
-                .widget_script, .tray_menu, .overlay => posix.POLL.IN | posix.POLL.HUP,
+                .widget_script, .tray_menu, .overlay, .sandbox_ps => posix.POLL.IN | posix.POLL.HUP,
                 .tray => poll_fd.events | posix.POLL.HUP | posix.POLL.ERR,
                 else => posix.POLL.IN,
             };
@@ -162,6 +170,7 @@ pub fn run(wl_display: *wl.Display) !void {
                     .tray => if (comptime build_options.tray_enabled) tray.dispatch(),
                     .tray_menu => if (comptime build_options.tray_enabled) tray_menu.handle_fd(),
                     .overlay => if (comptime build_options.overlay_enabled) @import("kwm/overlay.zig").handle_fd(),
+                    .sandbox_ps => if (comptime build_options.bar_enabled) @import("kwm/tooltip.zig").handle_ps_fd(),
                 }
             }
         }

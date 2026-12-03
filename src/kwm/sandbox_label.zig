@@ -8,7 +8,8 @@
 //!   button of most programs.
 //! - The label touches the inner side of the top outline of the window.
 //! - The pointer on the label shows the tooltip of the sandbox: its
-//!   capabilities and its mounts (sandbox_info.zig). A click on the label
+//!   capabilities and its processes, or its mounts while Alt is down
+//!   (sandbox_info.zig). A click on the label
 //!   moves it to the other top corner, when it covers a part of the window.
 //!   kwm gets the pointer events of its own surfaces (wl_pointer), as for
 //!   the bar.

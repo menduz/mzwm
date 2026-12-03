@@ -18,8 +18,12 @@
 //! wlr-layer-shell, the surface is a shell surface.
 //!
 //! The name of a sandbox (in the bar, in a title bar, or on the label of a
-//! window) has a tooltip with the capabilities and the mounts of the
-//! sandbox, below the pointer. Refer to sandbox_info.zig.
+//! window) has a tooltip with the capabilities and the processes of the
+//! sandbox, below the pointer. When the tooltip shows, kwm starts
+//! `sandbox ps NAME`, and draws the tooltip again when the output comes.
+//! While the pointer is on the name, river tells kwm about Alt: while Alt is
+//! down, the tooltip shows the mounts in place of the processes. Refer to
+//! sandbox_info.zig.
 //!
 //! A script widget can give a click command for each line of its tooltip.
 //! Then the tooltip is below the pointer, and stays `leave_delay`
@@ -53,6 +57,7 @@ const tooltip_place = @import("tooltip_place.zig");
 const tooltip_line = @import("tooltip_line.zig");
 const theme = @import("theme.zig");
 const sandbox_info = @import("sandbox_info.zig");
+const script = @import("widgets/script.zig");
 const Window = @import("window.zig");
 const Seat = @import("seat.zig");
 
@@ -206,6 +211,10 @@ var leave_time: ?i64 = null;
 var pointer_on = false;
 /// The line under the pointer, or null.
 var hovered: ?usize = null;
+/// `sandbox ps NAME` for the tooltip of a sandbox, while it runs.
+var ps: script.Data = null;
+/// The output of `sandbox ps NAME` for the target. null: no output yet.
+var ps_output: ?std.ArrayList(u8) = null;
 /// The place of the lines of the tooltip that shows, in buffer pixels.
 var line_box: struct {
     top: i32 = 0,
@@ -254,6 +263,7 @@ fn set_target(new: ?Target) void {
 
     target = new;
     generation += 1;
+    stop_ps();
     leave_time = null;
     pointer_on = false;
     hovered = null;
@@ -385,7 +395,63 @@ fn show_later(_: *Context) void {
     if (target == null or shown_generation == generation) return;
     shown_generation = generation;
     visible = true;
+    if (target.?.area == .sandbox) start_ps(target.?.area.sandbox.window);
     request_render();
+}
+
+
+/// Start `sandbox ps NAME` for the sandbox of the window `ptr`. The main
+/// loop reads the output (handle_ps_fd).
+fn start_ps(ptr: *Window) void {
+    const window = find_window(ptr) orelse return;
+    // The tooltip of a window with a warning shows the sandbox of the cgroup.
+    const name = (if (window.sandbox_warning != null) window.sandbox_cgroup_name else window.sandbox_name) orelse return;
+    var arena: std.heap.ArenaAllocator = .init(ctx.gpa);
+    defer arena.deinit();
+    const cmd = sandbox_info.ps_command(arena.allocator(), name) catch return;
+    log.debug("start `{s}`", .{ cmd });
+    ps = script.start(cmd);
+}
+
+
+/// Stop `sandbox ps`, and forget its output.
+fn stop_ps() void {
+    script.stop(&ps);
+    if (ps_output) |*output| output.deinit(ctx.gpa);
+    ps_output = null;
+}
+
+
+/// The pipe of `sandbox ps`, for poll() in the main loop.
+pub fn ps_poll_fd() ?std.posix.pollfd {
+    const process = ps orelse return null;
+    return .{ .fd = process.fd, .events = std.posix.POLL.IN, .revents = 0 };
+}
+
+
+/// Read the output of `sandbox ps`. At its end, draw the tooltip again.
+pub fn handle_ps_fd() void {
+    var output = script.read_to_end(&ps) orelse return;
+    if (target == null or target.?.area != .sandbox) return output.deinit(ctx.gpa);
+    if (ps_output) |*old| old.deinit(ctx.gpa);
+    ps_output = output;
+    if (visible) request_render();
+}
+
+
+/// river tells kwm about Alt (modifiers_watch) for `seat`: the pointer of
+/// the seat is on the name of a sandbox.
+pub fn watches_alt(seat: *const Seat) bool {
+    const t = target orelse return false;
+    return t.area == .sandbox and t.area.sandbox.seat == seat;
+}
+
+
+/// Alt of `seat` went down or up: the tooltip of a sandbox changes between
+/// the processes and the mounts.
+pub fn alt_changed(seat: *const Seat) void {
+    log.debug("alt: {}", .{ seat.alt });
+    if (visible and watches_alt(seat)) request_render();
 }
 
 
@@ -439,7 +505,7 @@ pub fn render() void {
         .sandbox => |s| blk: {
             const window = find_window(s.window) orelse return hide();
             const name = window.sandbox_name orelse return hide();
-            write_sandbox(&sandbox_text.writer, window, name) catch |err| {
+            write_sandbox(&sandbox_text.writer, window, name, s.seat.alt) catch |err| {
                 log.err("sandbox tooltip failed: {}", .{ err });
                 return hide();
             };
@@ -466,6 +532,7 @@ pub fn render() void {
 
 
 pub fn deinit() void {
+    stop_ps();
     target = null;
     visible = false;
     hide();
@@ -475,13 +542,15 @@ pub fn deinit() void {
 /// The tooltip of the sandbox of `window`, whose label is `name`. A window
 /// whose cgroup and security context do not agree shows the warning, then
 /// the capabilities of the sandbox of its cgroup. Refer to sandbox.zig.
-fn write_sandbox(w: *std.Io.Writer, window: *Window, name: []const u8) !void {
+/// `alt`: show the mounts in place of the processes.
+fn write_sandbox(w: *std.Io.Writer, window: *Window, name: []const u8, alt: bool) !void {
+    const processes: ?[]const u8 = if (ps_output) |output| output.items else null;
     const warning = window.sandbox_warning orelse
-        return sandbox_info.write_of_process(ctx.gpa, w, name, window.pid);
+        return sandbox_info.write_of_process(ctx.gpa, w, name, window.pid, alt, processes);
     try w.writeAll(warning);
     if (window.sandbox_cgroup_name) |cgroup_name| {
         try w.writeAll("\n\nthe sandbox of the cgroup:\n");
-        try sandbox_info.write_of_process(ctx.gpa, w, cgroup_name, window.pid);
+        try sandbox_info.write_of_process(ctx.gpa, w, cgroup_name, window.pid, alt, processes);
     }
 }
 
