@@ -1,0 +1,19 @@
+#!/bin/sh
+# Run proofgate on this proof with the source of dunst 1.13.2, the version of
+# the nixpkgs of nix-config. Nix fetches the tag and checks its hash; the link
+# _build/dunst-src is the root "dunst" of proof.json.
+#
+#   ./gate check | record --because "..." | drift | mutants --auto | report --write
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+src=$(nix eval --raw --expr 'builtins.fetchTarball {
+  url = "https://github.com/dunst-project/dunst/archive/refs/tags/v1.13.2.tar.gz";
+  sha256 = "sha256-Idh/moq+OjD3VpZKJ3blO1JAK7PPX42z15rQz/JZb84=";
+}')
+if [ ! -f "$src/src/queues.c" ]; then
+  echo "gate: no src/queues.c in '$src'" >&2
+  exit 1
+fi
+mkdir -p "$here/_build"
+ln -sfn "$src" "$here/_build/dunst-src"
+exec python3 "${PROOFGATE:-$HOME/.claude/skills/rocq-verify/proofgate.py}" -C "$here" "$@"

@@ -1,0 +1,646 @@
+{
+  "scope": "The queues of dunst 1.13.2 (src/queues.c), the reference of doc/dunst.md section 4 (kwm keeps them with one pause for all and the constants of its section 1): what the waiting, displayed and history lists hold after Notify, CloseNotification, an update, a pause level, history-pop, a context menu and a reload, with sort = urgency_descending; and the position check of NotificationAction and the order of sort = update. The policy of kwm (src/kwm/notify_*.zig) is read from its source and must be the repaired policy. Fullscreen, stack tags, duplicates, the marks of a click, indicate_hidden and the drawing are left out.",
+  "roots": {
+    "dunst": "_build/dunst-src",
+    "kwm": "../.."
+  },
+  "anchors": [
+    [
+      "A01",
+      "dunst",
+      "src/queues.c",
+      "int next_notification_id = 1;",
+      "The ID counter; the first ID is 2"
+    ],
+    [
+      "A02",
+      "dunst",
+      "src/queues.c",
+      "int queues_notification_insert(",
+      "Notify: replaces_id, a new ID, insert into waiting"
+    ],
+    [
+      "A03",
+      "dunst",
+      "src/queues.c",
+      "bool queues_notification_replace_id(",
+      "A replace keeps the position; a displayed one runs its scripts"
+    ],
+    [
+      "A04",
+      "dunst",
+      "src/queues.c",
+      "void queues_notification_close_id(",
+      "Close: the first match in displayed, then in waiting; the last goes to history"
+    ],
+    [
+      "A05",
+      "dunst",
+      "src/queues.c",
+      "void queues_history_push(",
+      "The history bound"
+    ],
+    [
+      "A06",
+      "dunst",
+      "src/queues.c",
+      "void queues_update(",
+      "The steps of an update: scan, fill, seep"
+    ],
+    [
+      "A07",
+      "dunst",
+      "src/queues.c",
+      "static bool queues_notification_is_ready(",
+      "Ready: the pause level"
+    ],
+    [
+      "A08",
+      "dunst",
+      "src/queues.c",
+      "static bool queues_notification_is_finished(",
+      "Expired: timeout 0 is never"
+    ],
+    [
+      "A09",
+      "dunst",
+      "src/queues.c",
+      "void queues_history_pop(void)",
+      "history-pop: newest back to waiting, sticky"
+    ],
+    [
+      "A10",
+      "dunst",
+      "src/queues.c",
+      "void queues_reapply_all_rules(void)",
+      "Reload: the original rule, then all rules"
+    ],
+    [
+      "A11",
+      "dunst",
+      "src/notification.c",
+      "void notification_run_script(",
+      "The gate of the scripts"
+    ],
+    [
+      "A12",
+      "dunst",
+      "src/notification.c",
+      "int notification_cmp(",
+      "The order of the queues"
+    ],
+    [
+      "A13",
+      "dunst",
+      "src/notification.c",
+      "void notification_open_context_menu(",
+      "The menu of one notification locks it"
+    ],
+    [
+      "A14",
+      "dunst",
+      "src/menu.c",
+      "void context_menu_for(",
+      "Only one menu: a second one is refused"
+    ],
+    [
+      "A15",
+      "dunst",
+      "src/menu.c",
+      "static gboolean context_menu_result_dispatch(",
+      "The end of a menu unlocks its notifications"
+    ],
+    [
+      "A16",
+      "dunst",
+      "src/dunst.c",
+      "void reload(char **const configs)",
+      "dunstctl reload"
+    ],
+    [
+      "A17",
+      "dunst",
+      "src/rules.c",
+      "void rule_apply(",
+      "A rule with a script appends it"
+    ],
+    [
+      "A18",
+      "dunst",
+      "src/dbus.c",
+      "static void dbus_cb_dunst_NotificationAction(",
+      "dunstctl action N"
+    ],
+    [
+      "A19",
+      "dunst",
+      "src/settings_data.h",
+      ".name = \"always_run_script\",",
+      "The default of always_run_script"
+    ],
+    [
+      "A20",
+      "dunst",
+      "src/notification.h",
+      "gint64 timestamp;",
+      "The type of the arrival time"
+    ],
+    [
+      "A21",
+      "dunst",
+      "src/queues.c",
+      "i_waiting = i_waiting->prev;",
+      "D-2: the walk of the seep step"
+    ],
+    [
+      "A22",
+      "dunst",
+      "src/dbus.c",
+      "if (queues_length_waiting() < notification_nr) {",
+      "D-7: the position check"
+    ],
+    [
+      "A23",
+      "dunst",
+      "src/dunst.c",
+      "pause_signal(NULL);",
+      "D-3: a reload pauses, then unpauses"
+    ],
+    [
+      "A24",
+      "dunst",
+      "src/notification.c",
+      "if (n->script_run && !settings.always_run_script)",
+      "D-4: the scripts run again"
+    ],
+    [
+      "A25",
+      "dunst",
+      "src/notification.c",
+      "return b_order->timestamp - a_order->timestamp;",
+      "D-5: the difference as an int"
+    ],
+    [
+      "A26",
+      "dunst",
+      "src/notification.c",
+      "notification_lock(n);",
+      "D-6: the lock before the refusal"
+    ],
+    [
+      "A27",
+      "dunst",
+      "src/dbus.c",
+      "gboolean dbus_cb_dunst_Properties_Set(",
+      "The pause level is clamped to MAX_PAUSE_LEVEL"
+    ],
+    [
+      "A28",
+      "dunst",
+      "src/dunst.h",
+      "#define MAX_PAUSE_LEVEL 100",
+      "The highest pause level"
+    ],
+    [
+      "K01",
+      "kwm",
+      "src/kwm/notify_queue.zig",
+      "pub fn notify(self: *Queue, req: Request, now: i64, wall: i64) !u32 {",
+      "kwm: an unknown replaces_id moves the counter and removes the history entry (D-1)"
+    ],
+    [
+      "K02",
+      "kwm",
+      "src/kwm/notify_queue.zig",
+      "fn play(self: *Queue, n: *Notification) void {",
+      "kwm: the sound plays once per notification (D-4)"
+    ],
+    [
+      "K03",
+      "kwm",
+      "src/kwm/notify_queue.zig",
+      "pub fn update(self: *Queue, now: i64) void {",
+      "kwm: the steps of an update; step 5 after the pause (D-2)"
+    ],
+    [
+      "K04",
+      "kwm",
+      "src/kwm/notify_queue.zig",
+      "pub fn displayed_at(self: *const Queue, position: usize) ?*Notification {",
+      "kwm: the position of Action in the displayed list (D-7)"
+    ],
+    [
+      "K05",
+      "kwm",
+      "src/kwm/notify_bus.zig",
+      "const n = q.displayed_at(position) orelse {",
+      "kwm: Action refuses a position without a displayed notification"
+    ],
+    [
+      "K06",
+      "kwm",
+      "src/kwm/notify_view.zig",
+      "fn menu_done(id: u32, row: ?usize) void {",
+      "kwm: the menu of the actions holds no lock (D-6)"
+    ]
+  ],
+  "claims": [
+    {
+      "id": "C01",
+      "theorem": "Claims.ids_unique",
+      "anchors": [
+        "A01",
+        "A02",
+        "A03",
+        "A04",
+        "A06",
+        "A09",
+        "A16"
+      ],
+      "says": "When an unknown replaces_id moves the counter past it and removes its history entry, no two notifications in the three lists have the same ID, and no ID is above the counter, after any sequence of events."
+    },
+    {
+      "id": "C02",
+      "theorem": "Claims.scripts_once",
+      "anchors": [
+        "A03",
+        "A06",
+        "A10",
+        "A11",
+        "A17"
+      ],
+      "says": "When the scripts do not run again at a new display and a reload does not add scripts, each notification has the scripts of its rules and they ran at most once, after any sequence of events."
+    },
+    {
+      "id": "C03",
+      "theorem": "Claims.one_lock",
+      "anchors": [
+        "A13",
+        "A14",
+        "A15",
+        "A06"
+      ],
+      "says": "When a refused menu locks nothing, only the notification of the running menu is locked, after any sequence of events."
+    },
+    {
+      "id": "C04",
+      "theorem": "Claims.history_bounded",
+      "anchors": [
+        "A05",
+        "A04",
+        "A06",
+        "A09"
+      ],
+      "says": "With a history_length above 0, the history never holds more notifications than history_length."
+    },
+    {
+      "id": "C05",
+      "theorem": "Claims.update_limit",
+      "anchors": [
+        "A06"
+      ],
+      "says": "An update never shows more notifications than notification_limit."
+    },
+    {
+      "id": "C06",
+      "theorem": "Claims.update_pause",
+      "anchors": [
+        "A06",
+        "A07"
+      ],
+      "says": "After an update, a displayed notification that is not locked has an override_pause_level at least the pause level."
+    },
+    {
+      "id": "C07",
+      "theorem": "Claims.next_walk_finds",
+      "anchors": [
+        "A06",
+        "A21"
+      ],
+      "says": "The forward walk of the seep step finds no notification only when no waiting notification is ready."
+    },
+    {
+      "id": "C08",
+      "theorem": "Claims.reload_keeps_pause",
+      "anchors": [
+        "A16",
+        "A23"
+      ],
+      "says": "A reload without the pause and unpause keeps the pause level."
+    },
+    {
+      "id": "C09",
+      "theorem": "Claims.action_in_range",
+      "anchors": [
+        "A18",
+        "A22"
+      ],
+      "says": "With the check against the displayed list, NotificationAction refuses a position exactly when no displayed notification has it."
+    },
+    {
+      "id": "C10",
+      "theorem": "Order.compare_newer_first",
+      "anchors": [
+        "A12",
+        "A20",
+        "A25"
+      ],
+      "says": "Without the subtraction, the order of sort = update puts a first exactly when a is newer."
+    },
+    {
+      "id": "C11",
+      "theorem": "Findings.repaired_meets",
+      "anchors": [],
+      "says": "The repaired policy meets the condition of each claim (C01-C03, C07-C09)."
+    },
+    {
+      "id": "C12",
+      "theorem": "Findings.initial_meets",
+      "anchors": [
+        "A01"
+      ],
+      "says": "The empty state meets the invariants of C01-C04."
+    },
+    {
+      "id": "C13",
+      "theorem": "Findings.repaired_traces",
+      "anchors": [],
+      "says": "The repaired policy fixes the traces of F01-F04, F06 and F07: unique IDs, the ready notification shown, the pause and the script count kept, one run of the scripts, the notification expires, the action of a shown position."
+    },
+    {
+      "id": "C14",
+      "theorem": "Findings.edges",
+      "anchors": [
+        "A08",
+        "A12",
+        "A17",
+        "A22",
+        "A27",
+        "A28"
+      ],
+      "says": "The edges of the shipped decisions: critical before normal before low, then the older ID, never a tie; a notification expires one unit after its timeout (also a timeout of 1), never with timeout 0; the pause level is at most 100; a reload adds no script to a notification without one; with nothing waiting, action 0 is accepted."
+    },
+    {
+      "id": "C15",
+      "theorem": "Order.compare_values",
+      "anchors": [
+        "A25"
+      ],
+      "says": "A timestamp difference that fits in an int keeps its value, and the repaired comparison returns -1, 0 or 1."
+    },
+    {
+      "id": "C16",
+      "theorem": "Findings.shipped_breaks_invariants",
+      "anchors": [
+        "A02",
+        "A11",
+        "A10",
+        "A13"
+      ],
+      "says": "The shipped traces of F01, F03, F04 and F06 break the invariants of C01, C02 and C03, so the claims are about these defects."
+    },
+    {
+      "id": "C17",
+      "theorem": "Findings.kwm_is_repaired",
+      "anchors": [
+        "K01",
+        "K02",
+        "K03",
+        "K04",
+        "K05",
+        "K06"
+      ],
+      "says": "The policy of the notifications of kwm, read from its source, is the repaired policy: the claims C01-C03 and C07-C09 hold for kwm."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F01",
+      "priority": "P2",
+      "status": "open",
+      "evidence": "model",
+      "title": "Two notifications can have the same ID",
+      "trigger": "Notify with a replaces_id that no queue has: a closed notification, or an ID that dunst did not give yet (here 3 before the IDs 2 and 3).",
+      "consequence": "dunst inserts it with that ID and does not move its counter: a later notification gets the same ID. A CloseNotification of that ID then closes only the first of two displayed ones; or, with one displayed and one waiting, takes both out of the queues and puts only one in the history: the other is lost without NotificationClosed.",
+      "anchors": [
+        "A01",
+        "A02",
+        "A04"
+      ],
+      "counterexample": "Findings.unknown_id_collides",
+      "repair": "After an unknown replaces_id, set the counter to max(counter, replaces_id) and remove a history entry with that ID (kwm: notify_queue.zig).",
+      "test": "unknown replaces_id: the next new ID is above it, and close keeps one notification per ID (zig test of notify_queue.zig)",
+      "claim": "C01"
+    },
+    {
+      "id": "F02",
+      "priority": "P3",
+      "status": "open",
+      "evidence": "model",
+      "title": "A ready notification waits behind one that is not ready",
+      "trigger": "notification_limit is reached; the waiting head is not ready (paused below its level); a ready notification behind it is more important than the last displayed one.",
+      "consequence": "queues_update walks i_waiting->prev from the head, so it stops at once: the more important notification waits until a displayed one closes.",
+      "anchors": [
+        "A06",
+        "A21"
+      ],
+      "counterexample": "Findings.ready_stays_behind",
+      "repair": "Walk ->next to the first ready waiting notification.",
+      "test": "seep with an unready head: the ready normal notification replaces the low one",
+      "claim": "C07"
+    },
+    {
+      "id": "F03",
+      "priority": "P2",
+      "status": "open",
+      "evidence": "model",
+      "title": "A reload clears the pause and multiplies the scripts",
+      "trigger": "dunstctl reload (the dunst-theme service of nix-config reloads dunst at each theme change) while the pause level is 60.",
+      "consequence": "The pause level becomes 0. Each displayed notification goes to waiting and back: its timeout starts again, and its scripts run again. Each reload adds the first script twice: after one reload a notification with one script has three, and the sound plays three times at once.",
+      "anchors": [
+        "A10",
+        "A16",
+        "A17",
+        "A23"
+      ],
+      "counterexample": "Findings.reload_clears_pause",
+      "repair": "kwm has no reload. If one comes: keep the pause level, and rebuild the derived values from the client values instead of adding to them.",
+      "test": "reload at pause 60: the level stays 60 and the script count stays 1",
+      "claim": "C02"
+    },
+    {
+      "id": "F04",
+      "priority": "P3",
+      "status": "open",
+      "evidence": "model",
+      "title": "The scripts run again at each new display",
+      "trigger": "always_run_script = true (the default), and a displayed notification goes back to waiting and is shown again: set-paused true then false.",
+      "consequence": "The script of the notification (our notification sound) runs again for an old notification.",
+      "anchors": [
+        "A11",
+        "A19",
+        "A24"
+      ],
+      "counterexample": "Findings.pause_reruns",
+      "repair": "The hook runs once per arrival (new, replace, stack, duplicate), never on a display again.",
+      "test": "pause and unpause: the sound hook ran once",
+      "claim": "C02"
+    },
+    {
+      "id": "F05",
+      "priority": "P3",
+      "status": "open",
+      "evidence": "model",
+      "title": "sort = update orders by a 32-bit difference",
+      "trigger": "sort = update and two timestamps more than 2^31 microseconds (35 min 47 s) apart.",
+      "consequence": "notification_cmp returns the gint64 difference as an int: the sign flips and the older notification goes above. The wrapped difference is then also not transitive, which g_queue_insert_sorted assumes (read in the source, not in the model).",
+      "anchors": [
+        "A12",
+        "A20",
+        "A25"
+      ],
+      "counterexample": "Findings.update_order_wraps",
+      "repair": "Compare the timestamps; do not subtract them.",
+      "test": "two notifications 36 minutes apart: the newer is first",
+      "claim": "C10"
+    },
+    {
+      "id": "F06",
+      "priority": "P2",
+      "status": "open",
+      "evidence": "model",
+      "title": "A notification stays locked for ever",
+      "trigger": "A context menu runs; then do_action on another notification with more than one action (or context_all).",
+      "consequence": "notification_open_context_menu locks the notification before context_menu_for refuses the second menu; nothing unlocks it. It never expires, a click to close it does nothing, a pause does not move it.",
+      "anchors": [
+        "A13",
+        "A14",
+        "A15",
+        "A26"
+      ],
+      "counterexample": "Findings.second_menu_locks",
+      "repair": "Lock only after the menu starts; in kwm, no lock: check that the notification still exists when the user selects an action.",
+      "test": "a second menu request: the notification still expires",
+      "claim": "C03"
+    },
+    {
+      "id": "F07",
+      "priority": "P3",
+      "status": "open",
+      "evidence": "model",
+      "title": "dunstctl action N checks the wrong list",
+      "trigger": "Two notifications shown, none waiting: dunstctl action 1.",
+      "consequence": "NotificationAction compares N with the length of the waiting list: it refuses a shown notification, and accepts (then ignores) a position past the shown ones while notifications wait.",
+      "anchors": [
+        "A18",
+        "A22"
+      ],
+      "counterexample": "Findings.action_refused_in_range",
+      "repair": "Refuse when length(displayed) <= N.",
+      "test": "action 1 with two shown runs the action of the second",
+      "claim": "C09"
+    }
+  ],
+  "trusted": [],
+  "generate": [
+    {
+      "module": "Shipped",
+      "run": [
+        "python3",
+        "-I",
+        "bind.py"
+      ]
+    },
+    {
+      "module": "Kwm",
+      "run": [
+        "python3",
+        "-I",
+        "bind_kwm.py"
+      ]
+    }
+  ],
+  "checks": [],
+  "mutants": [
+    {
+      "why": "the seep walk goes forward (the repair of F02)",
+      "in": "dunst:src/queues.c",
+      "find": "i_waiting = i_waiting->prev;",
+      "replace": "i_waiting = i_waiting->next;"
+    },
+    {
+      "why": "NotificationAction checks the displayed list (the repair of F07)",
+      "in": "dunst:src/dbus.c",
+      "find": "if (queues_length_waiting() < notification_nr) {",
+      "replace": "if (queues_length_displayed() <= notification_nr) {"
+    },
+    {
+      "why": "the default of always_run_script changes",
+      "in": "dunst:src/settings_data.h",
+      "find": ".description = \"Always run rule-defined scripts, even if the notification is suppressed with format = \\\"\\\".\",\n                .type = TYPE_CUSTOM,\n                .default_value = \"true\",",
+      "replace": ".description = \"Always run rule-defined scripts, even if the notification is suppressed with format = \\\"\\\".\",\n                .type = TYPE_CUSTOM,\n                .default_value = \"false\","
+    },
+    {
+      "why": "a reload no longer pauses",
+      "in": "dunst:src/dunst.c",
+      "find": "        pause_signal(NULL);\n\n        setup_done = false;",
+      "replace": "        setup_done = false;"
+    },
+    {
+      "why": "an unknown replaces_id gets a new ID",
+      "in": "dunst:src/queues.c",
+      "find": "                        g_queue_insert_sorted(waiting, n, notification_cmp_data, NULL);\n                }\n                inserted = true;",
+      "replace": "                        n->id = ++next_notification_id;\n                        g_queue_insert_sorted(waiting, n, notification_cmp_data, NULL);\n                }\n                inserted = true;"
+    },
+    {
+      "why": "the order compares instead of subtracting (the repair of F05)",
+      "in": "dunst:src/notification.c",
+      "find": "return b_order->timestamp - a_order->timestamp;",
+      "replace": "return (b_order->timestamp > a_order->timestamp) - (b_order->timestamp < a_order->timestamp);"
+    },
+    {
+      "why": "the menu locks after the refusal",
+      "in": "dunst:src/notification.c",
+      "find": "        notification_lock(n);\n",
+      "replace": "        notification_ref(n);\n"
+    },
+    {
+      "why": "the model forgets the pause level in ready",
+      "in": "Model.v",
+      "find": "Definition ready (pz : nat) (n : notif) : bool := pz <=? ovr n.",
+      "replace": "Definition ready (pz : nat) (n : notif) : bool := true."
+    },
+    {
+      "why": "kwm forgets to move the counter after an unknown replaces_id (D-1)",
+      "in": "kwm:src/kwm/notify_queue.zig",
+      "find": "            self.next_id = @max(self.next_id, id);\n",
+      "replace": ""
+    },
+    {
+      "why": "kwm plays the sound at each display (D-4)",
+      "in": "kwm:src/kwm/notify_queue.zig",
+      "find": "        if (n.sounded) return;\n",
+      "replace": ""
+    },
+    {
+      "why": "kwm checks Action against the waiting list (D-7)",
+      "in": "kwm:src/kwm/notify_queue.zig",
+      "find": "return if (position < self.displayed.items.len) self.displayed.items[position] else null;",
+      "replace": "return if (position < self.waiting.items.len) self.displayed.items[position] else null;"
+    }
+  ],
+  "uncovered": [
+    "Fullscreen (show, delay, pushback, suppress): the model has no fullscreen window.",
+    "Stack tags and duplicates (queues_stack_by_tag, queues_stack_duplicate): a Notify without replaces_id always gets a new entry.",
+    "The marks of a click (marked_for_closure, marked_for_removal) and close-all.",
+    "indicate_hidden and notification_limit = 0; step 4 of queues_update (the overhang) only matters when the limit changes.",
+    "skip_display, history_ignore, transient, idle and the pointer over the window.",
+    "Duplicate IDs inside the update: the model removes by position, dunst by pointer; they differ only after F01.",
+    "Timing of the timer (queues_get_next_datachange) and the age text.",
+    "The D-Bus signals: the model does not count NotificationClosed.",
+    "The rules other than script, and the reapply of a reload other than the scripts."
+  ],
+  "budget": {
+    "lines": 1044
+  }
+}

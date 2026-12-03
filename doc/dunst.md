@@ -1,0 +1,586 @@
+# Notifications in kwm: the behavior of dunst, with our values
+
+kwm will show the notifications itself, in the place of dunst. This document
+gives the behavior that kwm takes over from dunst 1.13.2, at the values that
+our desktop uses now.
+
+**kwm has no settings for the notifications.** Each value is a constant in
+the code (section 1). It is the value that nix-config gives dunst now
+(`modules/notifications.nix`, `modules/ssh.nix`, the `dunst-theme` service),
+or the default of dunst where nix-config gives none. To change a value,
+change the code. Section 13 lists the dunst features that exist only to
+configure dunst, and that kwm does not take.
+
+The source is the tag `v1.13.2` of github.com/dunst-project/dunst (the
+version of our nixpkgs). A reference such as `queues.c:queues_update` is a
+file of `src/` and a function in it. Where the manual of dunst and its code
+do not agree, this document follows the code. The proof in
+`proofs/dunst-queue/` checks section 4 and the defects of section 16 against
+this source.
+
+Each item has an ID (`F-…`).
+
+## Contents
+
+1. The constants
+2. The process
+3. The notification server (D-Bus)
+4. The queues: waiting, displayed, history
+5. The sound
+6. The text
+7. The look
+8. Icons
+9. The output
+10. The pointer
+11. Actions
+12. The control methods
+13. What kwm does not take from dunst
+14. What nix-config removes
+15. The plan
+16. Defects of dunst 1.13.2 that kwm must not copy
+
+---
+
+## 1. The constants
+
+In one Zig file without Wayland objects (`notify_constants.zig`). "nix-config"
+is the value of `modules/notifications.nix`; "dunst" is the default of dunst,
+because nix-config gives none.
+
+### 1.1 Queues and time
+
+| Constant | Value | Source |
+|---|---|---|
+| `limit` | 20 notifications shown at once | dunst `notification_limit` |
+| `indicate_hidden` | true: with more than 20, the last row is `(N more)`, so 19 show | dunst |
+| `history_length` | 20, the oldest goes first | dunst |
+| `sticky_history` | true: a notification shown again from the history does not expire | dunst |
+| `timeout_low` | 30 s | nix-config `urgency_low.timeout` |
+| `timeout_normal` | 30 s | nix-config `urgency_normal.timeout` |
+| `timeout_critical` | never | nix-config `urgency_critical.timeout = 0` |
+| `pause_on_hover` | true: a notification does not expire while the pointer is over it | nix-config `experimental.pause_on_mouse_over` |
+| `idle_threshold` | none: the notifications expire also while the user is idle | dunst (0) |
+| `fullscreen` | show: a fullscreen window does not hold the notifications | dunst |
+| `stack_duplicates` | true | dunst |
+| `show_duplicate_count` | true | dunst (`hide_duplicate_count = false`) |
+| `show_age_after` | 60 s | dunst `show_age_threshold` |
+| `order` | critical, normal, low; then the older ID first | nix-config `sort = yes` |
+| `sound` | `paplay` of `share/sounds/freedesktop/stereo/message.oga` of `sound-theme-freedesktop`, once per notification that arrives; the build options `notify-sound-player` and `notify-sound-file` of the package (`nix/default.nix`) give the two paths | nix-config rule `notification_sound` |
+
+### 1.2 Look
+
+| Constant | Value | Source |
+|---|---|---|
+| `width` | 420 px, the same for all | nix-config `width = 420` |
+| `max_height` | 300 px for one notification | dunst `height = (0, 300)` |
+| `margin_right` | 4 px from the right edge of the output | nix-config `offset`, `colors.view-padding` |
+| `margin_top` | the bar height + 4 px (now 16 + 4 + 4 = 24) | nix-config `offset`: `mzde.colors.iconSize + 4 + view-padding` |
+| `gap` | 4 px between two notifications; each one has its own border | nix-config `gap_size`, `colors.view-padding` |
+| `border` | 1 px | nix-config `frame_width` |
+| `padding` | 12 px on each side | nix-config `padding`, `horizontal_padding`, `colors.spacing` |
+| `icon_text_padding` | 12 px (the padding) | dunst `text_icon_padding = 0` |
+| `font` | the bar font (now Terminus 9) | nix-config `font` = `mzde.bar.font` |
+| `icon_size` | 32 px: smaller icons scale up, larger ones down | nix-config `max_icon_size`, dunst `min_icon_size` |
+| `icon_side` | left, vertically centered with the text | dunst |
+| `text_align` | left; long lines wrap at words, then characters; a text higher than the notification is cut in the middle with `…` | dunst `alignment`, `word_wrap`, `ellipsize` |
+| `progress_bar` | 10 px high, 1 px border, 150 to 300 px wide, centered, below the text | dunst |
+| `corner_radius` | 0 | dunst |
+| `show_indicators` | true: `(A)` with actions, `(U)` with URLs | dunst |
+
+### 1.3 Colors
+
+The default colors. `dunst-theme` gives dunst the colors of the title bar
+of the active window: kwm takes them from `themerc.zig`, as for its title
+bars, and follows the theme without a reload.
+
+| Urgency | Background | Text | Border | Progress bar |
+|---|---|---|---|---|
+| low, normal | `active_color_1` of `xfwm4/themerc` | `active_text_color` | the background 30% nearer to white | `#f29718` (`colors.accent`) |
+| critical | `#ff3333` (`colors.alert`) | `#ffffff` | `#ff7070` (the alert 30% nearer to white) | `#f29718` |
+| low, normal, a theme without these colors | `#0e1419` (`colors.desktop.bar`) | `#a1a1a1` (`colors.desktop.foreground`) | `#a1a1a1` | `#f29718` |
+
+A client can give its own colors with the hints `fgcolor`, `bgcolor`,
+`frcolor` and `hlcolor` (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`): a hint
+wins over the default color, as in dunst. This is the same for a
+notification of the host and of a sandbox.
+
+### 1.3.1 The sandbox tag
+
+A notification of a sandbox has a tag at its top right corner, over the
+content: the name of the sandbox on the color of the sandbox, in the bar
+font, as the label of a window without server side decorations
+(`sandbox_label.zig`). kwm takes the sandbox from the cgroup of the process
+that sent the notification (`sandbox.zig`, `sandbox-<name>.slice`), never
+from the text or the hints, so a sandbox cannot show a notification of the
+host or of another sandbox. A notification of the host has no tag.
+
+### 1.4 Pointer
+
+| Button | Action | Source |
+|---|---|---|
+| left (and a touch) | the action of the notification (section 11), then close it | nix-config `mouse_left_click = "do_action, close_current"` |
+| middle | close all shown notifications | nix-config `mouse_middle_click = "close_all"` |
+| right | close it | nix-config `mouse_right_click = "close_current"` |
+
+### 1.5 Icons
+
+| Constant | Value | Source |
+|---|---|---|
+| `icon_alias` | `yubikey-touch-detector` → `dialog-password` | nix-config rule `yubikey-touch` (`modules/ssh.nix`): the detector asks for an icon that no theme has |
+
+## 2. The process
+
+| ID | Behavior of dunst | kwm |
+|---|---|---|
+| F-2.1 | dunst owns `org.freedesktop.Notifications` on the session bus, without replacement; when it does not get the name, it prints the owner and stops (`dbus.c:dbus_init`, `dbus_cb_name_lost`). | kwm requests the name on the bus connection of the tray (`tray.zig`), in the queue of the name (`NAME_QUEUE`): kwm gets the name when dunst stops. |
+| F-2.2 | dunst starts by D-Bus activation or as `dunst.service`. | The notifications are there while `kwm.service` runs. |
+| F-2.3 | The pause level at start is 0. | Not paused at start. |
+
+## 3. The notification server (D-Bus)
+
+Object `/org/freedesktop/Notifications`, interface
+`org.freedesktop.Notifications`, spec version 1.2.
+
+### 3.1 Methods
+
+| ID | Method | Behavior |
+|---|---|---|
+| F-3.1 | `GetServerInformation() → (ssss)` | `("kwm", "menduz", VERSION, "1.2")` (dunst: `("dunst", "knopwob", VERSION, "1.2")`). |
+| F-3.2 | `GetCapabilities() → as` | `actions`, `body`, `body-hyperlinks`, `body-markup`, `icon-static`, `persistence` (kwm keeps a history), `synchronous`, `private-synchronous`, `x-canonical-private-synchronous`, `x-dunst-stack-tag`. |
+| F-3.3 | `Notify(susssasa{sv}i) → u` | The steps of 3.2. A message of another type: the error `org.freedesktop.Notifications.Error`. |
+| F-3.4 | `CloseNotification(u)` | Closes the notification with that ID in the displayed or the waiting queue, reason 3, and moves it to the history (`queues.c:queues_notification_close_id`). An unknown ID: nothing, no error. |
+
+### 3.2 The steps of `Notify`
+
+From `dbus.c:dbus_message_to_notification` and
+`queues.c:queues_notification_insert`.
+
+1. **Actions** (F-3.5): `[key, label, …]` becomes a list key → label, in the
+   order of the client (dunst loses the order: a hash table). With an odd
+   length, the last element is ignored.
+2. **Hints** (F-3.6):
+
+   | Hint | Type | Effect |
+   |---|---|---|
+   | `urgency` | byte | 0 low, 1 normal, 2 critical; a value outside is clamped; default normal |
+   | `category`, `desktop-entry` | s | kept, shown in the history |
+   | `value` | i or u | progress; negative: no progress bar; above 100: a full bar |
+   | `synchronous`, `private-synchronous`, `x-canonical-private-synchronous`, `x-dunst-stack-tag` | s | the stack tag (the first of the four that is present) |
+   | `transient` | b, u or i | kept (it matters only with an idle time, which kwm does not use) |
+   | `image-path`, `image_path` | s | replaces `app_icon` |
+   | `image-data`, `image_data`, `icon_data` | `(iiibiiay)` | a raw image; kwm checks width × height × channels ≤ the length and a maximum size |
+   | `fgcolor`, `bgcolor`, `frcolor`, `hlcolor` | s | the text, background, border and progress bar colors; they win over section 1.3 (an invalid color is ignored; dunst also takes a gradient in `hlcolor`, kwm takes one color) |
+
+   All other hints are ignored.
+3. **Timeout** (F-3.7): `expire_timeout` in ms. Negative: the timeout of the
+   urgency (section 1.1). `0`: never. Positive: that time, also for a
+   critical notification (as in dunst).
+4. **Defaults** (F-3.8): no app name → `"unknown"`; no summary or body → `""`.
+5. **Insert** (F-3.9): the queues of section 4 take it, and the reply is its
+   ID. dunst skips a notification whose formatted text is empty, but with
+   its default format `<b>%s</b>\n%b` the text is never empty (`<b></b>`
+   without a summary and a body): kwm never skips one.
+
+### 3.3 IDs (F-3.10)
+
+- A new notification gets the next ID of a counter; the first ID is 1 (dunst
+  starts at 2).
+- `replaces_id ≠ 0`: when a notification with that ID is displayed or
+  waiting, the new one takes its place, gets its duplicate count, restarts
+  its timeout if it was displayed, and the old one gets no
+  `NotificationClosed`. kwm then sorts again (dunst keeps the position, also
+  when the urgency changes).
+- When no notification with that ID is displayed or waiting: kwm inserts the
+  new one with that ID, moves the counter past it, and removes a history
+  entry with that ID (D-1: dunst does not).
+
+### 3.4 Signals
+
+| ID | Signal | Behavior |
+|---|---|---|
+| F-3.11 | `NotificationClosed(u id, u reason)` | Only to the client that sent the notification (its unique name), once; after it the actions of the notification are gone. Reasons: 1 expired (also when a stack tag or a duplicate replaces it), 2 dismissed by the user (a click, close, close-all), 3 `CloseNotification`. A notification shown again from the history sends nothing when it closes again. |
+| F-3.12 | `ActionInvoked(u id, s key)` | Only to the client, only while the notification is valid. kwm sends no `ActivationToken`: river ignores the xdg-activation requests of windows (`river/Server.zig`, "TODO support xdg-activation"). kwm gives the focus itself: to the window with the app ID of the `desktop-entry` hint, else to the newest window of the process of the sender (the present request of `present.zig`). |
+
+## 4. The queues: waiting, displayed, history
+
+`queues.c`. Each notification is in exactly one of three lists:
+
+- **waiting**: received, not shown (the limit, the pause);
+- **displayed**: shown, top to bottom;
+- **history**: closed, oldest first.
+
+### 4.1 Order (F-4.1)
+
+Critical, normal, low; then the older ID first (`notification.c:notification_cmp`,
+`sort = yes`). The waiting and the displayed lists are sorted.
+
+### 4.2 Stack tags (F-4.2)
+
+When the notification has a stack tag and no `replaces_id`, kwm searches the
+displayed list, then the waiting list, for a notification with the same stack
+tag, **the same app name** (`queues_stack_by_tag`) and the same sandbox (kwm:
+a sandbox does not replace a notification of the host). The new one takes its
+place with its duplicate count; the old one gets `NotificationClosed(id, 1)`;
+if it was displayed, the new one restarts the timeout. The old image goes to
+the new one when the new one has no icon, or the same icon name (for a file:
+only when the file did not change since). The new notification keeps its new
+ID.
+
+Used by `toggle-theme` (`x-dunst-stack-tag:toggle-theme`), and by volume and
+brightness OSDs. A sandbox cannot use it: its bridge removes the hint.
+
+### 4.3 Duplicates (F-4.3)
+
+When no ID and no stack tag matched (`queues_stack_duplicate`): two
+notifications are duplicates when the app name, summary, body, urgency,
+icon and sandbox (kwm) are equal (the icon by the hash of the image, else by its name; one
+without an icon matches any). If the progress is equal, the count goes up by
+one; else only the progress changes. The new one takes the place of the old
+one; the old one gets `NotificationClosed(id, 1)`; if displayed, the timeout
+restarts. The count shows as `(N)` before the text.
+
+### 4.4 Into the display (F-4.4)
+
+At each event and each timer, `queues_update`:
+
+1. For each displayed notification, top to bottom: closed by a click: to the
+   history; expired (4.5): to the history, reason 1; paused (4.6): back to
+   the waiting list.
+2. The limit: 20; when displayed + waiting is more than 20, it is 19 and the
+   last row is `(N more)`.
+3. From the head of the waiting list, while the displayed list is below the
+   limit: a notification that is not ready stays; a ready one gets its start
+   time and goes to the displayed list.
+4. While the displayed list is above the limit, its last notification goes
+   back to the waiting list.
+5. When the displayed list is full: while the most important **ready**
+   waiting notification is more important than the last displayed one, swap
+   the two (D-2: dunst looks only at the head of the waiting list).
+6. The bar gets the new counts (section 12).
+
+Then kwm removes the surfaces when nothing is displayed, else draws them, and
+sets a timer for the next change (4.8).
+
+### 4.5 Timeouts (F-4.5)
+
+- Timeout 0: never.
+- The pointer is over the notification: not expired, and its start time is
+  now, so the full timeout starts again when the pointer leaves. Per
+  notification (dunst: for all, the pointer over its one window).
+- Else expired when now − start > timeout (strict).
+
+### 4.6 Pause (F-4.6)
+
+Paused or not (dunst has levels 0–100 and a level per notification set by
+rules; without rules all notifications have level 0, so any level above 0
+holds all of them).
+
+- While paused, no notification shows: the displayed ones go back to the
+  waiting list, the new ones wait. Their timeouts start again when they show.
+- kwm pauses while the screen is locked (waylock), so no notification text is
+  on the lock screen, and the user sees all of them after the unlock.
+- The pause stays until the user changes it (D-3: a reload of dunst clears
+  it).
+
+### 4.7 History (F-4.7)
+
+- A closed notification goes to the tail of the history; with 20 in it, the
+  oldest goes first.
+- "Show the last one again": the newest goes back to the waiting list, and
+  does not expire. "Show ID again": that one.
+- Its actions are gone.
+- Remove one, remove all.
+- The history is in memory; a restart of kwm loses it.
+- Each entry of `History()` has the keys `id` (u), `appname`, `summary`,
+  `body`, `message` (the summary and the body without markup), `category`,
+  `icon`, `urgency` (`LOW`, `NORMAL`, `CRITICAL`), `stack_tag`, `urls` (one
+  per line), `sandbox` (the name, or "" on the host) (s), `progress` (i, −1
+  without), and `timestamp` (x, the arrival on the wall clock in seconds;
+  dunst gives a monotonic time).
+
+### 4.8 The timer (F-4.8)
+
+`queues_get_next_datachange`: the next wake-up is the earliest
+start + timeout of a displayed notification with a timeout. A notification
+older than 60 s wakes kwm at each full second (all ages change together, 6.1);
+a younger one when it reaches 60 s. In `poll_timeout.zig`.
+
+### 4.9 Close (F-4.9)
+
+| Action | Effect |
+|---|---|
+| a click (right, or left after the action) | that notification, reason 2 |
+| close the top one (binding) | the first displayed notification, reason 2 |
+| `CloseNotification` | reason 3 |
+| middle click, close all (binding) | all **displayed** notifications, reason 2 (dunst also closes the waiting ones, which the user did not see) |
+
+## 5. The sound (F-5)
+
+kwm plays `message.oga` (section 1.1) once for each notification that
+arrives: new, a replace, a stack tag or a duplicate that replaces another.
+Never when a notification shows again: after a pause, from the history, a
+swap of step 5 (D-4: dunst plays it again each time). Not while paused: the
+sound of a notification that arrives during the pause plays when it shows.
+
+dunst runs this as the script of a rule, with the details of the
+notification in variables `DUNST_*`; kwm runs `paplay` with no details.
+
+## 6. The text
+
+### 6.1 The format (F-6.1)
+
+`<b>SUMMARY</b>`, a new line, `BODY` (the dunst default format
+`<b>%s</b>\n%b`). The summary is plain text; the body has markup (6.2). The
+end is trimmed; at most 50000 bytes. Without a summary, the body starts on
+the first line (dunst shows an empty first line). Before it, when present:
+
+- `(A)` with actions, `(U)` with URLs, `(AU)`; with a duplicate count `(3AU)`;
+- after it, when older than 60 s: ` (1h 2m 3s old)`, ` (2m 3s old)` or
+  ` (45s old)` (`notification_update_text_to_render`).
+
+With `limit = 20` the `(N more)` row is a row of its own (section 7).
+
+### 6.2 Markup (F-6.2)
+
+dunst creates each notification with the markup mode `full` (its manual says
+`no`), so it advertises `body-markup`. In the body:
+
+- `<b>`, `<i>`, `<u>`, `<s>`: bold, italic, underline, strike;
+- `<br>`, `<br/>`, `<br />`: a new line;
+- `<a href="URL">text</a>`: `text`, and the URL goes to the URL list;
+- `<img src="…" alt="…"/>`: the alt text, and the src goes to the URL list;
+- `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;` and numeric entities; another
+  `&` is a plain `&`;
+- other tags: removed (dunst gives them to Pango; kwm draws with fcft and
+  uses only these).
+
+### 6.3 URLs (F-6.3)
+
+From summary and body: the `href` of `<a>`, the `src` of `<img>`, then the
+plain URLs that start with `http://`, `https://`, `ftp://`, `ftps://`,
+`news://`, `mailto:`, `file://` or `www.` (`menu.c:extract_urls`).
+
+### 6.4 Wrapping (F-6.4)
+
+The text wraps at words, then at characters, to the width of the text
+(420 − 2 × 12 − 32 − 12 = 352 px with an icon). When it is higher than the
+notification can be (300 − 2 × 12, less the progress bar), the middle of the
+text becomes `…`.
+
+## 7. The look (F-7)
+
+From `draw.c` of dunst, with the constants of section 1.2.
+
+- One layer surface for each notification, on the overlay layer, as the
+  tooltips of kwm (`tooltip.zig`): a gap between two notifications does not
+  catch the pointer, and each one has its own pointer focus (4.5).
+- At the top right of the output: 4 px from the right edge, the first one
+  24 px from the top (below the bar), each next one 4 px below the one before.
+- 420 px wide; as high as the content + 2 × 12 px, at most 300 px.
+- A border of 1 px in the border color, the background color inside.
+- The icon at the left, 32 × 32; the text at its right; the icon and the
+  text are centered in the height above the progress bar.
+- The progress bar: 300 px wide (the width less 2 × 12, at most 300),
+  centered, 10 px high, 12 px above the bottom: a border of 1 px in the
+  border color, the background color, and the part of the progress in the
+  progress bar color.
+- The `(N more)` row: a notification of its own with the colors of the first
+  waiting notification, no icon, no bar.
+- A notification of a sandbox: the tag of section 1.3.1.
+
+## 8. Icons (F-8)
+
+1. The icon of a notification, in this order: the raw image (`image-data`),
+   `image-path`, `app_icon`; then the alias of section 1.5.
+2. A name: `file://URI` → the path; a string with `/` → the path (not for a
+   sandbox: its bridge sends only names); else the icon theme of the desktop
+   with its `Inherits` (`icons.zig`, as for the tray), at 32 px.
+3. Scale to 32 px on the larger side (a smaller icon scales up), aspect kept,
+   times the scale of the output.
+4. The hash of the image is its identity for duplicates (4.3).
+
+## 9. The output (F-9)
+
+The current output of kwm, the output of the focus (nix-config
+`follow = mouse`; on Wayland dunst lets the compositor choose). A
+notification gets its output when it shows first, and stays there; each
+output has its own column. A fullscreen
+window does not hold them: they show above it (the overlay layer).
+
+## 10. The pointer (F-10)
+
+- A button acts when it goes **up**, as in dunst (`input.c:input_handle_click`).
+- The buttons of section 1.4. A touch is a left click.
+- The `(N more)` row: no action.
+- While the pointer is over a notification, it does not expire (4.5).
+- The keyboard: kwm bindings (kwm has the keyboard; on Wayland dunst has no
+  shortcuts): close the top one, close all, show the last one again, the
+  action of the top one.
+
+## 11. Actions (F-11)
+
+- The action of a notification (`notification.c:notification_do_action`):
+  the action with the key `default`; else, with exactly one action, that one;
+  else, with more than one action, the menu of the actions; without actions
+  but with URLs: one URL opens with `xdg-open`, more than one: the menu of the
+  URLs.
+- dunst opens the menu with `/usr/bin/dmenu -p dunst` (the default; nix-config
+  gives none), which NixOS does not have: today the menu does not open, and a
+  left click on a notification with more than one action only closes it.
+  kwm shows the menu as the menu of a tray item (`tray_menu.zig`), one line
+  per action label, then the URLs.
+- The menu holds no lock on the notifications (D-6): when the user selects a
+  line, kwm checks that the notification is still there.
+- A URL of a notification of a sandbox opens in that sandbox, not on the
+  host.
+
+## 12. The control methods (F-12)
+
+On the bus name of kwm, `io.github.menduz.kwm`, object
+`/io/github/menduz/kwm/Notifications`, for the bindings, the bar and scripts:
+
+| Method / property | Effect | dunstctl now |
+|---|---|---|
+| `CloseTop() → b` | close the first displayed notification | `close` |
+| `CloseAll()` | close all displayed notifications | `close-all` |
+| `Action(u position) → b` | the action of the displayed notification at that position, 0 at the top; the error `InvalidArgs` when there is none (D-7) | `action N` |
+| `ShowLast() → b`, `Show(u id) → b` | from the history, back on the screen | `history-pop [ID]` |
+| `History() → aa{sv}` | the history, newest first (4.7) | `history` |
+| `Remove(u id) → b`, `ClearHistory() → u` | | `history-rm`, `history-clear` |
+| property `Paused` (b, read and write) | 4.6 | `set-paused`, `is-paused` |
+| properties `Displayed`, `Waiting`, `History` (u), with `PropertiesChanged` | the counts | `count` |
+
+`History()` only for a caller that is not in a sandbox (the cgroup of the
+caller; else `AccessDenied`): the history has the text of the notifications
+of all sandboxes. dunst checks no caller. For example:
+
+    busctl --user call io.github.menduz.kwm /io/github/menduz/kwm/Notifications \
+        io.github.menduz.kwm.Notifications CloseTop
+
+The clock widget of mzde (`clock-status` in `nix/widgets.nix`, now
+`dunstctl history` every 5 s) reads the properties and `History()`.
+
+## 13. What kwm does not take from dunst
+
+These features of dunst exist to configure it. kwm has the values of
+section 1 in its code instead.
+
+- The configuration files, drop-ins, `-conf`, `dunstctl reload` and the
+  signal `ConfigReloaded` (and with them D-3).
+- Rules: filters (`appname`, `summary`, `body`, `icon`, `category`,
+  `desktop_entry`, `stack_tag`, `msg_urgency`, `match_transient`,
+  `match_dbus_timeout`), fnmatch, POSIX and PCRE patterns, all modifiers,
+  `RuleEnable`, `RuleList`, `dunstctl rule(s)`.
+- The urgency sections as rules: the colors and timeouts are constants.
+- Scripts and their variables `DUNST_*` (the sound is in the code, section 5).
+- `format`, `markup` per notification, `ignore_newline`, `hide_text`,
+  `alignment`, `ellipsize`, `word_wrap`, `line_height`.
+- `origin`, `offset`, `width`, `height`, `notification_limit`,
+  `indicate_hidden`, `separator_height`, `separator_color`, `gap_size`,
+  `frame_width`, `frame_color`, `corner_radius`, `corners`, the progress bar
+  settings, `icon_position`, `min_icon_size`, `max_icon_size`,
+  `icon_corner_radius`, `icon_corners`, `vertical_alignment`,
+  `text_icon_padding`, `padding`, `horizontal_padding`, `font`.
+- `sort` modes other than ours (and with `sort = update`, D-5).
+- `icon_path`, `icon_theme`, `enable_recursive_icon_lookup`, `default_icon`,
+  `new_icon`, the icons of the urgency sections.
+- Pause levels, `override_pause_level`, `default_pause_level`, `SIGUSR1`,
+  `SIGUSR2`.
+- `idle_threshold`, `transient` as a setting, `fullscreen` modes,
+  `skip_display`, `history_ignore`, `sticky_history`, `history_length`,
+  `stack_duplicates`, `hide_duplicate_count`, `show_indicators`,
+  `show_age_threshold`, `always_run_script`, `ignore_dbusclose`.
+- `mouse_*_click` lists, `dmenu`, `browser`, `layer`, `monitor`, `follow`.
+- X11: `force_xwayland`, `force_xinerama`, `title`, `class`, `scale`,
+  `per_monitor_dpi`, `transparency`, the keyboard shortcuts.
+- `-print`, `-startup_notification`, `dunstctl debug`, `Ping`, the interface
+  `org.dunstproject.cmd0`, and dunstify (notify-send does the same).
+
+## 14. What nix-config removes
+
+When kwm shows the notifications (step 5 of section 15):
+
+| Now | After |
+|---|---|
+| `hm.services.dunst` and its settings (`modules/notifications.nix`) | removed |
+| the `dunst-theme` service (colors of `themerc` into a drop-in, then a reload at each theme change) | removed: kwm reads `themerc` (1.3) |
+| the `dunst-resume` service (a restart of dunst after each resume, which loses the history) | removed |
+| the rule `notification_sound` | the sound of section 5 |
+| the rule `yubikey-touch` (`modules/ssh.nix`) | the icon alias of section 1.5 |
+| `dunstctl history` in `clock-status` (mzde) | the methods of section 12 |
+| `x-dunst-stack-tag` in `toggle-theme` (mzde) | stays: kwm reads the same hint |
+| the sandbox bridge (`notify_host.rs`) | stays as the gate (rate limit, no paths, no actions). It forwards the color hints of the client (checked) in place of the colors of the sandbox, and no longer puts the name of the sandbox before the summary: the tag of kwm shows it. The app name keeps `NAME: app` |
+
+## 15. The plan
+
+What kwm does better than dunst because it is the window manager:
+
+1. It knows the output under the pointer and the lock screen without a
+   protocol.
+2. **The sender**: kwm asks the bus for the PID of the sender
+   (the sd-bus credentials) and reads its cgroup (`sandbox.zig`). A
+   notification of a sandbox gets its tag from that, not from the text or
+   the hints that the sandbox sends.
+3. **Focus**: after an action, the window of the client gets the focus
+   (F-3.12).
+4. The menu of the actions works (section 11), without a lock (D-6).
+5. The history in the bar, with the wall clock time (4.7, 12).
+
+The order of the work:
+
+1. `notify_constants.zig` (section 1) and the queues as a Zig file without
+   Wayland objects (`notify_queue.zig`), with zig tests for section 4 and the
+   repairs of D-1, D-2, D-4, D-6, D-7. Bind `proofs/dunst-queue/` to it, so
+   the claims check kwm too.
+2. The server on the bus of the tray (`notify_bus.zig`): section 3 and the
+   name in the queue (F-2.1).
+3. The surfaces (section 7) with the sandbox tag (1.3.1), the icons (8) and
+   the pointer (10).
+4. The sound (5), the actions and the menu (11), the control methods (12).
+5. The clock widget changes to the methods of section 12; nix-config removes
+   what section 14 lists.
+
+## 16. Defects of dunst 1.13.2 that kwm must not copy
+
+Each defect has a counterexample in `proofs/dunst-queue/` (the Rocq model of
+the queues, bound to the source of dunst 1.13.2), and a claim that holds
+after the repair. The evidence is in `proofs/dunst-queue/PLAN.md`.
+
+What the model proves, for each sequence of events (Notify, CloseNotification,
+an update, a pause level, history-pop, a context menu, a reload), with the
+order of section 4.1, without fullscreen, stack tags and duplicates:
+
+- with the repair of D-1, the IDs stay unique;
+- with the repairs of D-3 and D-4, the scripts of each notification run once;
+- with the repair of D-6, only the notification of the running menu is locked;
+- the history never holds more than its length;
+- an update never shows more than the limit, and shows only notifications
+  that are locked or not paused (as dunst does);
+- with the repair of D-2, the swap step finds a ready notification when one
+  waits; with the repair of D-7, the action position matches the displayed
+  list; with the repair of D-5, the order is newest first.
+
+The traces of the defects break these properties with the policy that
+`bind.py` reads from the source of dunst.
+
+| ID | Defect | Trigger | Consequence | In kwm |
+|---|---|---|---|---|
+| D-1 | IDs are not unique | `Notify` with a `replaces_id` that no queue has (closed, or never given). dunst inserts the notification with that ID and does not move its counter. | Two notifications with one ID: a later new notification gets the same ID, or a history entry and a shown one share it. `CloseNotification(ID)` then closes only the first of two shown ones; with one shown and one waiting, it takes both out of the queues and puts one in the history: the other is lost without `NotificationClosed`. | The counter goes past an unknown ID; a history entry with that ID is removed (3.3). |
+| D-2 | A ready notification does not replace a less important one | The displayed list is full; the head of the waiting list is not ready; a ready one behind it is more important than the last displayed one. `queues_update` step 5 walks `->prev` from the head, so it stops at once. | The more important notification waits until a displayed one closes. | Walk forward to the first ready notification (4.4). With one pause for all (4.6), all waiting ones are ready or none is, so this matters only if kwm gets levels again. |
+| D-3 | A reload changes the state | `dunstctl reload` (our `dunst-theme` at each theme change). `reload` sets the pause level to 100, then to 0. `queues_reapply_all_rules` applies the `original` rule, which adds the first script again, then the rules add it again. | The pause of the user is lost. Each displayed notification goes to waiting and back: its timeout starts again and its scripts run again. Each reload adds two copies of the script: after one reload the sound plays three times. | No reload (section 13); the theme changes without one. |
+| D-4 | Scripts run again on each display | `always_run_script = true` (the default) and a notification goes into the display again: after a pause, a reload, a swap of step 5. | The sound plays again for an old notification. | The sound plays once per arrival (section 5). |
+| D-5 | The `update` order is wrong for old notifications | `sort = update` and two timestamps more than 2^31 µs (35 min 47 s) apart. `notification_cmp` returns the 64-bit difference as a 32-bit `int`. | The sign flips: the older notification goes above. The wrapped difference is also not transitive, which `g_queue_insert_sorted` assumes (from the source; the model shows only the sign). | kwm has only the order of 4.1. A time comparison in kwm compares, never subtracts into a smaller type. |
+| D-6 | A notification stays locked for ever | A menu runs; then a second menu request for another notification. `notification_open_context_menu` locks the notification, then `context_menu_for` refuses the second menu and nobody unlocks it. | The notification never expires, a click to close it does nothing, the pause does not move it. Only `close ID`, `close-all` or a restart remove it. (Today the menu does not open at all, section 11, so this does not happen on our desktop.) | No lock (section 11). |
+| D-7 | `dunstctl action N` is refused | `NotificationAction(N)` compares N with the length of the **waiting** list, not the displayed list. | With nothing waiting, `action 1` returns "Couldn't activate action … 0 notifications currently open" while there are two shown; with 5 waiting and 0 shown, `action 3` returns success and does nothing. | `Action(u)` checks the displayed list (section 12). |
+
+Smaller ones (from the source, not in the model):
+
+- `menu.c:context_menu_result_dispatch` sets the list to `NULL` before it
+  frees it: a small leak at each menu.
+- `skip_display` closes with reason 2 ("dismissed by the user").
+- An empty text with a `replaces_id` sends `NotificationClosed(replaces_id,
+  2)` while the old notification stays on the screen.
+- The manual and the code disagree on the defaults of `markup` (`no` / `full`)
+  and `max_icon_size` (128 / 32), and the manual misses `remove_current`.
+- `settings.c:check_and_correct_settings` checks `offset.y == INT_MAX` where
+  it means `INT_MIN`.
