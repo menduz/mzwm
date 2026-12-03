@@ -142,6 +142,10 @@ pub const Notification = struct {
     sounded: bool = false,
     /// The pointer is on it: it does not expire.
     hovered: bool = false,
+    /// The pointer was on it once: a critical one does not flash after that
+    /// (notify_colors.zig). A replace is a new notification and flashes
+    /// again, as its sound plays again.
+    seen: bool = false,
     /// A click closes it in the next update.
     closing: ?Reason = null,
 
@@ -531,6 +535,7 @@ pub const Queue = struct {
             const on = if (id) |i| n.id == i else false;
             if (n.hovered and !on) n.start = now;
             n.hovered = on;
+            if (on) n.seen = true;
         }
     }
 
@@ -908,6 +913,20 @@ test "close all closes the displayed notifications only" {
     q.close_all();
     try expect_ids(&.{1}, q.history.items);
     try expect_ids(&.{2}, q.waiting.items);
+}
+
+test "the pointer on a notification marks it seen, also after it leaves" {
+    var q: Queue = .init(testing.allocator);
+    defer q.deinit();
+    _ = try q.notify(.{ .summary = "a", .urgency = .critical }, 0, 0);
+    _ = try q.notify(.{ .summary = "b", .urgency = .critical }, 0, 0);
+    q.update(0);
+    try testing.expect(!q.find(1).?.seen and !q.find(2).?.seen);
+    q.hover(1, 10);
+    q.hover(null, 20);
+    try testing.expect(q.find(1).?.seen);
+    try testing.expect(!q.find(1).?.hovered);
+    try testing.expect(!q.find(2).?.seen);
 }
 
 test "a click closes in the next update" {

@@ -7,8 +7,9 @@
 # config.def.zon is 20 pixels high: a notification is 420 pixels wide, 4
 # pixels from the right edge (x 856 to 1275), and the first one starts at
 # y 24. There is no GTK theme, so a notification has the colors without a
-# theme: the background #0e1419 and the border #a1a1a1; a critical one
-# #ff3333 and #ff7070.
+# theme: the background #0e1419 and the border #a1a1a1. A critical one
+# flashes between #ff3333 with the border #ff7070 (bar.widget_colors) and
+# these colors.
 #
 # The menu of the actions is a script in place of rofi: it keeps its rows
 # and chooses the second row.
@@ -97,13 +98,16 @@ no_line() {
   fi
 }
 
-# send <command>: a command to test-notify.py; wait until it is done.
-done_count=0
+# send <command>: a command to test-notify.py; wait until it is done. The
+# count of "done" lines is read before the command, not kept in a variable:
+# `count` calls send in a subshell, which cannot change a variable of the
+# shell.
 send() {
+  local before
+  before=$(grep -c '^done$' "$work/results" || true)
   echo "$*" >&"$notify_fd"
-  done_count=$((done_count + 1))
   for _ in $(seq 100); do
-    [ "$(grep -c '^done$' "$work/results")" -ge "$done_count" ] && return
+    [ "$(grep -c '^done$' "$work/results" || true)" -gt "$before" ] && return
     sleep 0.1
   done
   echo "kwm-test-notify: test-notify.py did not do: $*" >&2
@@ -193,7 +197,8 @@ read -r top bottom bg border <<<"$(boxes "$work/one.png" | head -1)"
 no_line '^closed 1 ' "no NotificationClosed before the timeout" 1.5
 expect_line '^closed 1 1$' "NotificationClosed(1, 1) after the timeout" 3
 
-# A critical notification shows first, in the alert colors; a client color
+# A critical notification shows first and flashes: some screenshots show it
+# in the alert colors, others in the colors without a theme. A client color
 # wins over the default.
 send notify low Low urgency=0
 send notify crit Critical urgency=2 'body=Line\s1<br>Line\s2'
@@ -201,7 +206,15 @@ send notify blue Blue bgcolor=#2040ff frcolor=#00ff00
 shot colors
 mapfile -t rows < <(boxes "$work/colors.png")
 [ "${#rows[@]}" -ge 3 ] && echo "ok: three notifications show" || { echo "FAIL: ${#rows[@]} notifications show"; failed=1; }
-[[ "${rows[0]:-}" == *" ff3333 ff7070" ]] && echo "ok: the critical one is first, in the alert colors" || { echo "FAIL: the first one is ${rows[0]:-none}"; failed=1; }
+phases=$(for i in $(seq 12); do grim "$work/blink-$i.png"; boxes "$work/blink-$i.png" | head -1 | cut -d' ' -f3-; sleep 0.07; done | sort -u | tr '\n' ,)
+[ "$phases" = "0e1419 a1a1a1,ff3333 ff7070," ] && echo "ok: the critical one is first and flashes in the alert colors" || { echo "FAIL: the colors of the first one: $phases"; failed=1; }
+# After the pointer was on it once, it does not flash again: the colors
+# without a theme, with the border of the alert.
+input move 1000 40
+sleep 0.3
+input move 400 400
+phases=$(for i in $(seq 12); do grim "$work/seen-$i.png"; boxes "$work/seen-$i.png" | head -1 | cut -d' ' -f3-; sleep 0.07; done | sort -u | tr '\n' ,)
+[ "$phases" = "0e1419 ff7070," ] && echo "ok: after the pointer, the critical one stops to flash and keeps the border of the alert" || { echo "FAIL: the colors after the pointer: $phases"; failed=1; }
 printf '%s\n' "${rows[@]}" | grep -q ' 2040ff 00ff00$' && echo "ok: the colors of the client" || { echo "FAIL: no box with the colors of the client"; failed=1; }
 
 # A replace keeps the ID and sends no NotificationClosed.

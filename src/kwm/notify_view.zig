@@ -6,8 +6,10 @@
 //!   stays there. Each output has its own column of notifications.
 //! - The text: the indicators, the summary in bold, the body with its
 //!   markup, and the age (notify_text.zig), wrapped to the width.
-//! - The colors of the urgency and of the GTK theme, or of the hints of the
-//!   client. A notification of a sandbox has a tag at its top right corner:
+//! - The colors of the GTK theme, or of the hints of the client. A critical
+//!   notification flashes as a "blink badge" widget of the bar, with its
+//!   colors and at the same time, until the pointer is on it once
+//!   (notify_colors.zig). A notification of a sandbox has a tag at its top right corner:
 //!   the name of the sandbox on its color, as sandbox_label.zig.
 //! - With more notifications than the limit, the last row is "(N more)".
 //! - A notification with actions other than "default" has a button for each
@@ -46,6 +48,8 @@ const text = @import("notify_text.zig");
 const queue_zig = @import("notify_queue.zig");
 const notify = @import("notify.zig");
 const buttons = @import("notify_buttons.zig");
+const notify_colors = @import("notify_colors.zig");
+const widgets = @import("widgets.zig");
 
 const ctx = Context.get();
 
@@ -225,6 +229,7 @@ pub fn render() void {
     defer columns.deinit(ctx.gpa);
 
     for (q.displayed.items) |n| place_view(n.id, n, &columns, t);
+    if (blinking()) widgets.start_blinking();
     const hidden = q.hidden();
     if (hidden > 0) place_view(more_id, null, &columns, t);
 
@@ -349,24 +354,34 @@ const Fonts = struct {
 
 // The colors.
 
-const Colors = struct { bg: u32, fg: u32, frame: u32, highlight: u32 };
+const Colors = notify_colors.Colors;
 
 fn colors_of(n: ?*const queue_zig.Notification) Colors {
-    var c: Colors = .{
+    const fallback: Colors = .{
         .bg = constants.fallback_bg,
         .fg = constants.fallback_fg,
         .frame = constants.fallback_frame,
         .highlight = constants.highlight,
     };
-    const note = n orelse return themed(c);
-    if (note.urgency == .critical) {
-        c = .{ .bg = constants.critical_bg, .fg = constants.critical_fg, .frame = constants.critical_frame, .highlight = constants.highlight };
-    } else c = themed(c);
-    if (note.colors.bg) |v| c.bg = v;
-    if (note.colors.fg) |v| c.fg = v;
-    if (note.colors.frame) |v| c.frame = v;
-    if (note.colors.highlight) |v| c.highlight = v;
-    return c;
+    const note = n orelse return themed(fallback);
+    const bar_colors = widgets.class_colors();
+    const alert: notify_colors.Alert = .{ .fill = bar_colors.critical, .text = bar_colors.badge_text };
+    return notify_colors.of(note.urgency, note.seen, note.colors, themed(fallback), alert, widgets.blink_phase());
+}
+
+/// A displayed notification, or the "(N more)" row with the colors of a
+/// critical one, flashes: the timer of the flashing of the bar redraws the
+/// notifications.
+pub fn blinking() bool {
+    const q = notify.queue();
+    for (q.displayed.items) |n| {
+        if (flashes(n)) return true;
+    }
+    return q.hidden() > 0 and flashes(q.waiting.items[0]);
+}
+
+fn flashes(n: *const queue_zig.Notification) bool {
+    return n.urgency == .critical and !n.seen;
 }
 
 /// The colors of the title bar of the active window in the GTK theme, as
@@ -676,6 +691,8 @@ pub fn pointer(wl_surface: ?*wl.Surface) void {
         request_render();
     }
     notify.queue().hover(on, notify.now());
+    // A critical notification stops to flash: draw it in its new colors.
+    if (on != null) request_render();
     notify.changed();
 }
 

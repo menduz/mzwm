@@ -54,11 +54,9 @@ pub const progress_max_width = 300;
 
 /// The progress bar of all urgencies (colors.accent).
 pub const highlight = 0xf29718ff;
-/// A critical notification (colors.alert, white text, the alert 30% nearer to
-/// white).
-pub const critical_bg = 0xff3333ff;
-pub const critical_fg = 0xffffffff;
-pub const critical_frame = 0xff7070ff;
+/// A critical notification flashes with the colors of the flashing widgets
+/// of the bar, `bar.widget_colors` of the configuration: the fill
+/// `critical`, the text `badge_text` (notify_colors.zig).
 /// Without the colors of the theme (colors.desktop.bar,
 /// colors.desktop.foreground).
 pub const fallback_bg = 0x0e1419ff;

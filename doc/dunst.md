@@ -98,8 +98,19 @@ bars, and follows the theme without a reload.
 | Urgency | Background | Text | Border | Progress bar |
 |---|---|---|---|---|
 | low, normal | `active_color_1` of `xfwm4/themerc` | `active_text_color` | the background 30% nearer to white | `#f29718` (`colors.accent`) |
-| critical | `#ff3333` (`colors.alert`) | `#ffffff` | `#ff7070` (the alert 30% nearer to white) | `#f29718` |
+| critical, phase on | `bar.widget_colors.critical` (now `#ff3333`) | `bar.widget_colors.badge_text` (`#ffffff`) | the fill 30% nearer to white (`#ff7070`) | `#f29718` |
+| critical, phase off | the colors of low and normal | | | |
+| critical, after the pointer was on it | the background of low and normal | their text | the border of the phase on | |
 | low, normal, a theme without these colors | `#0e1419` (`colors.desktop.bar`) | `#a1a1a1` (`colors.desktop.foreground`) | `#a1a1a1` | `#f29718` |
+
+A critical notification flashes as a widget of the bar with the classes
+`blink` and `badge`: with the same colors (`bar.widget_colors` of the
+configuration of kwm) and at the same time (the timer of `widgets.zig`,
+150 ms for each phase); in the phase off it has the colors of a low or a
+normal notification (`notify_colors.zig`). The first time the pointer is on
+it, it stops to flash for ever: the colors of a low or a normal
+notification, with the border of the alert. A replace is a new notification
+and flashes again, as its sound plays again. dunst does not flash.
 
 A client can give its own colors with the hints `fgcolor`, `bgcolor`,
 `frcolor` and `hlcolor` (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`): a hint

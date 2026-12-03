@@ -68,7 +68,8 @@ sticky
   values in the code: refer to [doc/dunst.md](./doc/dunst.md). A
   notification of a sandbox shows a tag with the name of the sandbox, and
   the actions of a notification are buttons, as in a dialog of
-  win-classic-theme
+  win-classic-theme; a critical notification flashes with the blinking
+  widgets of the bar, in their colors, until the pointer is on it
 
 - **Configuration:** support both compile-time and runtime configuration,
   reloading on the fly

@@ -287,12 +287,20 @@ fn strip_colors(list: *std.ArrayList(u8), bytes: []const u8) !void {
 
 /// Milliseconds between two changes of a flashing widget.
 const blink_interval = 150;
-/// The phase of the flashing widgets: true shows their colors.
+/// The phase of the flashing widgets: true shows their colors. The critical
+/// notifications flash with the same phase (notify_colors.zig).
 var blink_on = true;
 var blinking = false;
 
 
-fn start_blinking() void {
+pub fn blink_phase() bool {
+    return blink_on;
+}
+
+
+/// Start the timer of the flashing, if it does not run. It stops when
+/// nothing flashes.
+pub fn start_blinking() void {
     if (blinking) return;
     blinking = true;
     blink_on = true;
@@ -306,6 +314,9 @@ fn any_blinking() bool {
             if (state.blink and !state.hidden) return true;
         }
     }
+    if (comptime build_options.tray_enabled) {
+        if (@import("notify_view.zig").blinking()) return true;
+    }
     return false;
 }
 
@@ -318,6 +329,10 @@ fn blink_tick(_: *Context) void {
     }
     blink_on = !blink_on;
     damage_bars();
+    if (comptime build_options.tray_enabled) {
+        const notify_view = @import("notify_view.zig");
+        if (notify_view.blinking()) notify_view.request_render();
+    }
     ctx.run_later(.fromMilliseconds(blink_interval), blink_tick);
 }
 
