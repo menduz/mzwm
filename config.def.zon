@@ -730,6 +730,9 @@
     //      tag: window tag
     //      output: output name pattern, same as rule pattern
     //      floating: bool, if floating
+    //      sticky: bool, if sticky: the window shows on all tags of its output, as after
+    //          toggle_sticky (Mod4-Ctrl-s); use it with `floating` for a prompt that must
+    //          stay in view when the tag changes
     //      dimension: .{ .width = i32, .height = i32 }, initial dimension
     //      decoration: .csd or .ssd, window decoration
     //      is_terminal: bool, if set true, means the window could be swallowed
@@ -738,10 +741,22 @@
     //      attach_mode: like `default_attach_mode`, change attach_mode for window matched
     .window_rules = .{
         .{ .app_id = .{ .str = "org.keepassxc.KeePassXC" }, .floating = true },
+        // floating and sticky (pinned): the prompts that wait for the user. They show on
+        // all tags, thus a change of the tag does not hide a prompt
+        //
+        // the prompt of OpenSnitch for a new connection: its title is "OpenSnitch v<version>",
+        // or "<node> - OpenSnitch v<version>". The other windows of opensnitch_ui (the
+        // statistics, the rules) get the next rule: floating, on one tag
+        .{
+            .app_id = .{ .str = "opensnitch_ui" },
+            .title = .{ .str = "OpenSnitch v[0-9]", .regex = true },
+            .floating = true,
+            .sticky = true,
+        },
         .{ .app_id = .{ .str = "opensnitch_ui" }, .floating = true },
         // the passphrase prompt of pinentry-gnome3 and of the GNOME keyring; its fixed size
         // comes after the first layout, thus without this rule it shows tiled for an instant
-        .{ .app_id = .{ .str = "gcr-prompter" }, .floating = true },
+        .{ .app_id = .{ .str = "gcr-prompter" }, .floating = true, .sticky = true },
         // e.g. ghostty --title=FloatingTerminal
         .{ .title = .{ .str = "FloatingTerminal" }, .floating = true },
     },

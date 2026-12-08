@@ -13,7 +13,10 @@
 # decoration is the mode of xdg-decoration (none without --decoration).
 #
 # Usage: test-client.py <name> <state file> [--maximize] [--fixed] [--drag] [--decoration] [--hang]
+#                       [--app-id=APP_ID] [--title=TITLE]
 #
+#   --app-id    the app-id of the window. The default is <name>.
+#   --title     the title of the window. The default is <name>.
 #   --maximize  ask to be maximized before the first commit. Chromium does this
 #               when the last active window was maximized.
 #   --fixed     set the same minimum and maximum size, 300x200. kwm makes such
@@ -43,7 +46,8 @@ from pywayland.protocol.xdg_decoration_unstable_v1 import (
 from pywayland.protocol.xdg_shell import XdgToplevel, XdgWmBase
 
 name, state_file = sys.argv[1], sys.argv[2]
-flags = set(sys.argv[3:])
+flags = {arg for arg in sys.argv[3:] if "=" not in arg}
+values = dict(arg.split("=", 1) for arg in sys.argv[3:] if "=" in arg)
 
 display = Display()
 display.connect()
@@ -116,8 +120,8 @@ wm_base.dispatcher["ping"] = lambda base, serial: base.pong(serial)
 surface = globals_["compositor"].create_surface()
 xdg_surface = wm_base.get_xdg_surface(surface)
 toplevel = xdg_surface.get_toplevel()
-toplevel.set_app_id(name)
-toplevel.set_title(name)
+toplevel.set_app_id(values.get("--app-id", name))
+toplevel.set_title(values.get("--title", name))
 if "--fixed" in flags:
     toplevel.set_min_size(300, 200)
     toplevel.set_max_size(300, 200)

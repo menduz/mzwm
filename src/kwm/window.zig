@@ -2142,6 +2142,9 @@ fn apply_rule(self: *Self, rule: *const config.WindowRule) void {
         }
     }
     if (rule.floating) |floating| self.toggle_floating(floating);
+    if (rule.sticky) |sticky| {
+        if (sticky != self.sticky) self.toggle_sticky();
+    }
     if (rule.dimension) |dimension| self.resize(dimension.width, dimension.height);
     if (rule.decoration) |decoration| self.decoration = decoration;
     if (rule.is_terminal) |is_terminal| self.is_terminal = is_terminal;

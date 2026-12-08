@@ -154,6 +154,7 @@ let
     overlay = mkTest "overlay";
     sandbox-verify = mkTest "sandbox-verify";
     notify = mkTest "notify";
+    pinned = mkTest "pinned";
   };
 in
 tests
@@ -179,5 +180,6 @@ tests
     overlay = mkCheck "overlay" "Super down shows the band of the key bindings, and other modifiers filter it";
     sandbox-verify = mkCheck "sandbox-verify" "A window whose cgroup and Wayland security context do not agree shows a red warning";
     notify = mkCheck "notify" "The notification server: the look, the pointer, the pause, the history and the control methods";
+    pinned = mkCheck "pinned" "The window rules with sticky: the prompts of OpenSnitch and pinentry float and show on all tags";
   };
 }
