@@ -10,6 +10,7 @@
 #         body=TEXT app=NAME icon=NAME replaces=ID timeout=MS urgency=0|1|2
 #         actions=key,label,key,label stack=TAG value=N desktop=ENTRY
 #         bgcolor=#.. fgcolor=#.. frcolor=#.. hlcolor=#.. image=WxH:RRGGBBAA
+#         imagefile=PNG
 #     close ID                               CloseNotification
 #     call TAG METHOD [u:N]                  a method of the control
 #                                            interface; writes "reply TAG
@@ -26,6 +27,7 @@ import json
 import sys
 
 from dbus_next import Message, MessageType, Variant
+from PIL import Image
 from dbus_next.aio import MessageBus
 
 FDN = "org.freedesktop.Notifications"
@@ -76,6 +78,11 @@ async def notify(bus, tag, summary, options):
     for color in ("bgcolor", "fgcolor", "frcolor", "hlcolor"):
         if color in options:
             hints[color] = Variant("s", options[color])
+    if "imagefile" in options:
+        # A PNG file as the raw image of the hint image-data.
+        image = Image.open(options["imagefile"]).convert("RGBA")
+        width, height = image.size
+        hints["image-data"] = Variant("(iiibiiay)", [width, height, width * 4, True, 8, 4, image.tobytes()])
     if "image" in options:
         size, rgba = options["image"].split(":")
         width, height = (int(v) for v in size.split("x"))

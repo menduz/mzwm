@@ -49,6 +49,11 @@
           tests = pkgs.callPackage ./nix/tests.nix {
             inherit kwm;
             river = river-main;
+            notifyThemes = [
+              themes.windows-standard
+              themes.teal
+            ];
+            inherit (themes) se98;
           };
         in
         {

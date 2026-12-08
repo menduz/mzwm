@@ -2,16 +2,21 @@
 //! Windows, without Wayland objects. notify_view.zig draws them. Refer to
 //! doc/dunst.md, section 7.
 //!
-//! - The frame: an outline of 1 line in the border color of the
-//!   notification, then the window border of Windows (raised_border.zig): a
-//!   raised outer edge (face at the top and the left, frame at the bottom
-//!   and the right), a raised inner edge (highlight at the top and the
-//!   left, shadow at the bottom and the right), and 1 line of face. The
-//!   bottom and right lines take the corners.
-//! - The title bar is inside the frame, with 1 line of face below it. At
-//!   its right end, the small close button of a palette window; the tag of
-//!   a sandbox is before the button, and the name of the program stops
-//!   before the tag.
+//! - The frame: the window border of Windows (raised_border.zig), without
+//!   an outline: a raised outer edge (face at the top and the left, frame
+//!   at the bottom and the right), a raised inner edge (highlight at the
+//!   top and the left, shadow at the bottom and the right), and 1 line of
+//!   face. The bottom and right lines take the corners.
+//! - The title row is inside the frame, without a background. At its right
+//!   end, the small close button of a palette window; the tag of a sandbox
+//!   is before the button, and the name of the program stops before the
+//!   tag.
+//! - The timeout bar: the last lines inside the frame, as wide as the
+//!   inside of the frame (`countdown_width`). The time that stays of the
+//!   timeout is the text color from the left; the time that went shows the
+//!   body. A notification without a timeout has a full bar. While the
+//!   pointer is on a notification, all bars halt
+//!   (notify_queue.Queue.elapsed).
 //!
 //! `zig build test` runs the tests below.
 
@@ -19,7 +24,7 @@ const std = @import("std");
 const testing = std.testing;
 
 /// The width of the frame, in lines.
-pub const width = 4;
+pub const width = 3;
 
 pub const Rect = struct {
     x: i32,
@@ -32,22 +37,21 @@ pub const Rect = struct {
     }
 };
 
-pub const Color = enum { outline, highlight, face, shadow, frame };
+pub const Color = enum { highlight, face, shadow, frame };
 
 pub const Fill = struct { color: Color, rect: Rect };
 
 /// The frame of a notification of `w` x `h` pixels at 0, 0, with lines of
 /// `unit` pixels: rectangles to fill in this order. The face is the
 /// background of the notification, thus the last fill is the inside too.
-pub fn fills(w: i32, h: i32, unit: i32) [6]Fill {
+pub fn fills(w: i32, h: i32, unit: i32) [5]Fill {
     const u = @max(1, unit);
     return .{
-        .{ .color = .outline, .rect = .{ .x = 0, .y = 0, .width = w, .height = h } },
-        .{ .color = .frame, .rect = .{ .x = u, .y = u, .width = w - 2 * u, .height = h - 2 * u } },
-        .{ .color = .face, .rect = .{ .x = u, .y = u, .width = w - 3 * u, .height = h - 3 * u } },
-        .{ .color = .shadow, .rect = .{ .x = 2 * u, .y = 2 * u, .width = w - 4 * u, .height = h - 4 * u } },
-        .{ .color = .highlight, .rect = .{ .x = 2 * u, .y = 2 * u, .width = w - 5 * u, .height = h - 5 * u } },
-        .{ .color = .face, .rect = .{ .x = 3 * u, .y = 3 * u, .width = w - 6 * u, .height = h - 6 * u } },
+        .{ .color = .frame, .rect = .{ .x = 0, .y = 0, .width = w, .height = h } },
+        .{ .color = .face, .rect = .{ .x = 0, .y = 0, .width = w - u, .height = h - u } },
+        .{ .color = .shadow, .rect = .{ .x = u, .y = u, .width = w - 2 * u, .height = h - 2 * u } },
+        .{ .color = .highlight, .rect = .{ .x = u, .y = u, .width = w - 3 * u, .height = h - 3 * u } },
+        .{ .color = .face, .rect = .{ .x = 2 * u, .y = 2 * u, .width = w - 4 * u, .height = h - 4 * u } },
     };
 }
 
@@ -135,8 +139,32 @@ pub fn tag_x(close_x: i32, tag_w: i32, title_x: i32, unit: i32) ?i32 {
 }
 
 
+// The timeout bar.
+
+/// The width of the timeout bar of `line_w` pixels that is the text
+/// color: the part of the timeout `timeout` that stays after
+/// `elapsed` (in milliseconds). It is 0 only at the end of the timeout. A
+/// timeout of 0 or less (never): all of `line_w`.
+pub fn countdown_width(line_w: i32, elapsed: i64, timeout: i64) i32 {
+    if (timeout <= 0 or line_w <= 0) return @max(0, line_w);
+    const left = std.math.clamp(timeout - elapsed, 0, timeout);
+    return @intCast(@divFloor(left * line_w + timeout - 1, timeout));
+}
+
+/// The first time after `elapsed` at which `countdown_width` changes, but
+/// not before `elapsed` + `min_step`. null: it does not change again.
+pub fn countdown_next(line_w: i32, elapsed: i64, timeout: i64, min_step: i64) ?i64 {
+    if (timeout <= 0 or line_w <= 0) return null;
+    const w = countdown_width(line_w, elapsed, timeout);
+    if (w == 0) return null;
+    // countdown_width < w when the time that stays is at most this.
+    const left = @divFloor(@as(i64, w - 1) * timeout, line_w);
+    return @max(timeout - left, elapsed + @max(1, min_step));
+}
+
+
 /// The color at `x`, `y` after the fills of `fills`.
-fn color_at(list: [6]Fill, x: i32, y: i32) ?Color {
+fn color_at(list: [5]Fill, x: i32, y: i32) ?Color {
     var result: ?Color = null;
     for (list) |f| {
         if (f.rect.contains(x, y)) result = f.color;
@@ -144,42 +172,37 @@ fn color_at(list: [6]Fill, x: i32, y: i32) ?Color {
     return result;
 }
 
-test "fills: the outline, the raised outer and inner edges, the face" {
+test "fills: the raised outer and inner edges, the face" {
     const f = fills(100, 50, 1);
-    // The outline all around.
-    try testing.expectEqual(Color.outline, color_at(f, 0, 0).?);
-    try testing.expectEqual(Color.outline, color_at(f, 99, 49).?);
-    try testing.expectEqual(Color.outline, color_at(f, 50, 49).?);
     // The outer edge: face at the top and the left, frame at the bottom and
     // the right, with the corners.
-    try testing.expectEqual(Color.face, color_at(f, 1, 1).?);
-    try testing.expectEqual(Color.face, color_at(f, 50, 1).?);
-    try testing.expectEqual(Color.face, color_at(f, 1, 25).?);
-    try testing.expectEqual(Color.frame, color_at(f, 98, 1).?);
-    try testing.expectEqual(Color.frame, color_at(f, 1, 48).?);
-    try testing.expectEqual(Color.frame, color_at(f, 98, 48).?);
+    try testing.expectEqual(Color.face, color_at(f, 0, 0).?);
+    try testing.expectEqual(Color.face, color_at(f, 50, 0).?);
+    try testing.expectEqual(Color.face, color_at(f, 0, 25).?);
+    try testing.expectEqual(Color.frame, color_at(f, 99, 0).?);
+    try testing.expectEqual(Color.frame, color_at(f, 0, 49).?);
+    try testing.expectEqual(Color.frame, color_at(f, 99, 49).?);
     // The inner edge: highlight at the top and the left, shadow at the
     // bottom and the right.
-    try testing.expectEqual(Color.highlight, color_at(f, 2, 2).?);
-    try testing.expectEqual(Color.highlight, color_at(f, 50, 2).?);
-    try testing.expectEqual(Color.shadow, color_at(f, 97, 2).?);
-    try testing.expectEqual(Color.shadow, color_at(f, 2, 47).?);
-    try testing.expectEqual(Color.shadow, color_at(f, 97, 47).?);
+    try testing.expectEqual(Color.highlight, color_at(f, 1, 1).?);
+    try testing.expectEqual(Color.highlight, color_at(f, 50, 1).?);
+    try testing.expectEqual(Color.highlight, color_at(f, 1, 25).?);
+    try testing.expectEqual(Color.shadow, color_at(f, 98, 1).?);
+    try testing.expectEqual(Color.shadow, color_at(f, 1, 48).?);
+    try testing.expectEqual(Color.shadow, color_at(f, 98, 48).?);
     // Inside: the face, the background.
-    try testing.expectEqual(Color.face, color_at(f, 3, 3).?);
-    try testing.expectEqual(Color.face, color_at(f, 96, 46).?);
+    try testing.expectEqual(Color.face, color_at(f, 2, 2).?);
+    try testing.expectEqual(Color.face, color_at(f, 97, 47).?);
     try testing.expectEqual(Color.face, color_at(f, 50, 25).?);
 }
 
 test "fills: the lines are as wide as the scale" {
     const f = fills(200, 100, 2);
-    try testing.expectEqual(Color.outline, color_at(f, 1, 1).?);
-    try testing.expectEqual(Color.face, color_at(f, 3, 3).?);
-    try testing.expectEqual(Color.highlight, color_at(f, 5, 5).?);
-    try testing.expectEqual(Color.face, color_at(f, 6, 6).?);
-    try testing.expectEqual(Color.shadow, color_at(f, 194, 50).?);
-    try testing.expectEqual(Color.frame, color_at(f, 196, 50).?);
-    try testing.expectEqual(Color.outline, color_at(f, 198, 50).?);
+    try testing.expectEqual(Color.face, color_at(f, 1, 1).?);
+    try testing.expectEqual(Color.highlight, color_at(f, 3, 3).?);
+    try testing.expectEqual(Color.face, color_at(f, 4, 4).?);
+    try testing.expectEqual(Color.shadow, color_at(f, 196, 50).?);
+    try testing.expectEqual(Color.frame, color_at(f, 198, 50).?);
 }
 
 test "close_pixel: a raised button with a glyph, sunken when pressed" {
@@ -210,6 +233,42 @@ test "close_rect: at the right end of the title bar, centered in its height" {
     const r2 = close_rect(832, 8, 32, 2);
     try testing.expectEqual(Rect{ .x = 832 - 4 - 24, .y = 14, .width = 24, .height = 20 }, r2);
     try testing.expectEqual(@as(i32, 12), min_caption_height(1));
+}
+
+test "countdown_width: from all the width to 0 at the end of the timeout" {
+    try testing.expectEqual(@as(i32, 400), countdown_width(400, 0, 30_000));
+    try testing.expectEqual(@as(i32, 200), countdown_width(400, 15_000, 30_000));
+    // A part of a pixel stays: the line goes only at the end.
+    try testing.expectEqual(@as(i32, 1), countdown_width(400, 29_999, 30_000));
+    try testing.expectEqual(@as(i32, 0), countdown_width(400, 30_000, 30_000));
+    try testing.expectEqual(@as(i32, 0), countdown_width(400, 40_000, 30_000));
+    // Before the start (a clock of the view before the update): full.
+    try testing.expectEqual(@as(i32, 400), countdown_width(400, -5, 30_000));
+    // Never: full.
+    try testing.expectEqual(@as(i32, 400), countdown_width(400, 99_000, 0));
+}
+
+test "countdown_next: the time of the next pixel, not sooner than the smallest step" {
+    // 400 px in 30 s: one pixel each 75 ms.
+    const next = countdown_next(400, 0, 30_000, 50).?;
+    try testing.expectEqual(@as(i32, 400), countdown_width(400, next - 1, 30_000));
+    try testing.expectEqual(@as(i32, 399), countdown_width(400, next, 30_000));
+    try testing.expectEqual(@as(i64, 75), next);
+    // Each next step is one pixel less.
+    var e: i64 = 0;
+    var steps: usize = 0;
+    while (countdown_next(400, e, 30_000, 1)) |at| : (steps += 1) {
+        try testing.expect(at > e);
+        try testing.expectEqual(countdown_width(400, e, 30_000) - 1, countdown_width(400, at, 30_000));
+        e = at;
+    }
+    try testing.expectEqual(@as(usize, 400), steps);
+    try testing.expectEqual(@as(i64, 30_000), e);
+    // A short timeout: the smallest step.
+    try testing.expectEqual(@as(i64, 50), countdown_next(400, 0, 1500, 50).?);
+    // Never, and after the end: no next time.
+    try testing.expectEqual(@as(?i64, null), countdown_next(400, 0, 0, 50));
+    try testing.expectEqual(@as(?i64, null), countdown_next(400, 30_000, 30_000, 50));
 }
 
 test "tag_x: before the close button, never over it" {

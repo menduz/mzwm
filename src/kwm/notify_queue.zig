@@ -65,14 +65,15 @@ pub const Image = struct {
     }
 };
 
-/// The colors of the hints fgcolor, bgcolor, frcolor and hlcolor.
 /// The app_name of a notification whose client gave none (dunst).
 pub const unknown_app = "unknown";
 
+/// The colors of the hints fgcolor, bgcolor and hlcolor of dunst. kwm does
+/// not take frcolor: the frame of a notification is the frame of a
+/// palette window, from its background (notify_colors.zig).
 pub const Colors = struct {
     fg: ?u32 = null,
     bg: ?u32 = null,
-    frame: ?u32 = null,
     highlight: ?u32 = null,
 };
 
@@ -80,6 +81,10 @@ pub const Colors = struct {
 pub const Sandbox = struct {
     name: []const u8,
     color: u32,
+    /// The GTK themes of the sandbox (sandbox.Info): the notification has
+    /// the colors of the theme of the sandbox (notify_colors.theme_of).
+    gtk_theme: ?[]const u8 = null,
+    gtk_theme_dark: ?[]const u8 = null,
 };
 
 /// A call of Notify, decoded. `create` copies the slices.
@@ -198,7 +203,12 @@ pub const Notification = struct {
             .wall = wall,
             .sender = try a.dupe(u8, req.sender),
             .pid = req.pid,
-            .sandbox = if (req.sandbox) |s| .{ .name = try a.dupe(u8, s.name), .color = s.color } else null,
+            .sandbox = if (req.sandbox) |s| .{
+                .name = try a.dupe(u8, s.name),
+                .color = s.color,
+                .gtk_theme = if (s.gtk_theme) |t| try a.dupe(u8, t) else null,
+                .gtk_theme_dark = if (s.gtk_theme_dark) |t| try a.dupe(u8, t) else null,
+            } else null,
             .colors = req.colors,
         };
         return n;
@@ -329,10 +339,13 @@ pub const Queue = struct {
     sounds: std.ArrayList(u32) = .empty,
     /// The lists changed since the last `clean`.
     dirty: bool = false,
-    /// The ID of the displayed notification below the pointer: it does not
-    /// expire. The queue keeps the ID, not a flag of the notification, so
-    /// that a replace (the same ID) keeps it.
+    /// The ID of the displayed notification below the pointer. The queue
+    /// keeps the ID, not a flag of the notification, so that a replace (the
+    /// same ID) keeps it.
     hovered: ?u32 = null,
+    /// The pointer is on a notification since this time: the timeouts of
+    /// all displayed notifications halt (`halt`).
+    halted_at: ?i64 = null,
 
     pub fn init(gpa: Allocator) Queue {
         return .{ .gpa = gpa };
@@ -533,15 +546,33 @@ pub const Queue = struct {
         };
     }
 
-    /// The pointer is on the displayed notification `id`, or on none. A
-    /// notification that the pointer leaves starts its timeout again.
+    /// The pointer is on the displayed notification `id`, or on none.
     pub fn hover(self: *Queue, id: ?u32, now: i64) void {
-        for (self.displayed.items) |n| {
-            const on = if (id) |i| n.id == i else false;
-            if (self.hovered == n.id and !on) n.start = now;
-            if (on) n.seen = true;
-        }
         self.hovered = id;
+        for (self.displayed.items) |n| {
+            if (id == n.id) n.seen = true;
+        }
+        self.halt(now);
+    }
+
+    /// While the pointer is on a notification, the timeouts of all displayed
+    /// notifications halt. When the pointer leaves, each one continues with
+    /// the time that stayed: its start moves by the time of the halt. A
+    /// notification that showed during the halt starts now.
+    fn halt(self: *Queue, now: i64) void {
+        if (self.hovered != null) {
+            if (self.halted_at == null) self.halted_at = now;
+            return;
+        }
+        const since = self.halted_at orelse return;
+        self.halted_at = null;
+        for (self.displayed.items) |n| n.start += now - @max(n.start, since);
+    }
+
+    /// The time of the timeout of `n` that went at `now`: not the time of a
+    /// halt.
+    pub fn elapsed(self: *const Queue, n: *const Notification, now: i64) i64 {
+        return @max(0, (self.halted_at orelse now) - n.start);
     }
 
     pub fn set_paused(self: *Queue, paused: bool) void {
@@ -620,6 +651,7 @@ pub const Queue = struct {
     pub fn update(self: *Queue, now: i64) void {
         // 1. The displayed notifications: closed by a click, expired, or
         // paused.
+        self.halt(now);
         var i: usize = 0;
         while (i < self.displayed.items.len) {
             const n = self.displayed.items[i];
@@ -627,10 +659,8 @@ pub const Queue = struct {
                 _ = self.close(n.id, reason);
                 continue;
             }
-            if (self.hovered == n.id) {
-                n.start = now;
-                n.seen = true;
-            } else if (n.timeout > 0 and now - n.start > n.timeout) {
+            if (self.hovered == n.id) n.seen = true;
+            if (self.halted_at == null and n.timeout > 0 and now - n.start > n.timeout) {
                 _ = self.close(n.id, .expired);
                 continue;
             }
@@ -683,7 +713,7 @@ pub const Queue = struct {
     pub fn next_change(self: *const Queue, now: i64) ?i64 {
         var next: ?i64 = null;
         for (self.displayed.items) |n| {
-            if (n.timeout > 0 and self.hovered != n.id) {
+            if (n.timeout > 0 and self.halted_at == null) {
                 const at = n.start + n.timeout + 1;
                 next = if (next) |t| @min(t, at) else at;
             }
@@ -856,10 +886,42 @@ test "the pointer on a notification stops its timeout until it leaves" {
     try testing.expectEqual(@as(usize, 1), q.displayed.items.len);
     // No expiry while the pointer is on it.
     try testing.expect(q.next_change(5000).? >= 5000);
+    // The halt from 500 to 6000: the timeout ends at 1000 + 5500.
     q.hover(null, 6000);
-    q.update(6999);
+    try testing.expectEqual(@as(i64, 500), q.elapsed(q.find(1).?, 6000));
+    q.update(6500);
     try testing.expectEqual(@as(usize, 1), q.displayed.items.len);
-    q.update(7001);
+    q.update(6501);
+    try testing.expectEqual(@as(usize, 0), q.displayed.items.len);
+}
+
+test "the pointer on one notification halts the timeouts of all" {
+    var q: Queue = .init(testing.allocator);
+    defer q.deinit();
+    _ = try q.notify(.{ .summary = "a", .expire_timeout = 1000 }, 0, 0);
+    _ = try q.notify(.{ .summary = "b", .expire_timeout = 2000 }, 0, 0);
+    q.update(0);
+    q.hover(1, 500);
+    // A notification that shows during the halt.
+    _ = try q.notify(.{ .summary = "c", .expire_timeout = 1000 }, 3000, 0);
+    q.update(3000);
+    // The pointer goes from one notification to another: still halted.
+    q.hover(2, 4000);
+    q.update(9000);
+    try testing.expectEqual(@as(usize, 3), q.displayed.items.len);
+    // No timer for an expiry: only the age text, after 60 s.
+    try testing.expectEqual(@as(?i64, 60_000), q.next_change(9000));
+    try testing.expectEqual(@as(i64, 500), q.elapsed(q.find(2).?, 9000));
+    try testing.expectEqual(@as(i64, 0), q.elapsed(q.find(3).?, 9000));
+    q.hover(null, 10_000);
+    // a: 500 ms went, 500 stay. b: 500 went, 1500 stay. c: all 1000 stay.
+    q.update(10_500);
+    try testing.expectEqual(@as(usize, 3), q.displayed.items.len);
+    q.update(10_501);
+    try expect_ids(&.{ 2, 3 }, q.displayed.items);
+    q.update(11_001);
+    try expect_ids(&.{2}, q.displayed.items);
+    q.update(11_501);
     try testing.expectEqual(@as(usize, 0), q.displayed.items.len);
 }
 
@@ -886,6 +948,9 @@ test "a closed notification is not below the pointer when it shows again" {
     q.hover(1, 10);
     try testing.expect(q.close(1, .dismissed));
     try testing.expect(q.hovered == null);
+    // The next update ends the halt.
+    q.update(20);
+    try testing.expectEqual(@as(?i64, null), q.halted_at);
 }
 
 test "D-4: the pause holds all, the sound plays once" {

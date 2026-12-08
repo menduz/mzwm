@@ -75,18 +75,21 @@ pub fn set_gtk_theme(name: []const u8) void {
     load(&colors, name);
     ctx.desktop_color_changed();
     if (ctx.cfg.bar.gtk_colors != null or bar_caption()) ctx.bar_colors_changed();
-    // The notifications have the colors of the title bar of the theme.
+    // The notifications of the host have the colors of the theme.
     if (comptime build_options.tray_enabled) @import("notify_view.zig").request_render();
     ctx.manage_dirty(@src());
 }
 
 
-/// The color scheme of the host changed. Draw the borders and the title
-/// bars of the sandboxes again.
+/// The color scheme of the host changed. Draw the borders, the title bars
+/// and the notifications of the sandboxes again.
 pub fn set_prefer_dark(dark: bool) void {
     if (prefer_dark == dark) return;
     prefer_dark = dark;
     if (bar_caption()) ctx.bar_colors_changed();
+    // The notifications of a sandbox have the colors of its dark or light
+    // theme.
+    if (comptime build_options.tray_enabled) @import("notify_view.zig").request_render();
     ctx.manage_dirty(@src());
 }
 
@@ -104,6 +107,13 @@ pub fn desktop_color() ?u32 {
 /// null: the theme does not give it.
 pub fn color(key: []const u8) ?u32 {
     return colors.get(key);
+}
+
+
+/// The color of the key `key` in xfwm4/themerc of the GTK theme `name`.
+/// null for `name`: the current GTK theme. null: the theme does not give it.
+pub fn color_of(name: ?[]const u8, key: []const u8) ?u32 {
+    return colors_of(name).get(key);
 }
 
 

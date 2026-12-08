@@ -195,7 +195,6 @@ fn read_notify(m: *sd.Message) !u32 {
             else if (mem.eql(u8, key, "image_path")) image_path_alias = value
             else if (mem.eql(u8, key, "fgcolor")) req.colors.fg = text.parse_color(value)
             else if (mem.eql(u8, key, "bgcolor")) req.colors.bg = text.parse_color(value)
-            else if (mem.eql(u8, key, "frcolor")) req.colors.frame = text.parse_color(value)
             else if (mem.eql(u8, key, "hlcolor")) req.colors.highlight = text.parse_color(value)
             else for (stack_tag_hints, 0..) |name, i| {
                 if (mem.eql(u8, key, name)) stack_tags[i] = value;
@@ -263,7 +262,12 @@ fn read_notify(m: *sd.Message) !u32 {
     req.pid = sender_pid(m);
     var sandbox_buffer: [sandbox.buffer_size]u8 = undefined;
     if (sandbox.read(req.pid, &sandbox_buffer)) |info| {
-        if (info.has_label()) req.sandbox = .{ .name = info.name, .color = info.color };
+        if (info.has_label()) req.sandbox = .{
+            .name = info.name,
+            .color = info.color,
+            .gtk_theme = info.gtk_theme,
+            .gtk_theme_dark = info.gtk_theme_dark,
+        };
     }
 
     const id = try notify.queue().notify(req, notify.now(), notify.wall());

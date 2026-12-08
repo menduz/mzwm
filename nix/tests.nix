@@ -4,6 +4,7 @@
 # `kwm-test-<name>` runs test-<name>.sh, and `checks.<name>` runs it in the
 # sandbox (`nix flake check`). test-lib.sh holds the shared part.
 {
+  lib,
   runCommand,
   writeShellApplication,
   makeFontsConf,
@@ -26,6 +27,10 @@
   wlroots,
   terminus_font,
   dejavu_fonts,
+  # The schemes of win-classic-theme for the notifications, and the icon
+  # theme SE98 of win-classic-theme.
+  notifyThemes,
+  se98,
 }:
 let
   python = python3.withPackages (ps: [
@@ -113,6 +118,8 @@ let
         export TEST_NOTIFY=${./test-notify.py}
         export TEST_LOCK=${./test-lock.py}
         export TEST_DEFAULT_CONFIG=${../config.def.zon}
+        export TEST_NOTIFY_THEMES=${lib.makeSearchPath "share" notifyThemes}
+        export TEST_ICON=${se98}/share/icons/SE98/devices/32/drive-harddisk.png
         export PYTHONPATH=${protocols}
         exec bash ${./. + "/test-${name}.sh"} "$@"
       '';

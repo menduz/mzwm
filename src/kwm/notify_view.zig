@@ -6,14 +6,20 @@
 //!   stays there. Each output has its own column of notifications.
 //! - The text: the indicators, the summary in bold, the body with its
 //!   markup, and the age (notify_text.zig), wrapped to the width.
-//! - The background of the GTK theme, or of the hints of the client, and
-//!   all other colors from it. A critical notification flashes as a "blink
-//!   badge" widget of the bar, with its colors and at the same time, until
-//!   the pointer is on it once (notify_colors.zig).
-//! - The frame and the title bar of a palette window (notify_frame.zig):
-//!   the name of the program, and the close button at the right end. A
-//!   notification of a sandbox has a tag before the close button: the name
-//!   of the sandbox on its color, as sandbox_label.zig.
+//! - The colors of the GTK theme of the sandbox of the notification, or of
+//!   the host: the body is a vertical gradient in the title colors of the
+//!   theme (or the color of a hint of the client), and the frame, the
+//!   buttons and the progress bar have the window color of the theme. A
+//!   critical notification flashes as a "blink badge" widget of the bar,
+//!   with its colors and at the same time, until the pointer is on it once
+//!   (notify_colors.zig).
+//! - The frame of a palette window (notify_frame.zig), and a title row
+//!   without a background: the name of the program, and the close button
+//!   at the right end. A notification of a sandbox has a tag before the
+//!   close button: the name of the sandbox on its color, as
+//!   sandbox_label.zig.
+//! - The timeout bar: the last lines inside the frame, in the text color,
+//!   as wide as the time that stays.
 //! - With more notifications than the limit, the last row is "(N more)".
 //! - A notification with actions other than "default" has a button for each
 //!   one, in its bottom right corner, as a dialog (notify_buttons.zig).
@@ -53,7 +59,6 @@ const text = @import("notify_text.zig");
 const queue_zig = @import("notify_queue.zig");
 const notify = @import("notify.zig");
 const buttons = @import("notify_buttons.zig");
-const decoration = @import("decoration.zig");
 const notify_frame = @import("notify_frame.zig");
 const progress_bar = @import("notify_progress.zig");
 const notify_colors = @import("notify_colors.zig");
@@ -196,6 +201,7 @@ pub fn deinit() void {
     for (views.items) |v| v.destroy();
     views.clearAndFree(ctx.gpa);
     fonts_deinit();
+    countdown_at = null;
 }
 
 
@@ -231,12 +237,35 @@ fn target_output() ?*Output {
 }
 
 
+/// The next change of a countdown line, of the draws of this render.
+var countdown_next: ?i64 = null;
+/// The time of the pending timer of the countdown lines, or null.
+var countdown_at: ?i64 = null;
+
+/// Draw again at the next change of a countdown line.
+fn schedule_countdown(t: i64) void {
+    const at = countdown_next orelse return;
+    // A timer that comes before is enough: its render schedules the next one.
+    if (countdown_at) |pending| if (pending <= at and pending >= t) return;
+    countdown_at = at;
+    ctx.run_later(.fromMilliseconds(@max(0, at - t)), on_countdown);
+}
+
+fn on_countdown(_: *Context) void {
+    const at = countdown_at orelse return;
+    if (notify.now() < at) return;
+    countdown_at = null;
+    request_render();
+}
+
 /// Call in each render sequence.
 pub fn render() void {
     if (!dirty) return;
     dirty = false;
     const q = notify.queue();
     const t = notify.now();
+    countdown_next = null;
+    defer schedule_countdown(t);
 
     for (views.items) |v| v.seen = false;
 
@@ -374,9 +403,20 @@ const Colors = notify_colors.Colors;
 
 fn colors_of(n: ?*const queue_zig.Notification) Colors {
     const bar_colors = widgets.class_colors();
-    const base = theme.color("active_color_1") orelse constants.fallback_bg;
-    const note = n orelse return notify_colors.of(.normal, false, .{}, base, bar_colors.accent, bar_colors.critical, false);
-    return notify_colors.of(note.urgency, note.seen, note.colors, base, bar_colors.accent, bar_colors.critical, widgets.blink_phase());
+    const t = theme_colors(if (n) |note| note.sandbox else null);
+    const note = n orelse return notify_colors.of(.normal, false, .{}, t, bar_colors.accent, bar_colors.critical, false);
+    return notify_colors.of(note.urgency, note.seen, note.colors, t, bar_colors.accent, bar_colors.critical, widgets.blink_phase());
+}
+
+/// The colors of the GTK theme of a notification of `sb` (null: of the
+/// host).
+fn theme_colors(sb: ?queue_zig.Sandbox) notify_colors.Theme {
+    const name = notify_colors.theme_of(sb, theme.prefer_dark);
+    const title = theme.title_colors_of(name, true);
+    return .{
+        .face = theme.color_of(name, "active_color_2") orelse constants.fallback_bg,
+        .title = .{ .start = title.start, .end = title.end },
+    };
 }
 
 /// A displayed notification, or the "(N more)" row with the colors of a
@@ -450,11 +490,12 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
     // The "(N more)" row has the colors of the first waiting notification.
     const q = notify.queue();
     const colors = colors_of(n orelse if (q.waiting.items.len > 0) q.waiting.items[0] else null);
-    const palette = notify_colors.palette(colors.bg);
-    // The title bar of a palette window, inside the frame, and the line of
-    // the face below it. Not for the "(N more)" row.
+    const palette = notify_colors.palette(colors.face);
+    // The title row of a palette window inside the frame, and the timeout
+    // bar at the bottom. Not for the "(N more)" row.
     const caption_h = @max(line_h + 2 * px(constants.caption_padding, scale), notify_frame.min_caption_height(unit));
-    const top_h = if (n != null) caption_h + unit else 0;
+    const top_h = if (n != null) caption_h else 0;
+    const countdown_h = if (n != null) constants.countdown_height * unit else 0;
 
     // The content.
     const has_progress = if (n) |note| note.progress != null else false;
@@ -496,14 +537,14 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
         buttons.layout(button_widths[0..v.button_len], 0, 0, buttons_max_w, button_h, button_gap, &v.button_rects) + pad
     else 0;
 
-    const max_text_h = px(constants.max_height, scale) - 2 * pad - 2 * border - top_h - progress_h - buttons_h;
+    const max_text_h = px(constants.max_height, scale) - 2 * pad - 2 * border - top_h - progress_h - buttons_h - countdown_h;
     const max_lines: usize = @intCast(@max(1, @divFloor(max_text_h, line_h)));
     const lines = try text.wrap(a, spans, text_w, max_lines, .{ .context = &fonts, .width = Fonts.width });
     const text_h: i32 = @as(i32, @intCast(lines.len)) * line_h;
 
     const content_h = @max(text_h, icon_size);
-    const h = @min(px(constants.max_height, scale), top_h + content_h + progress_h + buttons_h + 2 * pad + 2 * border);
-    const h_above_buttons = h - buttons_h;
+    const h = @min(px(constants.max_height, scale), top_h + content_h + progress_h + buttons_h + countdown_h + 2 * pad + 2 * border);
+    const h_above_buttons = h - countdown_h - buttons_h;
     const h_without_progress = h_above_buttons - progress_h;
 
     const buffer = v.next_buffer() orelse return error.NoBuffer;
@@ -512,17 +553,24 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
         return err;
     };
 
-    // The frame of a palette window: the outline in the outline color, the
-    // 3D edges, and the background inside.
+    // The frame of a palette window: the 3D edges of the close button (the
+    // body at the middle row of the close button), and the body inside: a
+    // vertical gradient. The "(N more)" row: the top of the body.
+    const body_h = h - 2 * border;
+    const close = notify_frame.close_rect(w - border, border, caption_h, unit);
+    const bezel = notify_colors.bezel(colors, if (n != null) close.y + @divFloor(close.height, 2) - border else 0, body_h);
     for (notify_frame.fills(w, h, unit)) |f| {
         const color = switch (f.color) {
-            .outline => colors.frame,
-            .highlight => palette.highlight,
-            .face => palette.face,
-            .shadow => palette.shadow,
-            .frame => palette.frame,
+            .highlight => bezel.highlight,
+            .face => bezel.face,
+            .shadow => bezel.shadow,
+            .frame => bezel.frame,
         };
         fill(buffer, color, f.rect.x, f.rect.y, f.rect.width, f.rect.height);
+    }
+    var row: i32 = 0;
+    while (row < body_h) : (row += 1) {
+        fill(buffer, notify_colors.body_at(colors, row, body_h), border, border + row, w - 2 * border, 1);
     }
 
     // The text and the icon, centered between the title bar and the
@@ -562,7 +610,7 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
                 .face => palette.face,
                 .shadow => palette.shadow,
                 .frame => palette.frame,
-                .window => colors.bg,
+                .window => palette.face,
                 .progress => colors.highlight,
             };
             fill(buffer, color, bar_x + f.rect.x, bar_y + f.rect.y, f.rect.width, f.rect.height);
@@ -571,9 +619,9 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
 
     // The buttons, in the bottom right corner.
     if (v.button_len > 0) {
-        _ = buttons.layout(button_widths[0..v.button_len], w - border - pad, h - border - pad, buttons_max_w, button_h, button_gap, &v.button_rects);
+        _ = buttons.layout(button_widths[0..v.button_len], w - border - pad, h - border - countdown_h - pad, buttons_max_w, button_h, button_gap, &v.button_rects);
         const note = n.?;
-        const label_fg = render_.utils.color(colors.fg);
+        const label_fg = render_.utils.color(palette.text);
         for (v.button_rects[0..v.button_len], v.button_actions[0..v.button_len], 0..) |r, action, i| {
             const down = if (pressed) |p| p.id == note.id and p.index == i else false;
             for (buttons.bevel(down, r.width, r.height, unit)) |f| {
@@ -595,25 +643,32 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
         }
     }
 
-    // The title bar: the name of the program at the left in bold, the
+    // The title row: the name of the program at the left in bold, the
     // close button at the right end, and the tag of the sandbox before it.
     v.close_rect = null;
     if (n) |note| {
         const inner_w = w - 2 * border;
-        var col: i32 = 0;
-        while (col < inner_w) : (col += 1) {
-            fill(buffer, decoration.gradient(palette.caption_start, palette.caption_end, col, inner_w), border + col, border, 1, caption_h);
+        // The timeout bar: the time that stays in the text color, from the
+        // left. It halts while the pointer is on a notification.
+        const elapsed = q.elapsed(note, t);
+        const left_w = notify_frame.countdown_width(inner_w, elapsed, note.timeout);
+        fill(buffer, colors.fg, border, h - border - countdown_h, left_w, countdown_h);
+        if (q.halted_at == null) {
+            if (notify_frame.countdown_next(inner_w, elapsed, note.timeout, constants.countdown_min_step)) |next| {
+                const at = note.start + next;
+                countdown_next = if (countdown_next) |c| @min(c, at) else at;
+            }
         }
-        const close = notify_frame.close_rect(w - border, border, caption_h, unit);
+
         v.close_rect = close;
         const close_down = if (pressed) |p| p.id == note.id and p.index == close_index else false;
         for (0..notify_frame.close_height) |by| {
             for (0..notify_frame.close_width) |bx| {
                 const color = switch (notify_frame.close_pixel(close_down, bx, by)) {
-                    .frame => palette.frame,
-                    .shadow => palette.shadow,
-                    .face => palette.face,
-                    .highlight => palette.highlight,
+                    .frame => bezel.frame,
+                    .shadow => bezel.shadow,
+                    .face => bezel.face,
+                    .highlight => bezel.highlight,
                     .glyph => colors.fg,
                 };
                 fill(buffer, color, close.x + @as(i32, @intCast(bx)) * unit, close.y + @as(i32, @intCast(by)) * unit, unit, unit);
@@ -648,7 +703,8 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
                 _ = buffer.image.setClipRegion(&all);
                 all.deinit();
             }
-            const caption_fg = render_.utils.color(palette.caption_text);
+            // The text color, as the glyph of the close button.
+            const caption_fg = render_.utils.color(colors.fg);
             _ = font.render_text(buffer, run, &caption_fg, title_x, border + @divFloor(caption_h - line_h, 2));
         }
     }
@@ -759,7 +815,8 @@ pub fn pointer(wl_surface: ?*wl.Surface) void {
     }
     notify.queue().hover(on, notify.now());
     // A critical notification stops to flash: draw it in its new colors.
-    if (on != null) request_render();
+    // The countdown lines halt, and continue when the pointer leaves.
+    request_render();
     notify.changed();
 }
 
