@@ -12,7 +12,8 @@
 //!
 //! A decoration below the window holds one solid color strip for each line.
 //! The strips of the bottom and right lines are above the others, thus they
-//! take the corners, as in the frame of Windows.
+//! take the corners, as in the frame of Windows. border_strips.zig gives the
+//! place of each strip.
 
 const Self = @This();
 
@@ -30,30 +31,14 @@ const Context = @import("context.zig");
 const Window = @import("window.zig");
 const SolidColorComponent = @import("render/solid_color_component.zig");
 const border_resize = @import("border_resize.zig");
+const border_strips = @import("border_strips.zig");
 
 const ctx = Context.get();
 
 /// The strips, from the bottom of the stack to the top.
-const Strip = enum {
-    outline_top,
-    outline_bottom,
-    outline_left,
-    outline_right,
-    fill_top,
-    fill_bottom,
-    fill_left,
-    fill_right,
-    face_top,
-    face_left,
-    highlight_top,
-    highlight_left,
-    shadow_bottom,
-    shadow_right,
-    frame_bottom,
-    frame_right,
-};
+const Strip = border_strips.Kind;
 
-const strip_count = @typeInfo(Strip).@"enum".field_names.len;
+const strip_count = border_strips.count;
 
 
 wl_surface: *wl.Surface,
@@ -129,11 +114,10 @@ pub fn edges_at(self: *const Self, surface: *wl.Surface, x: i32, y: i32) ?border
 
 
 /// The decoration for a window of `width` x `height`, with the border and the
-/// title bar (`top`). Returns the size of the decoration, and its buffer: the
-/// caller destroys it after the commit.
-fn begin(self: *Self, width: i32, height: i32, border: i32, top: i32) ?struct { i32, i32, *wl.Buffer } {
-    const w = width + 2 * border;
-    const h = height + top + 2 * border;
+/// title bar (`top`). Returns its buffer: the caller destroys it after the
+/// commit.
+fn begin(self: *Self, width: i32, height: i32, border: i32, top: i32) ?*wl.Buffer {
+    const w, const h = border_strips.size(width, height, border, top);
 
     self.rwm_decoration.setOffset(-border, -border - top);
     self.rwm_decoration.syncNextCommit();
@@ -148,7 +132,7 @@ fn begin(self: *Self, width: i32, height: i32, border: i32, top: i32) ?struct { 
     self.wl_surface.attach(buffer, 0, 0);
     self.wl_surface.damage(0, 0, w, h);
     self.wp_viewport.setDestination(w, h);
-    return .{ w, h, buffer };
+    return buffer;
 }
 
 
@@ -165,18 +149,16 @@ pub fn render_flat(self: *Self, width: i32, height: i32, border: i32, top: i32, 
 
     log.debug("<{*}> rendering flat {}x{}, border {}, top {}", .{ self, width, height, border, top });
 
-    const w, const h, const buffer = self.begin(width, height, border, top) orelse return;
+    const buffer = self.begin(width, height, border, top) orelse return;
     defer buffer.destroy();
 
     for (&self.strips, 0..) |*strip, i| {
         const kind: Strip = @enumFromInt(i);
-        switch (kind) {
-            .outline_top => strip.render(0, 0, w, border, color),
-            .outline_bottom => strip.render(0, h - border, w, border, color),
-            .outline_left => strip.render(0, border, border, h - 2 * border, color),
-            .outline_right => strip.render(w - border, border, border, h - 2 * border, color),
+        if (border_strips.flat(kind, width, height, border, top, color)) |s| {
+            strip.render(s.x, s.y, s.width, s.height, s.color);
+        } else {
             // A transparent pixel keeps the strip, without a visible line.
-            else => strip.render(0, 0, 1, 1, 0),
+            strip.render(0, 0, 1, 1, 0);
         }
     }
 
@@ -197,52 +179,19 @@ pub fn render(self: *Self, width: i32, height: i32, border: i32, top: i32, outli
 
     log.debug("<{*}> rendering {}x{}, border {}, top {}", .{ self, width, height, border, top });
 
-    const w, const h, const buffer = self.begin(width, height, border, top) orelse return;
+    const buffer = self.begin(width, height, border, top) orelse return;
     defer buffer.destroy();
 
     // The outline uses the outside pixel. The edges are inside the outline,
-    // and the face fills the rest to the window.
-    const o: i32 = if (border >= 3 and outline) 1 else 0;
-    const ew = w - 2 * o;
-    const eh = h - 2 * o;
-    const e = o + 2;
-    const fill = border - e;
-
+    // and the face fills the rest to the window. Refer to border_strips.zig.
     for (&self.strips, 0..) |*strip, i| {
         const kind: Strip = @enumFromInt(i);
-        const x: i32, const y: i32, const sw: i32, const sh: i32, const color: u32 = switch (kind) {
-            .outline_top => .{ 0, 0, w, 1, bevel.outline },
-            .outline_bottom => .{ 0, h - 1, w, 1, bevel.outline },
-            .outline_left => .{ 0, 1, 1, h - 2, bevel.outline },
-            .outline_right => .{ w - 1, 1, 1, h - 2, bevel.outline },
-            .fill_top => .{ e, e, w - 2 * e, fill, bevel.face },
-            .fill_bottom => .{ e, h - border, w - 2 * e, fill, bevel.face },
-            .fill_left => .{ e, border, fill, h - 2 * border, bevel.face },
-            .fill_right => .{ w - border, border, fill, h - 2 * border, bevel.face },
-            .face_top => .{ o, o, ew, 1, bevel.face },
-            .face_left => .{ o, o, 1, eh, bevel.face },
-            .highlight_top => .{ o + 1, o + 1, ew - 2, 1, bevel.highlight },
-            .highlight_left => .{ o + 1, o + 1, 1, eh - 2, bevel.highlight },
-            .shadow_bottom => .{ o + 1, o + eh - 2, ew - 2, 1, bevel.shadow },
-            .shadow_right => .{ o + ew - 2, o + 1, 1, eh - 2, bevel.shadow },
-            .frame_bottom => .{ o, o + eh - 1, ew, 1, bevel.frame },
-            .frame_right => .{ o + ew - 1, o, 1, eh, bevel.frame },
-        };
-
-        // A border of 1 pixel has only the outer edge. A border of 2 pixels
-        // has the two edges. A border of 3 pixels adds the outline.
-        const needed = switch (kind) {
-            .outline_top, .outline_bottom, .outline_left, .outline_right => o > 0,
-            .fill_top, .fill_bottom, .fill_left, .fill_right => fill > 0,
-            .highlight_top, .highlight_left, .shadow_bottom, .shadow_right => border >= 2,
-            else => border >= 1,
-        };
-        if (!needed or sw <= 0 or sh <= 0) {
+        if (border_strips.raised(kind, width, height, border, top, outline, bevel)) |s| {
+            strip.render(s.x, s.y, s.width, s.height, s.color);
+        } else {
             // A transparent pixel keeps the strip, without a visible line.
             strip.render(0, 0, 1, 1, 0);
-            continue;
         }
-        strip.render(x, y, sw, sh, color);
     }
 
     self.wl_surface.commit();

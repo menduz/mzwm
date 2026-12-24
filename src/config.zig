@@ -211,15 +211,7 @@ pub const Config = struct {
             /// Each field is a key of that file. A color that the file does
             /// not give comes from `focus` and `unfocus` above. null: use only
             /// `focus` and `unfocus`. Refer to theme.zig and themerc.zig.
-            gtk_colors: ?struct {
-                face: []const u8 = "active_color_2",
-                highlight: []const u8 = "active_hilight_2",
-                shadow: []const u8 = "active_shadow_2",
-                frame: []const u8 = "active_border_color",
-                /// null: the outline comes from `focus` and `unfocus`.
-                focus_outline: ?[]const u8 = "active_color_1",
-                unfocus_outline: ?[]const u8 = null,
-            } = .{},
+            gtk_colors: ?kwm.palette.GtkColorNames = .{},
         } = .{},
     },
 
@@ -277,20 +269,8 @@ pub const Config = struct {
     output_rules: []const rule.Output,
 };
 
-/// The colors of a raised border. The defaults are those of the classic
-/// scheme of Windows 98.
-pub const Bevel = struct {
-    /// The top and left line of the outer edge.
-    face: u32 = 0xc0c0c0ff,
-    /// The top and left line of the inner edge.
-    highlight: u32 = 0xffffffff,
-    /// The bottom and right line of the inner edge.
-    shadow: u32 = 0x808080ff,
-    /// The bottom and right line of the outer edge.
-    frame: u32 = 0x000000ff,
-    /// The line of 1 pixel outside the outer edge. Transparent: no outline.
-    outline: u32 = 0x00000000,
-};
+/// The colors of a raised border. Refer to src/kwm/palette.zig.
+pub const Bevel = kwm.palette.Bevel;
 
 pub const default: Config = @import("default_config");
 pub const lock_mode = constants.lock_mode;

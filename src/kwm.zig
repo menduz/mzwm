@@ -40,6 +40,7 @@ pub const WindowDecoration = Window.Decoration;
 pub const RiverInputs = types.RiverInputs;
 pub const Button = types.Button;
 pub const bindings_list = @import("kwm/bindings_list.zig");
+pub const palette = @import("kwm/palette.zig");
 
 
 const ctx = Context.get();
@@ -228,6 +229,8 @@ test {
     _ = @import("kwm/refocus.zig");
     _ = @import("kwm/sandbox.zig");
     _ = @import("kwm/sandbox_info.zig");
+    _ = @import("kwm/palette.zig");
+    _ = @import("kwm/border_strips.zig");
     _ = @import("kwm/themerc.zig");
     _ = @import("kwm/tooltip_line.zig");
     _ = @import("kwm/tooltip_place.zig");

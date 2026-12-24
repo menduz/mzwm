@@ -18,6 +18,7 @@ const config = @import("config");
 const Context = @import("context.zig");
 const themerc = @import("themerc.zig");
 const bar_colors = @import("bar_colors.zig");
+const palette = @import("palette.zig");
 
 const ctx = Context.get();
 
@@ -166,57 +167,19 @@ pub fn bevel(focused: bool) config.Bevel {
 /// GTK theme.
 pub fn bevel_of(name: ?[]const u8, focused: bool) config.Bevel {
     const raised = &ctx.cfg.border.raised;
-    var result = if (focused) raised.focus else raised.unfocus;
-
-    const names = raised.gtk_colors orelse return result;
-    const map = colors_of(name);
-    result.face = map.get(names.face) orelse result.face;
-    result.highlight = map.get(names.highlight) orelse result.highlight;
-    result.shadow = map.get(names.shadow) orelse result.shadow;
-    result.frame = map.get(names.frame) orelse result.frame;
-    if (if (focused) names.focus_outline else names.unfocus_outline) |color_name| {
-        result.outline = map.get(color_name) orelse result.outline;
-    }
-    return result;
+    const base = if (focused) raised.focus else raised.unfocus;
+    return palette.bevel(colors_of(name), raised.gtk_colors, base, focused);
 }
 
 
-/// The colors of the title bar of win-classic-theme. Refer to decoration.zig
-/// and title_bar.zig.
-pub const TitleColors = struct {
-    /// The caption: a gradient from `start` at the left to `end` at the
-    /// right.
-    start: u32,
-    end: u32,
-    text: u32,
-    /// The glyph of the close button (ControlText).
-    button_text: u32,
-};
+/// The colors of the title bar of win-classic-theme. Refer to palette.zig.
+pub const TitleColors = palette.TitleColors;
 
 
 /// The title bar colors of the GTK theme `name`. null: the current GTK theme.
 /// Without a theme, the colors of the Windows Standard scheme.
 pub fn title_colors_of(name: ?[]const u8, focused: bool) TitleColors {
-    const map = colors_of(name);
-    const button_text = map.get("buttons_color") orelse 0x000000ff;
-    if (focused) {
-        const start = map.get("active_color_1") orelse 0x000080ff;
-        return .{
-            .start = start,
-            // A theme without the gradient color has a caption of one color.
-            .end = map.get("active_gradient_color") orelse
-                if (map.contains("active_color_1")) start else 0x1084d0ff,
-            .text = map.get("active_text_color") orelse 0xffffffff,
-            .button_text = button_text,
-        };
-    }
-    const start = map.get("inactive_color_1") orelse 0x808080ff;
-    return .{
-        .start = start,
-        .end = map.get("inactive_gradient_color") orelse start,
-        .text = map.get("inactive_text_color") orelse 0xc0c0c0ff,
-        .button_text = button_text,
-    };
+    return palette.title_colors(colors_of(name), focused);
 }
 
 
