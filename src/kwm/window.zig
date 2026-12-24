@@ -32,6 +32,9 @@ const decoration_zig = @import("decoration.zig");
 const drag_zig = @import("drag.zig");
 const border_resize = @import("border_resize.zig");
 const force_close = @import("force_close.zig");
+const Host = @import("host.zig");
+const tabs_zig = @import("tabs.zig");
+const tab_bar = @import("tab_bar.zig");
 
 pub const Decoration = enum {
     csd,
@@ -51,6 +54,9 @@ const MoveState = union(enum) {
         seat: *Seat,
         /// A press on the title of the window in the bar.
         from_bar: bool = false,
+        /// A press on a tab of the tab bar (not on the tag, nor on the empty
+        /// part): the tab goes along the tab bar first. Refer to host.zig.
+        tab: bool = false,
     };
 
     start: Data,
@@ -154,6 +160,11 @@ sandbox_gtk_theme_dark: ?[]const u8 = null,
 /// The window shows the label of the sandbox. A window on the host has no
 /// label.
 sandbox_has_label: bool = false,
+/// The host window of this window: the window of its sandbox in the layout,
+/// with a tab for each window of the sandbox in it. null: the window is not
+/// in a host window (not tiled, its own decorations, no sandbox, or a
+/// sandbox warning). Refer to host.zig.
+host: ?*Host = null,
 /// The label of `sandbox.label`. Refer to sandbox_label.zig.
 /// The title bar of a window with server side decorations. Refer to
 /// title_bar.zig.
@@ -220,6 +231,8 @@ operator: union(enum) {
         detach: bool = false,
         /// The window was maximized or filled the output at the start.
         full: bool = false,
+        /// The press was on a tab of the tab bar.
+        tab: bool = false,
         seat: *Seat,
     },
     resize: struct {
@@ -292,6 +305,7 @@ pub fn destroy(self: *Self) void {
             if (seat.decoration_resize) |pressed| {
                 if (pressed.window == self) seat.decoration_resize = null;
             }
+            if (seat.decoration_press == self) seat.decoration_press = null;
 
             seat.refocus.window_closed(switch (seat.previous_focused) {
                 .window => |window| if (self == window) .this_window else .other_window,
@@ -322,6 +336,14 @@ pub fn destroy(self: *Self) void {
         swallower.unswallow();
     }
     self.unswallow();
+
+    // The next tab of the host window shows, with the focus of this one.
+    if (self.host) |host| {
+        const focused = ctx.focused_window() == self;
+        if (host.remove(self)) |next| {
+            if (focused) ctx.focus(next, false);
+        }
+    }
 
     if (comptime build_options.bar_enabled) {
         if (self.output) |output| output.bar.damage(.tags);
@@ -356,6 +378,9 @@ pub fn set_output(self: *Self, output: ?*Output, clear_former: bool) void {
             if (self.output) |o| o.bar.damage(.tags);
         }
 
+        // The tabs of a host window are on one output: the window leaves
+        // its host window, and gets one on the new output.
+        self.leave_host();
         self.output = output;
 
         // reset floating_geometry
@@ -365,6 +390,7 @@ pub fn set_output(self: *Self, output: ?*Output, clear_former: bool) void {
         if (comptime build_options.bar_enabled) {
             if (self.output) |o| o.bar.damage(.tags);
         }
+        self.update_host(.join);
     }
 
     if (clear_former) self.set_former_output(null);
@@ -393,7 +419,13 @@ pub fn set_tag(self: *Self, tag: u32) void {
 
     log.debug("<{*}> set tag: {b}", .{ self, tag });
 
+    // The tabs of a host window are on the same tags: the window leaves its
+    // host window, and gets one on the new tags (the host window of its
+    // sandbox there, else one of its own).
+    const changed = self.tag != tag;
+    if (changed) self.leave_host();
     self.tag = tag;
+    if (changed) self.update_host(.join);
 
     if (comptime build_options.bar_enabled) {
         if (self.output) |output| output.bar.damage(.tags);
@@ -406,7 +438,10 @@ pub fn toggle_tag(self: *Self, mask: u32) void {
 
     log.debug("<{*}> toggle tag: {b}", .{ self, mask });
 
+    // As set_tag.
+    self.leave_host();
     self.tag ^= mask;
+    self.update_host(.join);
 
     if (comptime build_options.bar_enabled) {
         if (self.output) |output| output.bar.damage(.tags);
@@ -527,7 +562,7 @@ pub fn unbound_resize(self: *Self, width: ?i32, height: ?i32) void {
 
 
 /// A click on the close button of the title bar. Refer to force_close.zig.
-fn close_button(self: *Self) void {
+pub fn close_button(self: *Self) void {
     const now = std.Io.Timestamp.now(ctx.io, .awake).toMilliseconds();
     switch (force_close.action(self.close_requested_ms, now)) {
         .close => {
@@ -733,17 +768,62 @@ pub fn has_title_bar(self: *const Self) bool {
 }
 
 
+/// The height of the title bar of the window: the tab bar of a host window
+/// is taller than a title bar. Refer to tab_bar.zig.
+pub fn title_height(self: *const Self) i32 {
+    return if (self.host != null) tab_bar.height else decoration_zig.height;
+}
+
+
 /// The height of the title bar in the place of a tiled window. The window
 /// gets the rest of its place.
 fn title_inset(self: *const Self) i32 {
-    return if (self.has_title_bar() and self.managed_by_layout()) decoration_zig.height else 0;
+    return if (self.has_title_bar() and self.managed_by_layout()) self.title_height() else 0;
 }
 
 
 /// The height of the title bar above a floating window. A floating window
 /// keeps its own size, and the title bar goes above it.
 fn title_above(self: *const Self) i32 {
-    return if (self.has_title_bar() and !self.managed_by_layout()) decoration_zig.height else 0;
+    return if (self.has_title_bar() and !self.managed_by_layout()) self.title_height() else 0;
+}
+
+
+/// The title bar of the window in the coordinates of the compositor: at the
+/// top of the place of a tiled window, above a floating window. null: no
+/// title bar.
+pub fn title_bar_area(self: *const Self) ?drag_zig.Area {
+    if (!self.has_title_bar()) return null;
+    const output = self.output orelse return null;
+    return .{
+        .x = output.exclusive_x() + self.x,
+        .y = output.exclusive_y() + self.y - self.title_above(),
+        .width = self.width,
+        .height = self.title_height(),
+    };
+}
+
+
+/// The gap of the tabs of the host window of this window under the pointer
+/// at (`x`, `y`) in the coordinates of the compositor, for a drop. null: the
+/// pointer is not on the tab bar. Refer to host.zig.
+pub fn tab_drop_index(self: *const Self, x: i32, y: i32) ?usize {
+    if (comptime !build_options.bar_enabled) return null;
+    const area = self.title_bar_area() orelse return null;
+    if (!drag_zig.contains(area, x, y)) return null;
+    const title_bar = &(self.title_bar orelse return null);
+    return title_bar.drop_index(x - area.x);
+}
+
+
+/// The mark of a drop at the gap `index` of the tabs: a line between the
+/// tabs, in the coordinates of the compositor.
+pub fn tab_drop_mark(self: *const Self, index: usize) ?drag_zig.Area {
+    if (comptime !build_options.bar_enabled) return null;
+    const area = self.title_bar_area() orelse return null;
+    const title_bar = &(self.title_bar orelse return null);
+    const mark = title_bar.drop_mark(index) orelse return null;
+    return .{ .x = area.x + mark.x, .y = area.y + mark.y, .width = mark.width, .height = mark.height };
 }
 
 
@@ -884,7 +964,7 @@ fn render_raised_border(self: *Self) void {
             // A collapsed window of the deck: around the title bar only.
             if (self.collapsed) 0 else self.height - self.title_inset(),
             border,
-            decoration_zig.height,
+            self.title_height(),
             self.border_color(if (self.border_focused) ctx.cfg.border.color.focus else ctx.cfg.border.color.unfocus),
         );
         return;
@@ -945,7 +1025,7 @@ fn render_raised_border(self: *Self) void {
         .{ self.width, 0 }
     else
         .{ self.width, self.height - self.title_inset() };
-    const top: i32 = if (self.has_title_bar()) decoration_zig.height else 0;
+    const top: i32 = if (self.has_title_bar()) self.title_height() else 0;
 
     if (self.raised_border) |*raised| {
         raised.render(
@@ -1007,6 +1087,8 @@ fn read_sandbox(self: *Self) void {
         // The label draws again: its name can change with the same color.
         if (self.sandbox_label) |*label| label.drawn = null;
     };
+    // A window of a sandbox joins the host window of its sandbox.
+    defer self.update_host(.join);
 
     var buffer: [sandbox.buffer_size]u8 = undefined;
     const info = sandbox.read(self.pid, &buffer);
@@ -1210,6 +1292,7 @@ fn render_title_bar(self: *Self) void {
         .sandbox = self.title_sandbox(),
         .colors = theme.title_colors_of(theme_name, self.border_focused),
         .bevel = bevel,
+        .host = self.host,
     });
 }
 
@@ -1354,21 +1437,49 @@ fn set_floating(self: *Self, floating: bool) void {
         }
     }
 
-    if (!ctx.cfg.remember_floating_geometry) return;
+    // A host window is tiled or floating with all its tabs: a window that
+    // changes its floating state leaves its host window (the other tabs
+    // keep their state) and gets a host window of its own.
+    self.leave_host();
+    self.update_host(.own);
 
-    if (self.floating) {
-        if (self.floating_geometry) |geometry| {
-            self.unbound_move(geometry.x, geometry.y);
-            self.unbound_resize(geometry.width, geometry.height);
+    if (ctx.cfg.remember_floating_geometry) {
+        if (self.floating) {
+            if (self.floating_geometry) |geometry| {
+                self.unbound_move(geometry.x, geometry.y);
+                self.unbound_resize(geometry.width, geometry.height);
+            }
+        } else {
+            self.floating_geometry = .{
+                .x = self.x,
+                .y = self.y,
+                .width = self.width,
+                .height = self.height,
+            };
         }
-    } else {
-        self.floating_geometry = .{
-            .x = self.x,
-            .y = self.y,
-            .width = self.width,
-            .height = self.height,
-        };
     }
+    if (self.floating) self.show_title_bar();
+}
+
+
+/// A floating window shows its title bar. The title bar of a floating window
+/// is above its place, with the border around it: a window that floats at
+/// the top of the usable area would have them under the bar of kwm, or above
+/// the output. The window goes down first, then shows the title bar (and
+/// the tabs of a host window: a drop on them is possible then).
+fn show_title_bar(self: *Self) void {
+    // A window that fills the output has no title bar, but gets one as soon
+    // as it goes down: it goes down by the height of the title bar too.
+    const title = decoration_zig.has_title_bar(.{
+        .ssd = !self.uses_csd() and ctx.cfg.title_bar,
+        .maximized = self.maximize,
+        .fills_output = false,
+        .fullscreen = self.fullscreen != .none,
+    });
+    const top = ctx.cfg.border.width + (if (title) self.title_height() else 0);
+    if (self.y >= top) return;
+    log.debug("<{*}> goes down to {} to show its title bar", .{ self, top });
+    self.unbound_move(null, top);
 }
 
 
@@ -1443,7 +1554,8 @@ fn min_column(axis: border_resize.Axis) i32 {
     const border = 2 * @max(0, ctx.cfg.border.width);
     return switch (axis) {
         .horizontal => ctx.cfg.resize.min_width + border,
-        .vertical => ctx.cfg.resize.min_height + border + @as(i32, if (ctx.cfg.title_bar) decoration_zig.height else 0),
+        .vertical => ctx.cfg.resize.min_height + border + @as(i32,
+            if (!ctx.cfg.title_bar) 0 else if (ctx.cfg.tabs.enabled) tab_bar.height else decoration_zig.height),
     };
 }
 
@@ -1547,7 +1659,7 @@ pub fn is_visible(self: *Self) bool {
         return (
             self.sticky or
             (self.tag & output.tag) != 0
-        ) and self.swallowed_by == null;
+        ) and self.swallowed_by == null and self.shows_in_host();
     }
     return false;
 }
@@ -1561,7 +1673,138 @@ pub fn is_visible_in(self: *Self, output: *Output) bool {
     return (
         self.sticky
         or (self.tag & output.tag) != 0
-    ) and self.swallowed_by == null;
+    ) and self.swallowed_by == null and self.shows_in_host();
+}
+
+
+/// True when the window is the active tab of its host window, or in no host
+/// window. The other tabs are hidden: the layouts, the focus and the render
+/// skip them. Refer to host.zig.
+pub fn shows_in_host(self: *const Self) bool {
+    const host = self.host orelse return true;
+    return host.active_window() == self;
+}
+
+
+/// The values of the window for tabs.hosted: is the window in a host window.
+fn host_candidate(self: *const Self) tabs_zig.Candidate {
+    return .{
+        .ssd = !self.uses_csd() and ctx.cfg.title_bar,
+        .sandbox = self.sandbox_has_label and self.sandbox_name != null,
+        .warning = self.sandbox_warning != null,
+    };
+}
+
+
+/// The cgroup of the window for a host window: the name of its sandbox.
+/// null: the window cannot be in a host window.
+pub fn host_key(self: *const Self) ?[]const u8 {
+    if (!ctx.cfg.tabs.enabled) return null;
+    if (!tabs_zig.hosted(self.host_candidate())) return null;
+    return self.sandbox_name;
+}
+
+
+/// How a window gets its host window. Refer to host.zig.
+pub const HostMode = enum {
+    /// A new window, or a window on new tags or on another output: the
+    /// host window of its sandbox there that had the focus last, else a
+    /// host window of its own.
+    join,
+    /// A host window of its own: a window that the user took out of a host
+    /// window, or that changed its floating state.
+    own,
+};
+
+
+/// The host window of the window after a change: the window leaves its host
+/// window when it cannot be in one, and gets one when it can.
+pub fn update_host(self: *Self, mode: HostMode) void {
+    const key = self.host_key() orelse return self.leave_host();
+    if (self.host != null) return;
+    const host = (if (mode == .join) Host.find_for(self, key) else null)
+        orelse Host.create(key) catch |err| {
+            log.err("<{*}> host window failed: {}", .{ self, err });
+            return;
+        };
+    host.add(self, null);
+}
+
+
+/// The window leaves its host window. The next tab shows. Refer to
+/// host.zig.
+pub fn leave_host(self: *Self) void {
+    const host = self.host orelse return;
+    _ = host.remove(self);
+}
+
+
+/// The window leaves its host window and gets one of its own, next to the
+/// one it left in the layout (the action tab_detach).
+pub fn detach_tab(self: *Self) void {
+    const host = self.host orelse return;
+    if (host.tabs.len() < 2) return;
+    log.debug("<{*}> detach from {*}", .{ self, host });
+    self.leave_host();
+    self.update_host(.own);
+    ctx.focus(self, true);
+    ctx.manage_dirty(@src());
+}
+
+
+/// The window becomes a tab of the next (`.forward`) or the previous host
+/// window of its sandbox in the layout, after the active tab (the action
+/// tab_attach). Nothing without such a host window.
+pub fn attach_tab(self: *Self, direction: types.Direction) void {
+    const key = self.host_key() orelse return;
+    const output = self.output orelse return;
+    var candidate: ?*Host = null;
+    // The host windows in the layout order, from this window around the
+    // end: the first one after it, or the last one before it.
+    var passed = false;
+    var it = ctx.windows.safeIterator(.forward);
+    while (it.next()) |w| {
+        if (w == self) {
+            passed = true;
+            continue;
+        }
+        const host = w.host orelse continue;
+        if (host == self.host or !w.is_visible_in(output) or !tabs_zig.can_merge(host.key, key)) continue;
+        // A host window is tiled or floating with all its tabs.
+        if (w.floating != self.floating) continue;
+        switch (direction) {
+            .forward => if (passed) {
+                candidate = host;
+                break;
+            } else if (candidate == null) {
+                candidate = host;
+            },
+            .reverse => if (!passed) {
+                candidate = host;
+            } else if (candidate == null) {
+                candidate = host;
+                break;
+            },
+        }
+    }
+    const host = candidate orelse return;
+    log.debug("<{*}> attach to {*}", .{ self, host });
+    host.add(self, null);
+    ctx.focus(self, true);
+    ctx.manage_dirty(@src());
+}
+
+
+/// The pointer that moves this tab along the tab bar is at `x` in the
+/// coordinates of the compositor: the tab goes to the gap under the
+/// pointer. Refer to host.zig.
+pub fn drag_tab(self: *Self, x: i32) void {
+    if (comptime !build_options.bar_enabled) return;
+    const host = self.host orelse return;
+    const area = self.title_bar_area() orelse return;
+    const title_bar = &(self.title_bar orelse return);
+    const index = title_bar.drop_index(x - area.x) orelse return;
+    host.move(self, index);
 }
 
 
@@ -1720,6 +1963,7 @@ pub fn handle_events(self: *Self) void {
                                 .tiled = self.managed_by_layout() or (data.from_bar and self.maximize),
                                 .detach = data.from_bar,
                                 .full = self.maximize or self.fills_output(),
+                                .tab = data.tab,
                                 .seat = data.seat,
                             },
                         };
@@ -1812,13 +2056,18 @@ pub fn apply_rules(self: *Self) void {
 }
 
 
-pub fn manage(self: *Self) void {
-    log.debug("<{*}> managing, propose dimensions: (width: {}, height: {})", .{ self, self.width, self.height });
-
+/// The sandbox of the window, when river gave its pid: the window can join a
+/// host window. Call it in a manage sequence, before the layouts.
+pub fn prepare_sandbox(self: *Self) void {
     if (self.sandbox_pending) {
         self.sandbox_pending = false;
         self.read_sandbox();
     }
+}
+
+
+pub fn manage(self: *Self) void {
+    log.debug("<{*}> managing, propose dimensions: (width: {}, height: {})", .{ self, self.width, self.height });
 
     self.sync_maximized();
     self.sync_capabilities();
@@ -1830,8 +2079,21 @@ pub fn manage(self: *Self) void {
                 title_bar.close_requested = false;
                 self.close_button();
             }
+            // A click on a tab: its window shows and gets the focus.
+            if (title_bar.activate_requested) |window| {
+                title_bar.activate_requested = null;
+                ctx.focus(window, true);
+            }
         }
     }
+
+    // A hidden tab keeps the geometry of the active tab of its host window,
+    // so it shows at its size at once. Refer to host.zig.
+    if (self.host) |host| if (host.active_window()) |active| if (active != self) {
+        self.unbound_move(active.x, active.y);
+        self.unbound_resize(active.width, active.height);
+        self.geometry_undefined = active.geometry_undefined;
+    };
 
     if (self.geometry_undefined) {
         self.rwm_window.proposeDimensions(0, 0);
@@ -1955,7 +2217,7 @@ pub fn render(self: *Self) void {
             -offset_x - border,
             -offset_y - border,
             self.width + 2 * border,
-            decoration_zig.height + border + if (self.collapsed_bottom) border else 0,
+            self.title_height() + border + if (self.collapsed_bottom) border else 0,
         );
         self.clip_state = .cliped;
     } else if (
@@ -2025,6 +2287,9 @@ pub fn center(self: *Self) void {
         );
         self.x = position.x;
         self.y = position.y;
+        // A window as tall as the area: its title bar would be under the
+        // bar.
+        self.show_title_bar();
     }
 }
 

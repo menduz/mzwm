@@ -28,6 +28,7 @@ const present = @import("present.zig");
 const Seat = @import("seat.zig");
 const Output = @import("output.zig");
 const Window = @import("window.zig");
+const Host = @import("host.zig");
 const KeyRepeat = @import("key_repeat.zig");
 const ShellSurface = @import("shell_surface.zig");
 
@@ -81,6 +82,12 @@ drop_preview: ?struct { window: *Window, target: DropTarget } = null,
 /// The place of the window of the drop preview, in the coordinates of the
 /// compositor. drop_preview.zig draws it.
 drop_placeholder: ?drag_zig.Area = null,
+/// The tab bar of a host window under the pointer that moves a window, for
+/// a drop of the window as a tab (`update_drop_preview`). Refer to
+/// host.zig.
+tab_drop: ?struct { host: *Host, index: usize } = null,
+/// The host windows: the windows of a cgroup with tabs. Refer to host.zig.
+hosts: std.ArrayListUnmanaged(*Host) = .empty,
 
 timer_tasks: std.PriorityQueue(TimerTask, void, TimerTask.compare) = .empty,
 
@@ -190,6 +197,11 @@ pub fn init(
 
     ctx.load_config();
     ctx.init_env_map();
+    // The test hooks of the sandbox reading. Refer to sandbox.zig.
+    @import("sandbox.zig").test_hooks(
+        ctx.env.get("KWM_TEST_SANDBOX_PROC"),
+        if (ctx.env.get("KWM_TEST_SANDBOX_CONFIG")) |path| (ctx.gpa.dupeSentinel(u8, path, 0) catch null) else null,
+    );
     ctx.run_startup_cmds();
     @import("theme.zig").init();
 
@@ -276,6 +288,9 @@ pub fn deinit() void {
         ctx.windows.init();
         ctx.focus_stack.init();
     }
+    // The windows left their host windows.
+    std.debug.assert(ctx.hosts.items.len == 0);
+    ctx.hosts.deinit(ctx.gpa);
 
     {
         var it = ctx.seats.safeIterator(.forward);
@@ -599,6 +614,9 @@ pub fn quit(self: *Self, exit_session: bool) void {
 
 pub fn focus(self: *Self, window: *Window, lift: bool) void {
     log.debug("<{*}> focus window: {*}", .{ self, window });
+
+    // The focused tab of a host window shows. Refer to host.zig.
+    if (window.host) |host| host.activate(window);
 
     // The focus goes to a different window: close the tray menu.
     if (self.focused_window() != window) self.dismiss_tray_menu();
@@ -967,6 +985,20 @@ fn place_in_layout(self: *Self, window: *Window, target: DropTarget) ?i32 {
 /// the stack. Refer to drag.zig.
 pub fn drop_window(self: *Self, window: *Window, x: i32, y: i32) void {
     self.clear_drop_preview();
+
+    // On the tab bar of a host window of the same cgroup: the window
+    // becomes a tab of it, tiled or floating as that host window. Refer to
+    // host.zig.
+    if (Host.drop_target(window, x, y)) |target| {
+        log.debug("drop {*}: tab {} of {*}", .{ window, target.index, target.host });
+        const floating = if (target.host.active_window()) |active| active.floating else false;
+        window.toggle_floating(floating);
+        target.host.add(window, target.index);
+        self.focus(window, true);
+        self.manage_dirty(@src());
+        return;
+    }
+
     const target = self.drop_target(window, x, y) orelse return;
     log.debug("drop {*}: {s}", .{ window, @tagName(target.place) });
 
@@ -978,9 +1010,29 @@ pub fn drop_window(self: *Self, window: *Window, x: i32, y: i32) void {
 
 
 /// The pointer moves the floating window `window` to (`x`, `y`). At a drop
-/// target, the layout shows the drop (refer to `begin_drop_preview`).
+/// target, the layout shows the drop (refer to `begin_drop_preview`). On
+/// the tab bar of a host window of the same cgroup, a mark shows the gap of
+/// the tab.
 pub fn update_drop_preview(self: *Self, window: *Window, x: i32, y: i32) void {
     if (self.cfg.drag.preview == null) return;
+    if (Host.drop_target(window, x, y)) |tab| {
+        if (self.tab_drop) |current| {
+            if (current.host == tab.host and current.index == tab.index) return;
+        }
+        if (self.drop_preview != null) {
+            self.drop_preview = null;
+            self.drop_placeholder = null;
+        }
+        self.tab_drop = .{ .host = tab.host, .index = tab.index };
+        self.drop_placeholder = tab.host.active_window().?.tab_drop_mark(tab.index);
+        self.manage_dirty(@src());
+        return;
+    }
+    if (self.tab_drop != null) {
+        self.tab_drop = null;
+        self.drop_placeholder = null;
+        self.manage_dirty(@src());
+    }
     const target = self.drop_target(window, x, y);
     if (self.drop_preview) |current| {
         if (target) |t| {
@@ -995,6 +1047,11 @@ pub fn update_drop_preview(self: *Self, window: *Window, x: i32, y: i32) void {
 
 
 pub fn clear_drop_preview(self: *Self) void {
+    if (self.tab_drop != null) {
+        self.tab_drop = null;
+        self.drop_placeholder = null;
+        self.manage_dirty(@src());
+    }
     if (self.drop_preview == null) return;
     self.drop_preview = null;
     self.drop_placeholder = null;
@@ -1488,6 +1545,15 @@ fn prepare_manage(self: *Self) void {
         var it = self.windows.safeIterator(.forward);
         while (it.next()) |window| {
             window.handle_events();
+        }
+    }
+
+    // The sandbox of a new window, before the layouts: the window can join
+    // a host window of its sandbox. Refer to host.zig.
+    {
+        var it = self.windows.safeIterator(.forward);
+        while (it.next()) |window| {
+            window.prepare_sandbox();
         }
     }
 

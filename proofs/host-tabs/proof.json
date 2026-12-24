@@ -1,0 +1,114 @@
+{
+  "scope": "The tabs of the host windows of kwm (src/kwm/tabs.zig, applied in src/kwm/host.zig): which windows share a host window (a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, and that a window is in at most one host window. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out.",
+  "roots": {
+    "kwm": "../.."
+  },
+  "anchors": [
+    ["T01", "kwm", "src/kwm/tabs.zig", "pub fn hosted(c: Candidate) bool {", "Which windows are in a host window"],
+    ["T02", "kwm", "src/kwm/tabs.zig", "pub fn can_merge(from: []const u8, to: []const u8) bool {", "A tab goes only into a host window of the same cgroup"],
+    ["T03", "kwm", "src/kwm/tabs.zig", "pub fn active_after_removal(active: usize, index: usize, len: usize) ?usize {", "The active tab after a close"],
+    ["T04", "kwm", "src/kwm/tabs.zig", "pub fn moved_index(from: usize, to: usize, len: usize) ?usize {", "The index of a tab after a drop at a gap"],
+    ["T05", "kwm", "src/kwm/tabs.zig", "pub fn insert(self: *Self, gpa: mem.Allocator, item: T, index: usize) !void {", "A new tab, active"],
+    ["T06", "kwm", "src/kwm/tabs.zig", "pub fn remove(self: *Self, index: usize) T {", "A tab goes"],
+    ["T07", "kwm", "src/kwm/tabs.zig", "pub fn move(self: *Self, from: usize, to: usize) usize {", "A tab goes to a gap"],
+    ["T08", "kwm", "src/kwm/tabs.zig", "pub fn step(self: *const Self, steps: i32) usize {", "The next or the previous tab, around the end"],
+    ["H01", "kwm", "src/kwm/host.zig", "pub fn add(self: *Self, window: *Window, index: ?usize) void {", "A window becomes a tab: it leaves its host window of before"],
+    ["H02", "kwm", "src/kwm/host.zig", "pub fn remove(self: *Self, window: *Window) ?*Window {", "A window leaves; an empty host window goes"],
+    ["H03", "kwm", "src/kwm/host.zig", "pub fn find_for(window: *Window, key: []const u8) ?*Self {", "The host window that a new window joins"],
+    ["H04", "kwm", "src/kwm/host.zig", "if (w.output != output or w.tag != window.tag or w.floating != window.floating or !w.is_visible_in(output)) continue;", "F01: only a host window with the tags of the window (bind.py reads it); with its floating state"],
+    ["H05", "kwm", "src/kwm/host.zig", "window.tag = p.tag;", "A dropped tab takes the tags of the host window"],
+    ["W01", "kwm", "src/kwm/window.zig", "pub fn update_host(self: *Self, mode: HostMode) void {", "join: a new window; own: a window taken out or tiled again"],
+    ["W02", "kwm", "src/kwm/window.zig", "fn host_candidate(self: *const Self) tabs_zig.Candidate {", "The values of a window for tabs.hosted"],
+    ["W03", "kwm", "src/kwm/window.zig", "pub fn set_tag(self: *Self, tag: u32) void {", "New tags: the window leaves its host window and joins on the new tags"]
+  ],
+  "claims": [
+    {"id": "C01", "theorem": "Claims.hosted_iff", "anchors": ["T01", "W02"], "says": "A window is in a host window exactly when it has server side decorations, is in a sandbox and has no sandbox warning; tiled or floating."},
+    {"id": "C02", "theorem": "Claims.can_merge_iff", "anchors": ["T02"], "says": "A tab goes into a host window exactly when the two have the same cgroup."},
+    {"id": "C03", "theorem": "Claims.removal_in_range", "anchors": ["T03", "T06"], "says": "After a tab goes from a host window with other tabs, the active index is below the new count of tabs."},
+    {"id": "C04", "theorem": "Claims.removal_empties_only_last", "anchors": ["T03", "H02"], "says": "A host window goes exactly when its last tab goes."},
+    {"id": "C05", "theorem": "Claims.removal_of_active", "anchors": ["T03"], "says": "When the active tab goes, the tab after it shows; when it was the last tab, the new last tab shows."},
+    {"id": "C06", "theorem": "Claims.removal_keeps_window", "anchors": ["T03", "T06"], "says": "When another tab goes, the window of the active tab stays the active window."},
+    {"id": "C07", "theorem": "Claims.insert_active", "anchors": ["T05", "H01"], "says": "A new tab is the active tab, in the gap it went to, at most at the end, and the host window has one tab more."},
+    {"id": "C08", "theorem": "Claims.move_to_own_gap", "anchors": ["T04", "T07"], "says": "A drop at the gap before or after the tab itself leaves the tabs as they are, with that tab active."},
+    {"id": "C09", "theorem": "Claims.move_keeps_tabs", "anchors": ["T04", "T07"], "says": "A drop at another gap keeps the same tabs in another order, and the dropped tab is the active one."},
+    {"id": "C10", "theorem": "Claims.moved_index_cases", "anchors": ["T04"], "says": "The tab stays exactly at the two gaps around it."},
+    {"id": "C11", "theorem": "Claims.step_in_range", "anchors": ["T08"], "says": "A step by any count lands on a tab of the host window."},
+    {"id": "C12", "theorem": "Claims.leave_all", "anchors": ["H02"], "says": "When a window leaves, no host window has it any more, when no host window had it twice."},
+    {"id": "C13", "theorem": "Claims.leave_others", "anchors": ["H02"], "says": "When a window leaves, every other window keeps its host windows."},
+    {"id": "C14", "theorem": "Claims.add_one_host", "anchors": ["H01", "H02"], "says": "After a window becomes a tab of a host window, it is in exactly that one host window, and the other windows keep theirs."},
+    {"id": "C15", "theorem": "Claims.join_keeps_tags", "anchors": ["H03", "H04", "H05", "W01"], "says": "With the policy that joins only a host window with the tags of the new window, the new window is in exactly one host window, and that host window has its tags."},
+    {"id": "C16", "theorem": "Findings.shipped_policy", "anchors": ["H04"], "says": "The code has that policy."},
+    {"id": "C17", "theorem": "Findings.join_keeps_rule_tags", "anchors": ["H03", "H04"], "says": "With the policy of the code, the window of F01 gets a host window of its own on its tags, and the host window of the visible tags keeps its tab."},
+    {"id": "C18", "theorem": "Findings.join_on_same_tags", "anchors": ["H01", "H03"], "says": "A new window on the visible tags of its sandbox joins after the active tab, as the active tab."},
+    {"id": "C19", "theorem": "Findings.join_other_sandbox", "anchors": ["T02", "H03"], "says": "A window of another sandbox gets a host window of its own."},
+    {"id": "C20", "theorem": "Findings.removal_edges", "anchors": ["T03"], "says": "The edges of a close: the first of three tabs while the last is active, the active middle tab, the active last tab, the only tab."},
+    {"id": "C21", "theorem": "Findings.move_edges", "anchors": ["T04", "T07"], "says": "The edges of a drop: the gap before the first tab, the gap after the last tab, the gap after the tab itself."},
+    {"id": "C22", "theorem": "Findings.drop_moves_between_hosts", "anchors": ["H01", "H02"], "says": "A drop from another host window: the window leaves it (it goes when it was its last tab), and is the active tab of the target at the gap of the drop, in one host window."},
+    {"id": "C23", "theorem": "Findings.step_wraps", "anchors": ["T08"], "says": "A step forward from the last tab is the first tab."},
+    {"id": "C24", "theorem": "Findings.removal_of_last", "anchors": ["T06", "H02"], "says": "When the last tab goes, no tab is left and the active index is 0, as in Zig."},
+    {"id": "C25", "theorem": "Findings.join_hidden_tags", "anchors": ["H03", "H04"], "says": "A host window on tags that do not show is never joined, and a new host window shows its one tab."},
+    {"id": "C26", "theorem": "Findings.retag_joins_or_own", "anchors": ["W03", "W01", "H03"], "says": "A window on new tags leaves its host window, which keeps its other tabs, and gets a host window of its own on an empty tag, or joins the host window of its sandbox on tags that show."}
+  ],
+  "findings": [
+    {
+      "id": "F01",
+      "priority": "P1",
+      "status": "repaired",
+      "evidence": "model",
+      "title": "A new window with the tags of a window rule joined the host window of the visible tags",
+      "trigger": "A window of the sandbox opens while the tags 1 show; a window rule gives it the tags 2 (apply_rules in the init event, before the sandbox is read). find_for looked for a host window of the sandbox on the output, visible, without a look at the tags.",
+      "consequence": "The window becomes the active tab of the host window on the tags 1, and host.add gives it the tags 1 (before that repair, the window kept the tags 2 as the active tab of a host window on the tags 1: the host window showed no tab, and the layouts skipped all of its tabs). The window rule is lost either way.",
+      "anchors": ["H03", "H04", "H05"],
+      "counterexample": "Findings.join_takes_other_tags",
+      "repair": "find_for skips a host window whose tags are not the tags of the window (H04); host.add gives a dropped tab the tags of the host window (H05), so the tabs of a host window always share tags.",
+      "test": "Findings.join_keeps_rule_tags (the model); the Zig test of tabs.zig covers the index rules, and nix/test-tabs.sh the join on the same tags.",
+      "claim": "C15"
+    }
+  ],
+  "trusted": [],
+  "generate": [
+    {
+      "module": "Shipped",
+      "run": ["python3", "bind.py"]
+    }
+  ],
+  "checks": [],
+  "mutants": [
+    {
+      "why": "find_for stops looking at the tags: the policy of F01 comes back",
+      "in": "kwm:src/kwm/host.zig",
+      "find": "if (w.output != output or w.tag != window.tag or w.floating != window.floating or !w.is_visible_in(output)) continue;",
+      "replace": "if (w.output != output or w.floating != window.floating or !w.is_visible_in(output)) continue;"
+    },
+    {
+      "why": "find_for changes shape: the generated policy is no longer read from the code",
+      "in": "kwm:src/kwm/host.zig",
+      "find": "if (w.output != output or w.tag != window.tag or w.floating != window.floating or !w.is_visible_in(output)) continue;",
+      "replace": "if (w.output != output) continue;\n        if (w.tag != window.tag or w.floating != window.floating or !w.is_visible_in(output)) continue;"
+    },
+    {
+      "why": "the next tab after the active last tab is out of range",
+      "in": "Model.v",
+      "find": "Some (Nat.min index (len - 2))",
+      "replace": "Some index"
+    },
+    {
+      "why": "a drop at the gap after the tab moves it",
+      "in": "Model.v",
+      "find": "(to =? from) || (to =? from + 1)",
+      "replace": "(to =? from)"
+    }
+  ],
+  "uncovered": [
+    "The order of the focus stack: the model takes the list order of the host windows as the order of the focus stack.",
+    "The outputs: a host window is on one output; the model has tags only.",
+    "The floating state: a host window is tiled or floating with all its tabs; a new window joins only a host window with its floating state, a dropped window takes the state of the host window, and a window that changes its state gets a host window of its own (set_floating). The model has no floating state.",
+    "Sticky windows and windows on several tags: a tag mask is one value in the model.",
+    "The geometry of the place of a host window, and that a hidden tab keeps it (host.sync_geometry, Window.manage).",
+    "The drawing of the tab bar (tab_bar.zig, tab_row.zig) and the pointer (the hit tests, the drag along the tab bar); tab_bar.zig has Zig tests.",
+    "The Zig tests of tabs.zig run in `zig build test`, not in this gate."
+  ],
+  "budget": {
+    "lines": 600
+  }
+}

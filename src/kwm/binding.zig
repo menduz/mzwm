@@ -122,6 +122,15 @@ pub const Action = union(enum) {
     toggle_floating,
     toggle_sticky,
     toggle_swallow,
+    /// The next (or the previous) tab of the host window of the focused
+    /// window shows and gets the focus. Refer to host.zig.
+    tab_focus: struct { direction: types.Direction },
+    /// The focused window leaves its host window: it gets a host window of
+    /// its own, next to the one it left.
+    tab_detach,
+    /// The focused window becomes a tab of the next (or the previous) host
+    /// window of its sandbox in the layout.
+    tab_attach: struct { direction: types.Direction },
     zoom: struct { swap: bool },
     focus_master_return,
     switch_layout: struct { layout: layout.Type },

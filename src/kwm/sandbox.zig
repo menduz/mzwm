@@ -66,6 +66,19 @@ pub const default_color: u32 = 0xc01c28ff;
 /// `gtk_theme_of`.
 pub const config_path = "/etc/sandboxes/config.json";
 
+/// The paths that `read` uses. The tests of kwm replace them with
+/// KWM_TEST_SANDBOX_PROC (a directory with <pid>/cgroup files) and
+/// KWM_TEST_SANDBOX_CONFIG (a configuration file): refer to `test_hooks`.
+pub var proc_root: []const u8 = "/proc";
+pub var config_file: [:0]const u8 = config_path;
+
+/// The test hooks from the environment of kwm. The values stay valid while
+/// kwm runs.
+pub fn test_hooks(proc: ?[]const u8, config: ?[:0]const u8) void {
+    if (proc) |p| proc_root = p;
+    if (config) |c| config_file = c;
+}
+
 /// The size of the buffer that `read` needs: the cgroup file, the
 /// configuration file and the memory to parse the configuration. The
 /// configuration of the sandboxes of mzde has all options of each sandbox:
@@ -104,11 +117,11 @@ pub const Info = struct {
 pub fn read(pid: i32, buffer: *[buffer_size]u8) ?Info {
     if (pid <= 0) return null;
 
-    var path_buffer: [32]u8 = undefined;
-    const path = fmt.bufPrintSentinel(&path_buffer, "/proc/{}/cgroup", .{ pid }, 0) catch return null;
+    var path_buffer: [4096]u8 = undefined;
+    const path = fmt.bufPrintSentinel(&path_buffer, "{s}/{}/cgroup", .{ proc_root, pid }, 0) catch return null;
     const cgroup = read_file(path, buffer[0..cgroup_max]) orelse return null;
 
-    var json = read_file(config_path, buffer[cgroup_max..][0..config_max]);
+    var json = read_file(config_file, buffer[cgroup_max..][0..config_max]);
     // A file that fills the buffer is cut. Its JSON text is not valid.
     if (json) |text| {
         if (text.len == config_max) {

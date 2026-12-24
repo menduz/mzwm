@@ -98,6 +98,7 @@
           test-flex = b.tests.flex;
           test-overlay = b.tests.overlay;
           test-sandbox-verify = b.tests.sandbox-verify;
+          test-tabs = b.tests.tabs;
         }
       );
 

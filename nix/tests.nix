@@ -162,6 +162,7 @@ let
     sandbox-verify = mkTest "sandbox-verify";
     notify = mkTest "notify";
     pinned = mkTest "pinned";
+    tabs = mkTest "tabs";
   };
 in
 tests
@@ -188,5 +189,6 @@ tests
     sandbox-verify = mkCheck "sandbox-verify" "A window whose cgroup and Wayland security context do not agree shows a red warning";
     notify = mkCheck "notify" "The notification server: the look, the pointer, the pause, the history and the control methods";
     pinned = mkCheck "pinned" "The window rules with sticky: the prompts of OpenSnitch and pinentry float and show on all tags";
+    tabs = mkCheck "tabs" "The host windows: the windows of a sandbox share one window with tabs; the keyboard, the pointer and the bar";
   };
 }

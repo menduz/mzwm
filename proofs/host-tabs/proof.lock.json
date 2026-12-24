@@ -1,0 +1,311 @@
+{
+  "because": "window.zig: center calls show_title_bar (the toggle_floating action centers a window that floats: a window as tall as the area kept its title bar under the bar); no anchored decision changes",
+  "toolchain": "The Rocq Prover, version 9.1.1",
+  "revisions": {
+    "kwm": "69c0c303a4ba3a140fbb4741d679bf9d9e697a52"
+  },
+  "files": {
+    "kwm/src/kwm/tabs.zig": "46560cb83bb953bb9e94040271c6c5e192b2cab872028360582325011b2d3c94",
+    "kwm/src/kwm/host.zig": "86195ce8b0832a8c9778e58a1356188daa07b24008f5c99b65fdac59cab71a4b",
+    "kwm/src/kwm/window.zig": "facfe3ba042448091d586debcc9611464799e7f556a36dcae41910754f765a05"
+  },
+  "claims": {
+    "C01": {
+      "Claims.hosted_iff": "1426b23bd691e06c",
+      "Model.candidate": "a6c78c0100c82eda",
+      "Model.hosted": "7fd9847cf4b7ac11"
+    },
+    "C02": {
+      "Claims.can_merge_iff": "4c4f5a56938cc763",
+      "Model.can_merge": "d3aa41f19bbaa7bc"
+    },
+    "C03": {
+      "Claims.removal_in_range": "6e80e5d17ca1c083",
+      "Model.active_after_removal": "1a9d515c98c11adf"
+    },
+    "C04": {
+      "Claims.removal_empties_only_last": "4472217d61283dbb",
+      "Model.active_after_removal": "1a9d515c98c11adf"
+    },
+    "C05": {
+      "Claims.removal_of_active": "97ab297e7049d261",
+      "Model.active_after_removal": "1a9d515c98c11adf"
+    },
+    "C06": {
+      "Claims.removal_keeps_window": "af281b39923e9d12",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92"
+    },
+    "C07": {
+      "Claims.insert_active": "f146f0f9c649fbf0",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df"
+    },
+    "C08": {
+      "Claims.move_to_own_gap": "da75dca85cae331e",
+      "Model.move": "561465c0874b6194",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.moved_index": "43759f66dbdcad58"
+    },
+    "C09": {
+      "Claims.move_keeps_tabs": "001333b0c813e8a3",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.move": "561465c0874b6194",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.moved_index": "43759f66dbdcad58"
+    },
+    "C10": {
+      "Claims.moved_index_cases": "1981bf365bdb291b",
+      "Model.moved_index": "43759f66dbdcad58"
+    },
+    "C11": {
+      "Claims.step_in_range": "bcb9544dae89cf9a",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.step_forward": "fdfc70ba0fdc1be1"
+    },
+    "C12": {
+      "Claims.leave_all": "2f97e64c256f31fa",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Model.world": "28a2a2de8c054ec9",
+      "Model.hosts_of": "5b70e71417517f83",
+      "Model.has": "6adb1b76f703ea29",
+      "Claims.nodup_tabs": "4d3178139d6df903"
+    },
+    "C13": {
+      "Claims.leave_others": "be56939f8942498c",
+      "Model.hosts_of": "5b70e71417517f83",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.world": "28a2a2de8c054ec9",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95"
+    },
+    "C14": {
+      "Claims.add_one_host": "2ae121093267102a",
+      "Model.hosts_of": "5b70e71417517f83",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.world": "28a2a2de8c054ec9",
+      "Model.add": "e568f40d6eb77abe",
+      "Model.add_to": "5f87e3c9aab09ec5",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Claims.nodup_tabs": "4d3178139d6df903"
+    },
+    "C15": {
+      "Claims.join_keeps_tags": "de698c3506ac3653",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.join": "58f8924e3045bb66",
+      "Model.add": "e568f40d6eb77abe",
+      "Model.add_to": "5f87e3c9aab09ec5",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Model.world": "28a2a2de8c054ec9",
+      "Model.find_for": "54b4e9c91d59a649",
+      "Model.joinable": "db211e28d7200f91",
+      "Model.policy": "4d442476554c72cd",
+      "Model.can_merge": "d3aa41f19bbaa7bc",
+      "Model.hosts_of": "5b70e71417517f83",
+      "Claims.nodup_tabs": "4d3178139d6df903"
+    },
+    "C16": {
+      "Findings.shipped_policy": "96ef41f396d43b70",
+      "Shipped.shipped": "8e4df6f1a9520b4c",
+      "Model.policy": "4d442476554c72cd"
+    },
+    "C17": {
+      "Findings.join_keeps_rule_tags": "95ac92840e7cb673",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Findings.one_host": "5c58633c24a66385",
+      "Model.world": "28a2a2de8c054ec9",
+      "Shipped.shipped": "8e4df6f1a9520b4c",
+      "Model.join": "58f8924e3045bb66",
+      "Model.add": "e568f40d6eb77abe",
+      "Model.add_to": "5f87e3c9aab09ec5",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.find_for": "54b4e9c91d59a649",
+      "Model.joinable": "db211e28d7200f91",
+      "Model.policy": "4d442476554c72cd",
+      "Model.can_merge": "d3aa41f19bbaa7bc",
+      "Model.tags_of": "47fafca39f5a9f2b"
+    },
+    "C18": {
+      "Findings.join_on_same_tags": "d94709ab9f0356b4",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Shipped.shipped": "8e4df6f1a9520b4c",
+      "Model.join": "58f8924e3045bb66",
+      "Model.add": "e568f40d6eb77abe",
+      "Model.add_to": "5f87e3c9aab09ec5",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Model.world": "28a2a2de8c054ec9",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.find_for": "54b4e9c91d59a649",
+      "Model.joinable": "db211e28d7200f91",
+      "Model.policy": "4d442476554c72cd",
+      "Model.can_merge": "d3aa41f19bbaa7bc"
+    },
+    "C19": {
+      "Findings.join_other_sandbox": "6bbdd1e822464910",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Findings.one_host": "5c58633c24a66385",
+      "Model.world": "28a2a2de8c054ec9",
+      "Shipped.shipped": "8e4df6f1a9520b4c",
+      "Model.join": "58f8924e3045bb66",
+      "Model.add": "e568f40d6eb77abe",
+      "Model.add_to": "5f87e3c9aab09ec5",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.find_for": "54b4e9c91d59a649",
+      "Model.joinable": "db211e28d7200f91",
+      "Model.policy": "4d442476554c72cd",
+      "Model.can_merge": "d3aa41f19bbaa7bc"
+    },
+    "C20": {
+      "Findings.removal_edges": "3ea92e9d8dba5a23",
+      "Model.active_after_removal": "1a9d515c98c11adf"
+    },
+    "C21": {
+      "Findings.move_edges": "eb5e3a105fb4d1d4",
+      "Model.move": "561465c0874b6194",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.moved_index": "43759f66dbdcad58"
+    },
+    "C22": {
+      "Findings.drop_moves_between_hosts": "984d6e0bbcbe01fc",
+      "Model.add": "e568f40d6eb77abe",
+      "Model.add_to": "5f87e3c9aab09ec5",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Model.world": "28a2a2de8c054ec9",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.hosts_of": "5b70e71417517f83"
+    },
+    "C23": {
+      "Findings.step_wraps": "8c8916b4737e3b0a",
+      "Model.step_forward": "fdfc70ba0fdc1be1",
+      "Model.tabs": "92a1ff183270767a"
+    },
+    "C24": {
+      "Findings.removal_of_last": "e730b409849e4e76",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92"
+    },
+    "C25": {
+      "Findings.join_hidden_tags": "b0d2e379fd7830b9",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Findings.one_host": "5c58633c24a66385",
+      "Model.world": "28a2a2de8c054ec9",
+      "Shipped.shipped": "8e4df6f1a9520b4c",
+      "Model.join": "58f8924e3045bb66",
+      "Model.add": "e568f40d6eb77abe",
+      "Model.add_to": "5f87e3c9aab09ec5",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.find_for": "54b4e9c91d59a649",
+      "Model.joinable": "db211e28d7200f91",
+      "Model.policy": "4d442476554c72cd",
+      "Model.can_merge": "d3aa41f19bbaa7bc"
+    },
+    "C26": {
+      "Findings.retag_joins_or_own": "0b2c1e8bfb3787c3",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Model.world": "28a2a2de8c054ec9",
+      "Shipped.shipped": "8e4df6f1a9520b4c",
+      "Model.join": "58f8924e3045bb66",
+      "Model.add": "e568f40d6eb77abe",
+      "Model.add_to": "5f87e3c9aab09ec5",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.find_for": "54b4e9c91d59a649",
+      "Model.joinable": "db211e28d7200f91",
+      "Model.policy": "4d442476554c72cd",
+      "Model.can_merge": "d3aa41f19bbaa7bc"
+    }
+  }
+}

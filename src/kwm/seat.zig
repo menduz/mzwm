@@ -76,6 +76,8 @@ refocus: refocus_zig.State = .{},
 decoration_move: ?struct {
     window: *Window,
     from_bar: bool = false,
+    /// The press was on a tab of the tab bar.
+    tab: bool = false,
 } = null,
 /// A press on the border of this window. The next manage sequence starts to
 /// resize it. Refer to border_resize.zig.
@@ -83,6 +85,10 @@ decoration_resize: ?struct {
     window: *Window,
     direction: Window.ResizeDirection,
 } = null,
+/// A press on the tab of a window that does not move (fullscreen,
+/// maximized): the next manage sequence shows the window. Refer to HW9 of
+/// FEATURES.md.
+decoration_press: ?*Window = null,
 /// The edges of the border under the pointer that the cursor shows. null:
 /// the cursor of kwm is the default cursor.
 border_cursor: ?Window.ResizeDirection = null,
@@ -246,11 +252,17 @@ pub fn manage(self: *Self) void {
 
     defer self.pointer_position.new = false;
 
+    // A press on the tab of a window that does not move shows it.
+    if (self.decoration_press) |window| {
+        self.decoration_press = null;
+        self.window_interaction(window);
+    }
+
     // A press on a decoration of a floating window moves it.
     if (self.decoration_move) |move| {
         self.decoration_move = null;
         self.window_interaction(move.window);
-        move.window.prepare_move(.{ .start = .{ .seat = self, .from_bar = move.from_bar } });
+        move.window.prepare_move(.{ .start = .{ .seat = self, .from_bar = move.from_bar, .tab = move.tab } });
     }
 
     // A press on the border of a window resizes it.
@@ -770,6 +782,17 @@ fn handle_actions(self: *Self) void {
                     window.toggle_swallow();
                 }
             },
+            .tab_focus => |data| {
+                if (ctx.focused_window()) |window| if (window.host) |host| {
+                    ctx.focus(host.step(if (data.direction == .forward) 1 else -1), true);
+                };
+            },
+            .tab_detach => {
+                if (ctx.focused_window()) |window| window.detach_tab();
+            },
+            .tab_attach => |data| {
+                if (ctx.focused_window()) |window| window.attach_tab(data.direction);
+            },
             .zoom => |data| {
                 if (ctx.focused_window()) |window| {
                     if (window.floating) continue;
@@ -1048,12 +1071,29 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                         op_data.dy = data.dy;
                         // A tiled window stays in its place until the pointer
                         // goes far enough. Then it floats, with its size.
+                        // A tab of a host window with other tabs (the press
+                        // on the tab) goes along the tab bar first; it leaves
+                        // the host window when the pointer goes far enough up
+                        // or down: it floats, or, out of a floating host
+                        // window, it gets a host window of its own and moves.
+                        // A press on the tag or on the empty part of the tab
+                        // bar of a floating host window moves it with all its
+                        // tabs. Refer to host.zig.
+                        const tabbed = op_data.tab and (if (window.host) |host| host.tabs.len() > 1 else false);
                         if (op_data.tiled) {
-                            if (!drag_zig.floats(data.dx, data.dy, ctx.cfg.drag.float_distance)) return;
+                            if (tabbed) window.drag_tab(op_data.pointer_x + data.dx);
+                            if (!drag_zig.floats(if (tabbed) 0 else data.dx, data.dy, ctx.cfg.drag.float_distance)) return;
                             op_data.tiled = false;
                             if (!op_data.detach) {
                                 window.float_from_drag(op_data.start_width, op_data.start_height);
                             }
+                        } else if (tabbed) {
+                            window.drag_tab(op_data.pointer_x + data.dx);
+                            if (!drag_zig.floats(0, data.dy, ctx.cfg.drag.float_distance)) return;
+                            log.debug("<{*}> leaves its floating host window by a drag", .{ window });
+                            window.leave_host();
+                            window.update_host(.own);
+                            ctx.manage_dirty(@src());
                         }
                         // A drag from the bar: the window goes under the
                         // pointer once, and the move continues from there.
@@ -1356,7 +1396,7 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
             if (comptime build_options.bar_enabled) {
                 var outputs = ctx.outputs.safeIterator(.forward);
                 while (outputs.next()) |output| {
-                    const window = output.bar.title_window_at(surface, seat.pointer_surface_x) orelse continue;
+                    const window = output.bar.title_window_at(surface, seat.pointer_surface_x, seat.pointer_surface_y) orelse continue;
                     const moves_now = !window.managed_by_layout() and !window.maximize;
                     if (window.fullscreen == .none and (moves_now or ctx.cfg.drag.float_distance != null)) {
                         seat.decoration_move = .{ .window = window, .from_bar = true };
@@ -1377,14 +1417,26 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
                     }
                     break;
                 }
+                // A press on a tab of a tab bar acts on the window of the
+                // tab. Refer to title_bar.zig.
+                const tab: ?*Window = if (comptime build_options.bar_enabled)
+                    TitleBar.tab_window_at(surface, seat.pointer_surface_x, seat.pointer_surface_y)
+                else null;
+                const target = tab orelse window;
                 if (decoration_zig.drag_moves(.{
-                    .floating = !window.managed_by_layout(),
-                    .maximized = window.maximize,
-                    .fullscreen = window.fullscreen != .none,
+                    .floating = !target.managed_by_layout(),
+                    .maximized = target.maximize,
+                    .fullscreen = target.fullscreen != .none,
                     .title = window.owns_title_bar(surface),
                     .tiled_moves = ctx.cfg.drag.float_distance != null,
                 })) {
-                    seat.decoration_move = .{ .window = window };
+                    seat.decoration_move = .{ .window = target, .tab = tab != null };
+                    ctx.manage_dirty(@src());
+                } else if (tab != null) {
+                    // The tab of a window that does not move (fullscreen,
+                    // maximized): the press shows the window. Refer to HW9
+                    // of FEATURES.md.
+                    seat.decoration_press = target;
                     ctx.manage_dirty(@src());
                 }
                 break;
@@ -1403,6 +1455,9 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
             seat.pointer_surface_y = data.surface_y.toInt();
             seat.hover_border();
             seat.hover_widget();
+            if (comptime build_options.bar_enabled) {
+                if (data.surface) |surface| TitleBar.pointer_motion(surface, seat.pointer_surface_x, seat.pointer_surface_y);
+            }
             if (comptime build_options.tray_enabled) @import("notify_view.zig").pointer(data.surface);
         },
         .motion => |data| {
@@ -1410,6 +1465,9 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
             seat.pointer_surface_y = data.surface_y.toInt();
             seat.hover_border();
             seat.hover_widget();
+            if (comptime build_options.bar_enabled) {
+                if (seat.pointer_surface) |surface| TitleBar.pointer_motion(surface, seat.pointer_surface_x, seat.pointer_surface_y);
+            }
         },
         .leave => {
             if (comptime build_options.bar_enabled) {

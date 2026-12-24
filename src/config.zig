@@ -233,6 +233,19 @@ pub const Config = struct {
         label: bool = true,
     } = .{},
 
+    /// The host windows: the tiled windows of a sandbox on the same tags
+    /// share one window in the layout, with a tab for each of them in its
+    /// title bar (the tag of the sandbox first), as the tabs of a browser;
+    /// only the active tab shows. A new window of the sandbox joins the host
+    /// window that had the focus last. A drag of a tab out of the tab bar
+    /// gives it a host window of its own; a drop on the tab bar of a host
+    /// window of the same sandbox makes it a tab of that one. The bar is as
+    /// tall as the title bar of a host window. Refer to src/kwm/host.zig,
+    /// tabs.zig and tab_bar.zig.
+    tabs: struct {
+        enabled: bool = true,
+    } = .{},
+
     default_layout: kwm.Layout.Type,
     layout: kwm.Layout,
 

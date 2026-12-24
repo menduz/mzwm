@@ -23,6 +23,9 @@ configuration file.
 | Mod4-Shift-m | Toggle fake fullscreen on the window |
 | Mod4-Shift-f | Toggle fullscreen on the window |
 | Mod4-Shift-e | Toggle maximize on the window |
+| Mod1-Mod4-\[Right/Left\] | Focus the next/previous tab of the host window |
+| Mod1-Mod4-Down | Take the tab out of its host window |
+| Mod1-Mod4-Up | Put the window into the next host window of its sandbox |
 | Mod4-space | Switch to the previous layout |
 | Mod4-f | Toggle floating on the window |
 | Mod4-Ctrl-s | Toggle sticky on the window |

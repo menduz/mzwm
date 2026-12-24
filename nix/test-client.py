@@ -29,6 +29,11 @@
 #   --hang      do not close at the close request, as a program that hangs.
 #               Each request adds a line to <state file>.close.
 #
+# With TEST_CGROUP_DIR and TEST_SANDBOX in the environment, the client writes
+# TEST_CGROUP_DIR/<pid>/cgroup before it connects: the cgroup of a process in
+# the sandbox TEST_SANDBOX, for the test hook KWM_TEST_SANDBOX_PROC of kwm
+# (refer to src/kwm/sandbox.zig).
+#
 # SIGUSR1 asks to be maximized, SIGUSR2 asks to be unmaximized. The client
 # stops at SIGTERM.
 import mmap
@@ -48,6 +53,15 @@ from pywayland.protocol.xdg_shell import XdgToplevel, XdgWmBase
 name, state_file = sys.argv[1], sys.argv[2]
 flags = {arg for arg in sys.argv[3:] if "=" not in arg}
 values = dict(arg.split("=", 1) for arg in sys.argv[3:] if "=" in arg)
+
+if os.environ.get("TEST_CGROUP_DIR") and os.environ.get("TEST_SANDBOX"):
+    cgroup_dir = os.path.join(os.environ["TEST_CGROUP_DIR"], str(os.getpid()))
+    os.makedirs(cgroup_dir, exist_ok=True)
+    with open(os.path.join(cgroup_dir, "cgroup"), "w") as f:
+        f.write(
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice"
+            f"/sandbox-{os.environ['TEST_SANDBOX']}.slice/sandbox-{name}-{os.getpid()}.scope\n"
+        )
 
 display = Display()
 display.connect()

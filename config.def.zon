@@ -429,6 +429,20 @@
         .label = true,
     },
 
+    // the host windows: the windows of a sandbox on the same tags share one window, tiled or
+    // floating with all its tabs, with a tab for each of them in its title bar (the tag of the
+    // sandbox first); only the active tab shows; a new window joins the host window that had the
+    // focus last, with its floating state (a window that changes its state gets one of its own;
+    // a window that floats at the top goes down first, so the bar does not hide its tab bar); a drag
+    // of a tab out of the tab bar gives it a host window of its own, a drop of a tab or of a
+    // moved window on the tab bar of a host window of the same sandbox makes it a tab of that
+    // one; a window on new tags or on another output joins the host window of its sandbox there,
+    // else gets one of its own; the bar is as tall as the title bar of a host window (23 logical
+    // pixels)
+    .tabs = .{
+        .enabled = true,
+    },
+
     // .tile
     // .grid
     // .monocle
@@ -548,6 +562,12 @@
             .{ .keysym = "k", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .{ .focus_iter = .{ .direction = .reverse } } } } },
             .{ .keysym = "Up", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .{ .focus_iter = .{ .direction = .forward } } } } },
             .{ .keysym = "Down", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .{ .focus_iter = .{ .direction = .reverse } } } } },
+            // the tabs of a host window (the windows of a sandbox): the next and the previous tab, a
+            // tab out of its host window, a window into the next host window of its sandbox
+            .{ .keysym = "Right", .modifiers = .{ .mod4 = true, .mod1 = true }, .description = "Next tab", .event = .{ .click = .{ .pressed = .{ .tab_focus = .{ .direction = .forward } } } } },
+            .{ .keysym = "Left", .modifiers = .{ .mod4 = true, .mod1 = true }, .description = "Previous tab", .event = .{ .click = .{ .pressed = .{ .tab_focus = .{ .direction = .reverse } } } } },
+            .{ .keysym = "Down", .modifiers = .{ .mod4 = true, .mod1 = true }, .description = "Tab out of its host window", .event = .{ .click = .{ .pressed = .tab_detach } } },
+            .{ .keysym = "Up", .modifiers = .{ .mod4 = true, .mod1 = true }, .description = "Window into the next host window of its sandbox", .event = .{ .click = .{ .pressed = .{ .tab_attach = .{ .direction = .forward } } } } },
             .{ .keysym = "j", .modifiers = .{ .mod4 = true, .shift = true }, .event = .{ .click = .{ .pressed = .{ .swap = .{ .direction = .forward } } } } },
             .{ .keysym = "k", .modifiers = .{ .mod4 = true, .shift = true }, .event = .{ .click = .{ .pressed = .{ .swap = .{ .direction = .reverse } } } } },
             .{ .keysym = "Up", .modifiers = .{ .mod4 = true, .shift = true }, .event = .{ .click = .{ .pressed = .{ .swap = .{ .direction = .forward } } } } },

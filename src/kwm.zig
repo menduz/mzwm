@@ -229,8 +229,12 @@ test {
     _ = @import("kwm/refocus.zig");
     _ = @import("kwm/sandbox.zig");
     _ = @import("kwm/sandbox_info.zig");
+    _ = @import("kwm/tab_bar.zig");
+    _ = @import("kwm/tab_row.zig");
+    _ = @import("kwm/title_row.zig");
     _ = @import("kwm/palette.zig");
     _ = @import("kwm/border_strips.zig");
+    _ = @import("kwm/tabs.zig");
     _ = @import("kwm/themerc.zig");
     _ = @import("kwm/tooltip_line.zig");
     _ = @import("kwm/tooltip_place.zig");

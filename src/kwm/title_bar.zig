@@ -7,9 +7,17 @@
 //! decoration.zig gives the sizes and the pixels of the close button, and
 //! theme.zig the colors.
 //!
+//! The title bar of a host window (host.zig) is a tab bar: the tag of the
+//! sandbox first, then a tab for each window of the sandbox in the host
+//! window, and the close button in the active tab. tab_bar.zig gives the
+//! places, and tab_row.zig draws them. title_row.zig draws the title bar of
+//! a window on the canvas of pixman_canvas.zig; the playground draws the
+//! same with the same files.
+//!
 //! kwm gets the pointer events of its own surfaces, as for the bar: a press
 //! on the close button shows the pressed button, and a release on it closes
-//! the window.
+//! the window. A press on a tab shows the window of the tab; the seat can
+//! then move that window (refer to seat.zig).
 //!
 //! The title bar uses the font and the scale of the bar of the output.
 
@@ -30,23 +38,23 @@ const utils = @import("utils.zig");
 const render_ = @import("render.zig");
 const sandbox = @import("sandbox.zig");
 const decoration = @import("decoration.zig");
+const tab_bar = @import("tab_bar.zig");
+const tab_row = @import("tab_row.zig");
+const title_row = @import("title_row.zig");
+const PixmanCanvas = @import("pixman_canvas.zig");
 const theme = @import("theme.zig");
 const icons = @import("icons.zig");
 const Context = @import("context.zig");
 const Window = @import("window.zig");
+const Host = @import("host.zig");
 const Bar = @import("bar.zig");
 
 const ctx = Context.get();
 
 
-/// The sandbox of the window, for the name before the close button.
-pub const Sandbox = struct {
-    name: []const u8,
-    color: u32,
-    /// The cgroup and the security context do not agree: the name is the
-    /// warning, never dim. Refer to sandbox.zig.
-    warning: bool = false,
-};
+/// The sandbox of the window, for the name before the close button, or the
+/// tag of a tab bar.
+pub const Sandbox = tab_row.Sandbox;
 
 /// The values of a title bar. `render` draws again only for other values.
 pub const State = struct {
@@ -59,6 +67,9 @@ pub const State = struct {
     sandbox: ?Sandbox,
     colors: theme.TitleColors,
     bevel: config.Bevel,
+    /// The host window of the window: the title bar is a tab bar. null: the
+    /// title bar of a window.
+    host: ?*Host = null,
 };
 
 
@@ -72,9 +83,16 @@ pressed: bool = false,
 /// A release on the close button asks to close the window. The next manage
 /// sequence closes it.
 close_requested: bool = false,
+/// A press on a tab: the window of the tab shows in the next manage
+/// sequence. Refer to host.zig.
+activate_requested: ?*Window = null,
 /// The place of the name of the sandbox, in logical pixels of the title bar.
 /// The pointer on it shows the tooltip of the sandbox. null: no name.
 sandbox_rect: ?decoration.Rect = null,
+/// The places of the tabs of a tab bar, in physical pixels.
+tabs: tab_row.Layout = .{},
+/// What the pointer is on, in a tab bar.
+hover: tab_row.Hover = .none,
 
 /// What the last `draw` drew.
 drawn: ?struct {
@@ -83,15 +101,19 @@ drawn: ?struct {
     width: i32,
     focused: bool,
     pressed: bool,
-    /// A hash of the title and the name of the sandbox.
+    /// A hash of the title and the name of the sandbox, and of the tabs.
     text: u64,
     sandbox_color: ?u32,
     /// The image of the icon, from the cache of icons.zig.
     icon: ?*pixman.Image,
     colors: theme.TitleColors,
     bevel: config.Bevel,
+    hover: tab_row.Hover,
+    height: i32,
 } = null,
-offset_set: bool = false,
+/// The height of the title bar that the offset of the decoration has. 0:
+/// not set yet.
+offset_height: i32 = 0,
 
 
 pub fn init(self: *Self, window: *Window) !void {
@@ -122,17 +144,25 @@ pub fn deinit(self: *Self) void {
     self.wl_surface.destroy();
     self.buffers[0].deinit();
     self.buffers[1].deinit();
+    self.tabs.deinit(ctx.gpa);
+}
+
+
+/// The height of the title bar of `state`: a tab bar is taller.
+fn height_of(state: State) i32 {
+    return if (state.host != null) tab_bar.height else decoration.height;
 }
 
 
 /// Draw the title bar above the window, if a value changed. Call it in a
 /// render sequence.
 pub fn render(self: *Self, bar: *Bar, state: State) void {
-    if (!self.offset_set) {
+    const height = height_of(state);
+    if (self.offset_height != height) {
         // The title bar is above the window, in the space that the window
         // keeps for it.
-        self.rwm_decoration.setOffset(0, -decoration.height);
-        self.offset_set = true;
+        self.rwm_decoration.setOffset(0, -height);
+        self.offset_height = height;
     }
 
     const text = text_hash(state);
@@ -142,10 +172,11 @@ pub fn render(self: *Self, bar: *Bar, state: State) void {
         if (d.bar == bar and d.scale == bar.scale and d.width == state.width
             and d.focused == state.focused and d.pressed == self.pressed and d.text == text
             and std.meta.eql(d.sandbox_color, sandbox_color) and d.icon == icon
-            and std.meta.eql(d.colors, state.colors) and std.meta.eql(d.bevel, state.bevel)) return;
+            and std.meta.eql(d.colors, state.colors) and std.meta.eql(d.bevel, state.bevel)
+            and std.meta.eql(d.hover, self.hover) and d.height == height) return;
     }
 
-    self.draw(bar, state, icon) catch |err| {
+    self.draw(bar, state) catch |err| {
         log.err("<{*}> draw failed: {}", .{ self, err });
         return;
     };
@@ -160,6 +191,8 @@ pub fn render(self: *Self, bar: *Bar, state: State) void {
         .icon = icon,
         .colors = state.colors,
         .bevel = state.bevel,
+        .hover = self.hover,
+        .height = height,
     };
 }
 
@@ -182,42 +215,26 @@ fn text_hash(state: State) u64 {
         hasher.update(&.{ 0 });
         hasher.update(s.name);
     }
+    if (state.host) |host| {
+        hasher.update(std.mem.asBytes(&host.tabs.active));
+        for (host.windows()) |window| {
+            hasher.update(&.{ 0 });
+            hasher.update(window.title orelse "");
+            hasher.update(&.{ 0 });
+            hasher.update(window.app_id orelse "");
+        }
+    }
     return hasher.final();
 }
 
 
-/// 0xRRGGBBAA to a pixel of a8r8g8b8 (an opaque color).
-fn pixel(rgba: u32) u32 {
-    return (rgba >> 8) | (rgba << 24);
-}
-
-
-fn fill(pixels: []u32, stride: i32, x: i32, y: i32, w: i32, h: i32, rgba: u32) void {
-    const p = pixel(rgba);
-    var row = y;
-    while (row < y + h) : (row += 1) {
-        const start: usize = @intCast(row * stride + x);
-        @memset(pixels[start .. start + @as(usize, @intCast(w))], p);
-    }
-}
-
-
-/// The caption from column `from` to the right end: the title color.
-fn fill_caption(pixels: []u32, stride: i32, from: i32, w: i32, caption: i32, colors: theme.TitleColors) void {
-    var x = from;
-    while (x < w) : (x += 1) {
-        fill(pixels, stride, x, 0, 1, caption, decoration.gradient(colors.start, colors.end, x, w));
-    }
-}
-
-
-fn draw(self: *Self, bar: *Bar, state: State, icon: ?*pixman.Image) !void {
-    const font = &bar.font;
+fn draw(self: *Self, bar: *Bar, state: State) !void {
     const scale = bar.scale;
 
+    const tabs = state.host != null;
     const w = utils.logical2physics(i32, state.width, scale);
-    const h = utils.logical2physics(i32, decoration.height, scale);
-    const caption = utils.logical2physics(i32, decoration.caption_height, scale);
+    const h = utils.logical2physics(i32, height_of(state), scale);
+    const caption = utils.logical2physics(i32, if (tabs) tab_bar.caption_height else decoration.caption_height, scale);
     if (w <= 0 or h <= 0) return;
 
     const buffer = self.next_buffer() orelse return error.NoBuffer;
@@ -225,94 +242,78 @@ fn draw(self: *Self, bar: *Bar, state: State, icon: ?*pixman.Image) !void {
         buffer.busy = false;
         return err;
     };
-    const pixels: []u32 = @as([*]u32, @ptrCast(@alignCast(buffer.data.ptr)))[0..@intCast(w * h)];
+    var canvas: PixmanCanvas = .{ .buffer = buffer, .font = &bar.font };
 
-    // The caption, and the line of the face color below it.
-    fill_caption(pixels, w, 0, w, caption, state.colors);
-    fill(pixels, w, 0, caption, w, h - caption, state.bevel.face);
+    // The caption, and the line below it: the face color for a title bar,
+    // the top edge of the page (the highlight) for a tab bar.
+    title_row.fill_caption(&canvas, 0, w, caption, state.colors);
+    canvas.fill(0, caption, w, h - caption, if (tabs) state.bevel.highlight else state.bevel.face);
 
-    // The close button: the pixels of win-classic-theme, each one a square
-    // of whole pixels.
-    const p: i32 = @intCast(@max(1, scale / 120));
-    const button_w = decoration.button_width * p;
-    const button_h = decoration.button_height * p;
-    const button_x = w - utils.logical2physics(i32, decoration.button_margin, scale) - button_w;
-    const button_y = @divFloor(caption - button_h, 2);
-
-    // The icon of the program at the left, then the title. The close button
-    // covers an icon in a very narrow title bar.
-    if (icon) |image| {
-        const margin = utils.logical2physics(i32, decoration.icon_margin, scale);
-        const size = utils.logical2physics(i32, decoration.icon_size, scale);
-        Bar.draw_image(buffer, image, margin, @divFloor(caption - size, 2), size);
-    }
-    const text_y = @divFloor(caption - font.height(), 2);
-    const text_x = utils.logical2physics(i32, decoration.title_x(icon != null), scale);
     self.sandbox_rect = null;
-    if (state.title.len > 0) {
-        const utf8 = try render_.utils.to_utf8(ctx.gpa, state.title);
-        defer ctx.gpa.free(utf8);
-        if (font.rasterize_text_run(utf8)) |run| {
-            defer run.destroy();
-            const fg = render_.utils.color(state.colors.text);
-            _ = font.render_text(buffer, run, &fg, text_x, text_y);
-        }
-    }
-    // The title color again from the space before the button: it covers a
-    // long title.
-    const gap = 2 * p;
-    fill_caption(pixels, w, @max(0, button_x - gap), w, caption, state.colors);
-
-    // The name of the sandbox at the right, before the close button. The
-    // title color covers the title below the name and in the space before
-    // the name.
-    if (state.sandbox) |s| {
-        const bg = sandbox.name_color(s.color, state.focused, s.warning);
-        const utf8 = try render_.utils.to_utf8(ctx.gpa, s.name);
-        defer ctx.gpa.free(utf8);
-        if (font.rasterize_text_run(utf8)) |run| {
-            defer run.destroy();
-            const pad = @divFloor(font.height(), 3);
-            const badge_w = @as(i32, @intCast(render_.utils.text_width(run))) + 2 * pad;
-            if (decoration.sandbox_name_x(text_x, button_x, badge_w, gap)) |x| {
-                fill_caption(pixels, w, @max(0, x - pad), w, caption, state.colors);
-                fill(pixels, w, x, @max(0, text_y), badge_w, @min(caption, font.height()), bg);
-                const fg = render_.utils.color(sandbox.text_color(bg));
-                _ = font.render_text(buffer, run, &fg, x + pad, text_y);
-                self.sandbox_rect = .{
-                    .x = utils.physics2logical(i32, x, scale),
-                    .y = 0,
-                    .width = utils.physics2logical(i32, badge_w, scale),
-                    .height = decoration.caption_height,
-                };
-            }
-        }
-    }
-
-    if (button_x >= 0) {
-        for (0..decoration.button_height) |by| {
-            for (0..decoration.button_width) |bx| {
-                const color = switch (decoration.button_pixel(self.pressed, bx, by)) {
-                    .frame => state.bevel.frame,
-                    .shadow => state.bevel.shadow,
-                    .face => state.bevel.face,
-                    .highlight => state.bevel.highlight,
-                    .glyph => state.colors.button_text,
-                };
-                fill(
-                    pixels, w,
-                    button_x + @as(i32, @intCast(bx)) * p, button_y + @as(i32, @intCast(by)) * p,
-                    p, p, color,
-                );
-            }
-        }
+    if (state.host) |host| {
+        try self.draw_tabs(&canvas, scale, state, host, w, caption, h);
+    } else if (title_row.draw(&canvas, .{
+        .width = w,
+        .caption = caption,
+        .scale = scale,
+        .focused = state.focused,
+        .title = state.title,
+        .app_id = if (ctx.cfg.title_bar_icon) state.app_id else null,
+        .sandbox = state.sandbox,
+        .colors = state.colors,
+        .bevel = state.bevel,
+        .pressed = self.pressed,
+    })) |name| {
+        self.sandbox_rect = .{
+            .x = utils.physics2logical(i32, name.x, scale),
+            .y = 0,
+            .width = utils.physics2logical(i32, name.width, scale),
+            .height = decoration.caption_height,
+        };
     }
 
     self.rwm_decoration.syncNextCommit();
     self.wl_surface.attach(buffer.wl_buffer, 0, 0);
     self.wl_surface.damageBuffer(0, 0, w, h);
-    self.wp_viewport.setDestination(state.width, decoration.height);
+    self.wp_viewport.setDestination(state.width, height_of(state));
     self.wl_surface.commit();
+}
+
+
+/// The tab bar of a host window: the tag of the sandbox, the tabs, and the
+/// close button of the active tab. Refer to tab_row.zig.
+fn draw_tabs(self: *Self, canvas: *PixmanCanvas, scale: u32, state: State, host: *Host, w: i32, caption: i32, h: i32) !void {
+    const band_top = utils.logical2physics(i32, tab_bar.tab_top, scale);
+    const tabs = try host.tabs_of(ctx.gpa);
+    defer ctx.gpa.free(tabs);
+    try tab_row.draw(canvas, ctx.gpa, .{
+        .tabs = tabs,
+        .active = host.tabs.active,
+        .sandbox = state.sandbox,
+        .focused = state.focused,
+        .colors = state.colors,
+        .bevel = state.bevel,
+        .hover = self.hover,
+        .pressed = self.pressed,
+        .icons = ctx.cfg.title_bar_icon,
+        .scale = scale,
+        .x0 = 0,
+        .x1 = w - utils.logical2physics(i32, decoration.button_margin, scale),
+        .rows = .{
+            .top = band_top - utils.logical2physics(i32, tab_bar.selected_rise, scale),
+            .band_top = band_top,
+            .edge = caption,
+            .bottom = h,
+        },
+    }, &self.tabs);
+    if (self.tabs.tag) |tag| {
+        self.sandbox_rect = .{
+            .x = utils.physics2logical(i32, tag.x, scale),
+            .y = 0,
+            .width = utils.physics2logical(i32, tag.width, scale),
+            .height = tab_bar.caption_height,
+        };
+    }
 }
 
 
@@ -347,23 +348,99 @@ pub fn sandbox_window_at(surface: *wl.Surface, x: i32, y: i32) ?*Window {
 }
 
 
+/// True when the last draw was a tab bar.
+fn is_tabs(self: *const Self) bool {
+    const d = self.drawn orelse return false;
+    return d.height == tab_bar.height;
+}
+
+
+/// The pointer at (`x`, `y`) in logical pixels, in physical pixels of the
+/// buffer.
+fn physical(self: *const Self, x: i32, y: i32) struct { x: i32, y: i32 } {
+    const scale = if (self.drawn) |d| d.scale else 120;
+    return .{ .x = utils.logical2physics(i32, x, scale), .y = utils.logical2physics(i32, y, scale) };
+}
+
+
+/// The window of the tab at `x`, `y` (in logical pixels) of the tab bar
+/// with the surface `surface`. null: not a tab bar, or no tab there. A
+/// press on a tab moves that window (refer to seat.zig).
+pub fn tab_window_at(surface: *wl.Surface, x: i32, y: i32) ?*Window {
+    const found = find(surface) orelse return null;
+    const self = found.title_bar;
+    if (!self.is_tabs()) return null;
+    const host = found.window.host orelse return null;
+    const p = self.physical(x, y);
+    const index = self.tabs.tab_at(p.x, p.y) orelse return null;
+    const windows = host.windows();
+    return if (index < windows.len) windows[index] else null;
+}
+
+
+/// The gap of the tabs of a drop at `x` logical pixels from the left end of
+/// the title bar. null: not a tab bar.
+pub fn drop_index(self: *const Self, x: i32) ?usize {
+    if (!self.is_tabs()) return null;
+    return self.tabs.drop_index(self.physical(x, 0).x);
+}
+
+
+/// The mark of a drop at the gap `index`, in logical pixels of the title
+/// bar. null: not a tab bar.
+pub fn drop_mark(self: *const Self, index: usize) ?decoration.Rect {
+    if (!self.is_tabs()) return null;
+    const scale = self.drawn.?.scale;
+    const unit: i32 = @intCast(@max(1, scale / 120));
+    const mark = self.tabs.drop_mark(index, unit) orelse return null;
+    return .{
+        .x = utils.physics2logical(i32, mark.x, scale),
+        .y = utils.physics2logical(i32, mark.y, scale),
+        .width = @max(1, utils.physics2logical(i32, mark.width, scale)),
+        .height = @max(1, utils.physics2logical(i32, mark.height, scale)),
+    };
+}
+
+
+/// The pointer is on the close button of the title bar, at (`x`, `y`) in
+/// logical pixels.
+fn on_close_button(self: *const Self, x: i32, y: i32) bool {
+    const d = self.drawn orelse return false;
+    if (self.is_tabs()) {
+        const close = self.tabs.close orelse return false;
+        const p = self.physical(x, y);
+        return close.contains(p.x, p.y);
+    }
+    return decoration.close_button(d.width).contains(x, y);
+}
+
+
 /// A pointer button changed on the surface `surface` of kwm, at `x`, `y` in
 /// logical pixels. Returns true when the close button takes the event: a
-/// press on it, or the release after that press. A press on another part of
+/// press on it, or the release after that press. A press on a tab shows the
+/// window of the tab, and the seat can move it. A press on another part of
 /// a title bar can move the window (refer to seat.zig).
 pub fn pointer_button(surface: *wl.Surface, x: i32, y: i32, pressed: bool) bool {
     const found = find(surface) orelse return false;
     const self = found.title_bar;
-    const d = self.drawn orelse return false;
-    const on_button = decoration.close_button(d.width).contains(x, y);
+    if (self.drawn == null) return false;
+    const on_button = self.on_close_button(x, y);
 
     if (pressed) {
-        if (!on_button) return false;
-        if (!self.pressed) {
-            self.pressed = true;
-            ctx.manage_dirty(@src());
+        if (on_button) {
+            if (!self.pressed) {
+                self.pressed = true;
+                ctx.manage_dirty(@src());
+            }
+            return true;
         }
-        return true;
+        if (tab_window_at(surface, x, y)) |window| {
+            if (window != found.window) {
+                self.activate_requested = window;
+                ctx.manage_dirty(@src());
+            }
+        }
+        return false;
     }
     if (!self.pressed) return false;
     self.pressed = false;
@@ -376,12 +453,34 @@ pub fn pointer_button(surface: *wl.Surface, x: i32, y: i32, pressed: bool) bool 
 }
 
 
+/// The pointer moved on the surface `surface` of kwm, to (`x`, `y`) in
+/// logical pixels: the tag, the tab or the close button under it shows the
+/// hover.
+pub fn pointer_motion(surface: *wl.Surface, x: i32, y: i32) void {
+    const found = find(surface) orelse return;
+    const self = found.title_bar;
+    if (!self.is_tabs()) return;
+    const p = self.physical(x, y);
+    const hover = self.tabs.hover_at(p.x, p.y);
+    if (std.meta.eql(hover, self.hover)) return;
+    self.hover = hover;
+    ctx.manage_dirty(@src());
+}
+
+
 /// The pointer left the surface `surface` of kwm. A pressed close button
-/// comes up, without a close.
+/// comes up, without a close, and the hover goes.
 pub fn pointer_leave(surface: *wl.Surface) void {
     const found = find(surface) orelse return;
-    if (found.title_bar.pressed) {
-        found.title_bar.pressed = false;
-        ctx.manage_dirty(@src());
+    const self = found.title_bar;
+    var changed = false;
+    if (self.pressed) {
+        self.pressed = false;
+        changed = true;
     }
+    if (self.hover != .none) {
+        self.hover = .none;
+        changed = true;
+    }
+    if (changed) ctx.manage_dirty(@src());
 }

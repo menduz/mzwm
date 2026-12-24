@@ -53,10 +53,28 @@ sticky
 - **Title Bars:** kwm always asks for server side decorations. A window with
   them gets a title bar with a close button, as the caption of
   [win-classic-theme], in the colors of the GTK theme of the window. A
-  client without xdg-decoration draws its own decorations
+  client without xdg-decoration draws its own decorations. The title bar
+  of a floating window is above its place: a window that floats at the top
+  of the usable area goes down first, so that the bar of kwm (or the edge
+  of the output) does not hide its title bar, then shows it
 
 - **Borders:** a flat border, or the raised border of Windows with the colors
   of the GTK theme. Both go around the title bar
+
+- **Host Windows:** the windows of a sandbox (a cgroup
+  `sandbox-<name>.slice` that agrees with the Wayland security context) on
+  the same tags share one window, tiled or floating with all its tabs, with
+  the tag of the sandbox and a tab for each of them in its title bar, as
+  the tab control of Windows; only the active tab shows. A window that
+  changes its floating state gets a host window of its own. A click selects a tab, a drag
+  along the tab bar moves it, a drag out of the tab bar gives it a host
+  window of its own, and a drop of a tab or of a window moved by its title
+  bar on the tab bar of a host window of the same sandbox makes it a tab
+  there (Mod1-Mod4-Left/Right/Up/Down from the keyboard). A window keeps a
+  host window when its tags or its output change: the host window of its
+  sandbox there, else one of its own. A maximized host window has no title
+  bar: the bar shows its tabs. `tabs.enabled` in the configuration;
+  `proofs/host-tabs/` has the Rocq model of the rules
 
 - **Autostart:** run commands on startup
 

@@ -1,0 +1,363 @@
+# Tests the host windows of kwm: the tiled windows of a sandbox on the same
+# tags share one window in the layout, with a tab for each of them in its
+# title bar; only the active tab shows. Refer to src/kwm/host.zig, tabs.zig
+# and tab_bar.zig. Run it with the environment of `kwm-test-tabs` in
+# tests.nix.
+#
+# The sandbox of the test: kwm reads the cgroup of a client from
+# KWM_TEST_SANDBOX_PROC/<pid>/cgroup (test-client.py writes it, with
+# TEST_CGROUP_DIR and TEST_SANDBOX) and the sandboxes from
+# KWM_TEST_SANDBOX_CONFIG. The Wayland security context of the sandbox comes
+# from test-security-context.py, as in test-sandbox-verify.sh: a river
+# without river_window_security_context_v1 gives no sandbox, and the test
+# skips. Run it with a river that has the protocol:
+#
+#   nix build path:.#checks.x86_64-linux.tabs --override-input river git+file://$PWD/../river
+#
+# Usage: kwm-test-tabs
+#
+# With TEST_SCREENSHOT_DIR, the test writes tabs.png (two tabs in a title bar)
+# and tabs-bar.png (the tabs in the bar of a maximized host window) there,
+# and the log of kwm (river.log).
+set -euo pipefail
+
+TEST_NAME=tabs
+
+hooks=$(mktemp -d)
+mkdir -p "$hooks/proc"
+cat >"$hooks/sandboxes.json" <<'JSON'
+{"host": {"color": "#808080"}, "environments": {"work": {"color": "#008080"}}}
+JSON
+export KWM_TEST_SANDBOX_PROC=$hooks/proc
+export KWM_TEST_SANDBOX_CONFIG=$hooks/sandboxes.json
+
+# config.def.zon with a binding that maximizes, for the tabs in the bar.
+TEST_KWM_CONFIG=$(python3 - "$TEST_DEFAULT_CONFIG" <<'PY'
+import sys
+text = open(sys.argv[1]).read()
+line = '            .{ .keysym = "m", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .toggle_maximize } } },\n'
+marker = "        .key = .{\n"
+assert text.count(marker) == 1
+print(text.replace(marker, marker + line), end="")
+PY
+)
+
+# shellcheck source=test-lib.sh
+source "$TEST_LIB"
+trap 'rm -rf "$hooks"; cleanup' EXIT
+
+if ! python3 "$TEST_SECURITY_CONTEXT" --has-global river_window_security_context_v1; then
+  echo "skip: river has no river_window_security_context_v1: no sandbox, thus no host window"
+  exit 0
+fi
+
+python3 "$TEST_SECURITY_CONTEXT" "$work/work.sock" work "$work/work.ready" &
+pids+=("$!")
+for _ in $(seq 50); do
+  [ -s "$work/work.ready" ] && break
+  sleep 0.1
+done
+if [ ! -s "$work/work.ready" ]; then
+  echo "kwm-test-$TEST_NAME: test-security-context.py did not start" >&2
+  exit 1
+fi
+
+# in_sandbox <name> [flags]: a window of the sandbox "work", with server
+# side decorations (a client without xdg-decoration draws its own, and a
+# window with its own decorations is in no host window).
+in_sandbox() {
+  TEST_CGROUP_DIR=$hooks/proc TEST_SANDBOX=work WAYLAND_DISPLAY=$work/work.sock open "$@" --decoration
+}
+
+# field <name> <field>: a value of the state line of a window.
+field() {
+  sed -E "s/.* $2=([^ ]+).*/\1/" "$work/$1.state"
+}
+
+# expect_log <regex> <description>: the log of kwm has a line that matches.
+expect_log() {
+  for _ in $(seq 50); do
+    if grep -qE "$1" "$work/river.log"; then
+      echo "ok: $2"
+      return
+    fi
+    sleep 0.1
+  done
+  echo "FAIL: $2 (no '$1' in the log)"
+  failed=1
+}
+
+# log_count <regex>: the count of the lines of the log of kwm that match.
+log_count() {
+  grep -cE "$1" "$work/river.log" || true
+}
+
+# expect_log_count <regex> <count> <description>: the log of kwm gets at
+# least <count> lines that match.
+expect_log_count() {
+  for _ in $(seq 50); do
+    if [ "$(log_count "$1")" -ge "$2" ]; then
+      echo "ok: $3"
+      return
+    fi
+    sleep 0.1
+  done
+  echo "FAIL: $3 ($(log_count "$1") of $2 lines '$1' in the log)"
+  failed=1
+}
+
+# window_place <app id>: "x y" of the place of the tiled window with that
+# app id, in the exclusive area of the output (the last "rendering to" line
+# of its log); its title bar is at the top of the place.
+window_place() {
+  local ptr
+  ptr=$(grep -E "<kwm\.window@[^>]+> app_id: $1\$" "$work/river.log" | tail -1 | sed -E 's/.*(<kwm\.window@[^>]+>).*/\1/')
+  [ -n "$ptr" ] || { echo "kwm-test-$TEST_NAME: no window with the app id $1 in the log" >&2; exit 1; }
+  grep -F "$ptr rendering to" "$work/river.log" | tail -1 | sed -E 's/.*\(x: (-?[0-9]+), y: (-?[0-9]+)\).*/\1 \2/'
+}
+
+# chord <evdev codes...>: press the keys in order and release them in the
+# opposite order.
+chord() {
+  local code
+  for code in "$@"; do input "key $code down"; done
+  for ((i = $#; i >= 1; i--)); do input "key ${!i} up"; done
+}
+SUPER=125
+SHIFT=42
+ALT=56
+UP=103
+LEFT=105
+RIGHT=106
+DOWN=108
+M=50
+SPACE=57
+KEY_2=3
+
+open host --decoration
+expect_state host "width=" "the window on the host has a configure"
+in_sandbox w1
+expect_state w1 "width=.*activated=1|activated=1.*width=" "the first window of the sandbox shows"
+in_sandbox w2
+expect_state w2 "width=" "the second window of the sandbox has a configure"
+
+# The second window joins the host window of the first one, as its active
+# tab: the first one hides.
+expect_log "joins as tab 1 of 2" "the second window of the sandbox joins the host window of the first one"
+expect_state w2 "activated=1" "the new tab shows and has the focus"
+expect_state w1 "activated=0" "the first tab is hidden"
+if [ "$(field w1 width)" = "$(field w2 width)" ] && [ "$(field w1 height)" = "$(field w2 height)" ]; then
+  echo "ok: the tabs have the geometry of the host window ($(field w2 width)x$(field w2 height))"
+else
+  echo "FAIL: the tabs differ in geometry: w1 $(field w1 width)x$(field w1 height), w2 $(field w2 width)x$(field w2 height)"
+  failed=1
+fi
+sleep 1
+grim "$work/tabs.png"
+if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
+  cp "$work/tabs.png" "$TEST_SCREENSHOT_DIR/"
+fi
+host_height=$(field w2 height)
+
+# The keyboard: the previous tab shows.
+start_input
+chord $SUPER $ALT $LEFT
+expect_state w1 "activated=1" "tab_focus reverse: the first tab shows"
+expect_state w2 "activated=0" "the second tab is hidden"
+chord $SUPER $ALT $RIGHT
+expect_state w2 "activated=1" "tab_focus forward: the second tab shows again"
+
+# The pointer: a click on the first tab. The place of a tiled window starts
+# with its tab bar (23 rows), below the bar of kwm (23 rows, at the top:
+# the height of the title bar of a host window); the tag is before the
+# tabs, and the log of tab_row gives the place of each tab in the title bar.
+read -r win_x win_y <<<"$(window_place w2)"
+bar_height=23
+tab0=$(grep -E "tab 0 \(w1\) at [0-9]+-[0-9]+" "$work/river.log" | tail -1 | sed -E 's/.* at ([0-9]+)-([0-9]+).*/\1 \2/')
+read -r tab0_x0 tab0_x1 <<<"$tab0"
+echo "click on the tab 0 at $((win_x + (tab0_x0 + tab0_x1) / 2)), $((bar_height + win_y + 12)) (the place of w2: $win_x, $win_y; the tab: $tab0_x0-$tab0_x1)"
+input "move $((win_x + (tab0_x0 + tab0_x1) / 2)) $((bar_height + win_y + 12))"
+input "press"
+input "release"
+expect_state w1 "activated=1" "a click on the first tab shows it"
+expect_state w2 "activated=0" "the second tab hides after the click"
+
+# tab_detach: the first window leaves and gets a host window of its own in
+# the stack, next to the other one: two windows in the stack, half as tall.
+chord $SUPER $ALT $DOWN
+expect_log "detach from" "tab_detach: the window leaves its host window"
+expect_state w2 "activated=0" "the other tab stays hidden: it is not focused"
+for _ in $(seq 50); do
+  [ "$(field w1 height)" != "$host_height" ] && break
+  sleep 0.1
+done
+if [ "$(field w1 height)" -lt "$host_height" ]; then
+  echo "ok: the detached window has a place of its own ($(field w1 height) < $host_height)"
+else
+  echo "FAIL: the detached window keeps the height of the host window ($(field w1 height))"
+  failed=1
+fi
+
+# A drag of a window by its title bar onto the tab bar of a host window of
+# its sandbox: the window becomes a tab of it (a window floats while the
+# pointer moves it; the drop makes it tiled again). The press is on the
+# empty part of the tab bar of w1 (its only tab is at the left); the
+# place of w2 changes when w1 floats (w2 is alone in the stack then).
+read -r w1_x w1_y <<<"$(window_place w1)"
+input "move $((w1_x + $(field w1 width) / 2)) $((bar_height + w1_y + 12))"
+input "press"
+input "move $((w1_x + $(field w1 width) / 2 + 60)) $((bar_height + w1_y + 80))"
+expect_state w1 "tiled=0" "the window floats while the pointer moves it"
+read -r w2_x w2_y <<<"$(window_place w2)"
+input "move $((w2_x + 300)) $((bar_height + w2_y + 12))"
+input "release"
+expect_log "drop .*: tab 1 of" "a drop on the tab bar of the other host window: the window becomes its tab"
+expect_state w1 "tiled=1.*activated=1|activated=1.*tiled=1" "the dropped window is tiled, the active tab, with the focus"
+for _ in $(seq 50); do
+  [ "$(field w1 height)" = "$host_height" ] && break
+  sleep 0.1
+done
+if [ "$(field w1 height)" = "$host_height" ]; then
+  echo "ok: the dropped window has the place of the host window"
+else
+  echo "FAIL: the dropped window has the height $(field w1 height), not $host_height"
+  failed=1
+fi
+# Out again, for the next step.
+chord $SUPER $ALT $DOWN
+expect_log_count "detach from" 2 "tab_detach: the window leaves its host window again"
+
+# tab_attach: the window joins the host window again.
+chord $SUPER $ALT $UP
+expect_log "attach to" "tab_attach: the window joins the host window of its sandbox"
+expect_state w1 "activated=1" "the attached window is the active tab"
+for _ in $(seq 50); do
+  [ "$(field w1 height)" = "$host_height" ] && break
+  sleep 0.1
+done
+if [ "$(field w1 height)" = "$host_height" ]; then
+  echo "ok: the host window has its place again"
+else
+  echo "FAIL: the host window has the height $(field w1 height), not $host_height"
+  failed=1
+fi
+
+# The window on the host is not a tab: it keeps its title bar.
+if grep -qE "<kwm\.window@[^>]+> app_id: host" "$work/river.log" && ! grep -qE "\(host\) at" "$work/river.log"; then
+  echo "ok: the window on the host is in no host window"
+else
+  echo "FAIL: the window on the host shows as a tab"
+  failed=1
+fi
+
+# A maximized host window has no title bar: the bar shows its tabs.
+chord $SUPER $M
+expect_state w1 "maximized=1" "the host window is maximized"
+expect_log "tabs of .* in the bar" "the bar shows the tabs of the maximized host window"
+sleep 1
+grim "$work/tabs-bar.png"
+if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
+  cp "$work/tabs-bar.png" "$TEST_SCREENSHOT_DIR/"
+fi
+chord $SUPER $M
+expect_state w1 "maximized=0" "the host window is tiled again"
+
+# A tab closes: the other tab shows, with the focus.
+close w1
+expect_state w2 "activated=1" "the other tab shows when the active tab closes"
+expect_log "leaves, 1 tabs" "the host window has one tab"
+
+# A host window of one tab keeps a host window through a change of its
+# tags: on an empty tag it gets one of its own, so a maximized window
+# shows its tab in the bar there, with or without the maximized state.
+chord $SUPER $M
+expect_state w2 "maximized=1" "the host window of one tab is maximized"
+joins=$(log_count "joins as tab")
+bar_tabs=$(log_count "tabs of .* in the bar")
+chord $SUPER $SHIFT $KEY_2
+chord $SUPER $KEY_2
+expect_state w2 "maximized=1.*activated=1|activated=1.*maximized=1" "the window shows on the tag 2, maximized"
+expect_log_count "joins as tab" $((joins + 1)) "the window gets a host window on its new tags"
+expect_log_count "tabs of .* in the bar" $((bar_tabs + 1)) "the bar shows the tab of the moved window"
+# Alone on the tag, the window fills the output: the client sees it
+# maximized either way, so the log of kwm tells the state.
+unmaximized=$(log_count "toggle maximize: false")
+chord $SUPER $M
+expect_log_count "toggle maximize: false" $((unmaximized + 1)) "the window is not maximized"
+bar_tabs=$(log_count "tabs of .* in the bar")
+maximized=$(log_count "toggle maximize: true")
+chord $SUPER $M
+expect_log_count "toggle maximize: true" $((maximized + 1)) "the window is maximized again"
+expect_log_count "tabs of .* in the bar" $((bar_tabs + 1)) "the bar shows the tab after the change of the maximized state"
+
+# Floating windows are host windows too: a window that floats gets a host
+# window of its own (its tab bar stays), a new window joins only a host
+# window with its floating state, and a floating window dropped on the tab
+# bar of another floating host window of its sandbox becomes its tab. The
+# tab bar of a floating window is above its place (with the border around
+# it): a window that floats at the top goes down first, by the border of
+# the configuration and the tab bar (23), so the bar of kwm does not hide
+# its tab bar.
+chord $SUPER $M
+expect_log_count "toggle maximize: false" $((unmaximized + 2)) "the window is not maximized, for the floating steps"
+own=$(log_count "joins as tab 0 of 1")
+chord $SUPER $SHIFT $SPACE
+expect_state w2 "tiled=0" "the window floats"
+expect_log_count "joins as tab 0 of 1" $((own + 1)) "the floating window gets a host window of its own"
+expect_log "goes down to [0-9]+ to show its title bar" "the window at the top goes down to show its tab bar"
+# super_drag <x> <y> <dx> <dy>: Super and the left button move the window
+# under the pointer.
+super_drag() {
+  input "key $SUPER down"
+  input "move $1 $2"
+  input "press"
+  input "move $(($1 + $3 / 2)) $(($2 + $4 / 2))"
+  input "move $(($1 + $3)) $(($2 + $4))"
+  input "release"
+  input "key $SUPER up"
+}
+in_sandbox w3
+expect_state w3 "tiled=1.*activated=1|activated=1.*tiled=1" "a new window of the sandbox is tiled, with the focus"
+expect_log_count "joins as tab 0 of 1" $((own + 2)) "the new window gets a host window of its own: the floating one does not take it"
+chord $SUPER $SHIFT $SPACE
+expect_state w3 "tiled=0" "the new window floats"
+# w3 covers w2 (both have the size of the output): Super and the left
+# button (pointer_move) move it down, off the tab bar of w2.
+super_drag 640 400 0 300
+sleep 0.5
+read -r w3_x w3_y <<<"$(window_place w3)"
+read -r w2_x w2_y <<<"$(window_place w2)"
+echo "the floating windows: w2 at $w2_x, $w2_y; w3 at $w3_x, $w3_y"
+if [ "$w2_y" -gt 0 ] && [ "$w3_y" -gt "$w2_y" ]; then
+  echo "ok: the floating windows are below the top, w3 below w2"
+else
+  echo "FAIL: the floating windows are below the top, w3 below w2 (w2 at $w2_y, w3 at $w3_y)"
+  failed=1
+fi
+# The press on the empty part of the tab bar of w3 (its tab is at the
+# left), the release on the tab bar of w2.
+input "move $((w3_x + $(field w3 width) / 2)) $((bar_height + w3_y - 12))"
+input "press"
+input "move $((w3_x + $(field w3 width) / 2 + 20)) $((bar_height + w3_y - 12 - 60))"
+input "move $((w2_x + 300)) $((bar_height + w2_y - 12))"
+input "release"
+expect_log_count "drop .*: tab 1 of" 2 "a drop on the tab bar of the floating host window: the window becomes its tab"
+expect_state w3 "tiled=0.*activated=1|activated=1.*tiled=0" "the dropped window is floating, the active tab, with the focus"
+expect_state w2 "activated=0" "the other tab of the floating host window is hidden"
+if [ "$(field w2 width)" = "$(field w3 width)" ] && [ "$(field w2 height)" = "$(field w3 height)" ]; then
+  echo "ok: the tabs of the floating host window have its geometry ($(field w3 width)x$(field w3 height))"
+else
+  echo "FAIL: the tabs of the floating host window differ: w2 $(field w2 width)x$(field w2 height), w3 $(field w3 width)x$(field w3 height)"
+  failed=1
+fi
+
+# With TEST_SCREENSHOT_DIR, the log of kwm goes there too.
+if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
+  cp "$work/river.log" "$TEST_SCREENSHOT_DIR/river.log"
+fi
+if [ "$failed" -ne 0 ]; then
+  echo "kwm-test-$TEST_NAME: FAILED" >&2
+  grep -E "host|tab|rendering|seat|floating|goes down|maximize" "$work/river.log" | grep -vE "append key binding" | tail -80 >&2
+  exit 1
+fi
+echo "kwm-test-$TEST_NAME: passed"

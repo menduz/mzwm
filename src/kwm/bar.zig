@@ -21,6 +21,10 @@ const types = @import("types.zig");
 const render_ = @import("render.zig");
 const sandbox = @import("sandbox.zig");
 const decoration = @import("decoration.zig");
+const tab_bar = @import("tab_bar.zig");
+const tab_row = @import("tab_row.zig");
+const PixmanCanvas = @import("pixman_canvas.zig");
+const Host = @import("host.zig");
 const tag_mark = @import("tag_mark.zig");
 const tag_menu_zig = @import("tag_menu.zig");
 const bar_update = @import("bar_update.zig");
@@ -64,6 +68,11 @@ hidden: bool,
 /// dynamic component, and its window. The pointer on it shows the tooltip of
 /// the sandbox. null: no name.
 sandbox_cell: ?struct { x0: i32, x1: i32, window: *Window } = null,
+/// The tabs of a host window without title bar in the title area, in
+/// physical pixels of the dynamic component, and that window. null: the
+/// title area shows a title. Refer to host.zig and tab_row.zig.
+tabs: tab_row.Layout = .{},
+tabs_window: ?*Window = null,
 
 dynamic_splits_buffer: [@typeInfo(types.BarArea).@"enum".field_names.len-2]i32 = undefined,
 static_splits: std.ArrayList(i32) = .empty,
@@ -131,6 +140,7 @@ pub fn deinit(self: *Self) void {
     self.font.deinit();
 
     self.static_splits.deinit(ctx.gpa);
+    self.tabs.deinit(ctx.gpa);
 }
 
 
@@ -143,7 +153,11 @@ pub inline fn reload_font(self: *Self) void {
 
 pub inline fn height(self: *const Self, logical: bool) i32 {
     const min_height = utils.logical2physics(i32, @intCast(ctx.cfg.bar.min_height), self.scale);
-    const h = @max(self.font.height(), min_height);
+    // With the host windows, the bar is as tall as their title bar: the
+    // tabs of a host window without title bar have their height in the
+    // bar. Refer to tab_bar.zig.
+    const tabs_height = if (ctx.cfg.tabs.enabled) utils.logical2physics(i32, tab_bar.height, self.scale) else 0;
+    const h = @max(self.font.height(), @max(min_height, tabs_height));
     return if (logical) utils.physics2logical(i32, h, self.scale) else h;
 }
 
@@ -242,6 +256,31 @@ pub fn handle_click(self: *Self, seat: *Seat) void {
     inline for (0.., &[_]types.BarArea { .mode, .layout, .title }) |i, area_type| {
         if (ctx.cfg.bar.get(area_type)) |area| {
             if (x <= self.dynamic_splits.items[i]) {
+                // The tabs of a host window in the title area: a click on a
+                // tab shows its window, a click on the close button of the
+                // active tab closes it. Refer to host.zig.
+                if (area_type == .title) if (self.tabs_window) |window| {
+                    const top = switch (ctx.cfg.bar.position) {
+                        .top => self.output.y,
+                        .bottom => self.output.y + self.output.height - self.height(true),
+                    };
+                    const y = utils.logical2physics(i32, pointer_y - top, self.scale);
+                    switch (self.tabs.hover_at(x, y)) {
+                        .tab => |index| {
+                            const windows = window.host.?.windows();
+                            if (index < windows.len) {
+                                ctx.focus(windows[index], true);
+                                ctx.manage_dirty(@src());
+                            }
+                            return;
+                        },
+                        .close => {
+                            window.close_button();
+                            return;
+                        },
+                        else => {},
+                    }
+                };
                 action = area.click.getter.get(seat.button) orelse return;
                 return;
             }
@@ -276,7 +315,7 @@ fn tray_rect_at(self: *const Self, x: i32) ?TrayRect {
 /// tray of this bar.
 /// The window whose title the bar shows at `surface_x` of `surface`: a press
 /// there can move the window. null: not the title area, or no title.
-pub fn title_window_at(self: *const Self, surface: *wl.Surface, surface_x: i32) ?*Window {
+pub fn title_window_at(self: *const Self, surface: *wl.Surface, surface_x: i32, surface_y: i32) ?*Window {
     if (self.hidden or surface != self.dynamic_component.wl_surface) return null;
     const area = ctx.cfg.bar.title orelse return null;
     // The splits of the mode, the layout and the title.
@@ -286,6 +325,14 @@ pub fn title_window_at(self: *const Self, surface: *wl.Surface, surface_x: i32) 
     if (x <= splits[1] or x > splits[2]) return null;
     const window = ctx.focus_top_in(self.output, false) orelse return null;
     if (!decoration.bar_shows_title(area.only_without_title_bar, window.has_title_bar())) return null;
+    // The tabs of a host window: a press on a tab moves the window of the
+    // tab.
+    if (self.tabs_window == window) {
+        if (self.tabs.tab_at(x, utils.logical2physics(i32, surface_y, self.scale))) |index| {
+            const windows = window.host.?.windows();
+            if (index < windows.len) return windows[index];
+        }
+    }
     return window;
 }
 
@@ -1072,10 +1119,18 @@ fn render_dynamic_component(self: *Self) void {
 /// caption ends there, as in a title bar.
 fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
     self.sandbox_cell = null;
+    self.tabs_window = null;
     if (end <= start) return;
     const area = ctx.cfg.bar.title orelse return;
     const window = ctx.focus_top_in(self.output, false) orelse return;
     if (!decoration.bar_shows_title(area.only_without_title_bar, window.has_title_bar())) return;
+
+    // A host window without title bar (it fills the output, or it is
+    // maximized): its tag and its tabs in place of the title.
+    if (window.host) |host| if (!window.has_title_bar()) {
+        self.draw_tabs(buffer, start, end, window, host);
+        return;
+    };
 
     const pad = self.get_pad();
     const h: u16 = @intCast(self.height(false));
@@ -1193,6 +1248,73 @@ fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
         x+@as(i16, @intCast(@divFloor(pad, 2))),
         y,
     );
+}
+
+
+/// The tab bar of the host window `window` in the title area, from `start`
+/// to `end`: the caption of the title bar of the window with its tag and
+/// its tabs, and the top edge of the page in the last row. The tabs are as
+/// in the title bar of a host window (the bar is as tall). Refer to
+/// tab_row.zig.
+fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window: *Window, host: *Host) void {
+    const h: i32 = self.height(false);
+    const width: i32 = end - start;
+    const unit: i32 = @intCast(@max(1, self.scale / 120));
+    const focused = self.output == ctx.current_output;
+    const theme_name = window.title_theme();
+    const colors = theme.title_colors_of(theme_name, focused);
+    var bevel = theme.bevel_of(theme_name, true);
+    bevel.outline = 0;
+
+    var col: i32 = 0;
+    while (col < width) : (col += 1) {
+        const c = render_.utils.color(decoration.gradient(colors.start, colors.end, col, width));
+        var rect = [_]pixman.Rectangle16 {
+            .{ .x = @intCast(start + col), .y = 0, .width = 1, .height = @intCast(h) },
+        };
+        _ = pixman.Image.fillRectangles(.src, buffer.image, &c, 1, &rect);
+    }
+    const edge = render_.utils.color(bevel.highlight);
+    var edge_rect = [_]pixman.Rectangle16 {
+        .{ .x = start, .y = @intCast(h - unit), .width = @intCast(width), .height = @intCast(unit) },
+    };
+    _ = pixman.Image.fillRectangles(.src, buffer.image, &edge, 1, &edge_rect);
+
+    const band_top = @max(0, h - unit - utils.logical2physics(i32, decoration.caption_height, self.scale));
+    const tabs = host.tabs_of(ctx.gpa) catch |err| {
+        log.err("<{*}> draw tabs failed: {}", .{ self, err });
+        return;
+    };
+    defer ctx.gpa.free(tabs);
+    var canvas: PixmanCanvas = .{ .buffer = buffer, .font = &self.font };
+    tab_row.draw(&canvas, ctx.gpa, .{
+        .tabs = tabs,
+        .active = host.tabs.active,
+        .sandbox = window.title_sandbox(),
+        .focused = focused,
+        .colors = colors,
+        .bevel = bevel,
+        .hover = .none,
+        .pressed = false,
+        .icons = ctx.cfg.title_bar_icon,
+        .scale = self.scale,
+        .x0 = start,
+        .x1 = end,
+        .rows = .{
+            .top = @max(0, band_top - utils.logical2physics(i32, tab_bar.selected_rise, self.scale)),
+            .band_top = band_top,
+            .edge = h - unit,
+            .bottom = h,
+        },
+    }, &self.tabs) catch |err| {
+        log.err("<{*}> draw tabs failed: {}", .{ self, err });
+        return;
+    };
+    self.tabs_window = window;
+    if (self.tabs.tag) |tag| {
+        self.sandbox_cell = .{ .x0 = tag.x, .x1 = tag.x + tag.width, .window = window };
+    }
+    log.debug("<{*}> tabs of {*} in the bar", .{ self, host });
 }
 
 
