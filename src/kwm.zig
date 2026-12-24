@@ -235,6 +235,7 @@ test {
     _ = @import("kwm/palette.zig");
     _ = @import("kwm/border_strips.zig");
     _ = @import("kwm/tabs.zig");
+    _ = @import("kwm/pointer_op.zig");
     _ = @import("kwm/themerc.zig");
     _ = @import("kwm/tooltip_line.zig");
     _ = @import("kwm/tooltip_place.zig");

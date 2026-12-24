@@ -29,6 +29,7 @@ const floating_zig = @import("floating.zig");
 const refocus_zig = @import("refocus.zig");
 const decoration_zig = @import("decoration.zig");
 const drag_zig = @import("drag.zig");
+const pointer_op = @import("pointer_op.zig");
 const hover_focus = @import("hover_focus.zig");
 const SandboxLabel = if (build_options.bar_enabled) @import("sandbox_label.zig") else void;
 const TitleBar = if (build_options.bar_enabled) @import("title_bar.zig") else void;
@@ -89,6 +90,12 @@ decoration_resize: ?struct {
 /// maximized): the next manage sequence shows the window. Refer to HW9 of
 /// FEATURES.md.
 decoration_press: ?*Window = null,
+/// The interactive pointer operation and the window that owns it. River
+/// runs the operation until op_end in a manage sequence, so the events of
+/// the operation go to this window, never to the focused one, and the
+/// close of this window cancels the operation (`op_cancel`). Refer to
+/// pointer_op.zig and FEATURES.md DR7.
+op: pointer_op.State(*Window) = .{},
 /// The edges of the border under the pointer that the cursor shows. null:
 /// the cursor of kwm is the default cursor.
 border_cursor: ?Window.ResizeDirection = null,
@@ -220,8 +227,15 @@ fn resize_shape(direction: Window.ResizeDirection) wp.CursorShapeDeviceV1.Shape 
 }
 
 
-pub fn op_start(self: *Self, @"type": union(enum) { move, resize: Window.ResizeDirection }) void {
-    log.debug("<{*}> op begin", .{ self });
+/// The operation starts on `window`: op_start_pointer. false: an operation
+/// runs (river ignores a second one), and `window` gets no operation.
+/// Refer to pointer_op.zig and FEATURES.md DR7.
+pub fn op_start(self: *Self, window: *Window, @"type": union(enum) { move, resize: Window.ResizeDirection }) bool {
+    if (!self.op.start(window)) {
+        log.debug("<{*}> op begin for {*} refused: an operation runs", .{ self, window });
+        return false;
+    }
+    log.debug("<{*}> op begin for {*}", .{ self, window });
 
     if (self.cursor_shape_device) |cursor_shape_device| {
         cursor_shape_device.setShape(0, switch (@"type") {
@@ -232,12 +246,15 @@ pub fn op_start(self: *Self, @"type": union(enum) { move, resize: Window.ResizeD
     self.border_cursor = null;
 
     self.rwm_seat.opStartPointer();
+    return true;
 }
 
 
+/// The operation ends: op_end, in a manage sequence.
 pub fn op_end(self: *Self) void {
     log.debug("<{*}> op end", .{ self });
 
+    self.op.end();
     if (self.cursor_shape_device) |cursor_shape_device| {
         cursor_shape_device.setShape(0, .default);
     }
@@ -247,10 +264,24 @@ pub fn op_end(self: *Self) void {
 }
 
 
+/// `window` closes: its operation ends in the next manage sequence. River
+/// runs the operation until op_end, and until then the events of the
+/// operation have no window (op_delta changes nothing). Refer to
+/// pointer_op.zig and FEATURES.md DR7.
+pub fn op_cancel(self: *Self, window: *Window) void {
+    if (!self.op.cancel(window)) return;
+    log.debug("<{*}> {*} closes: cancel its operation", .{ self, window });
+    ctx.manage_dirty(@src());
+}
+
+
 pub fn manage(self: *Self) void {
     defer log.debug("<{*}> managed", .{ self });
 
     defer self.pointer_position.new = false;
+
+    // The window of the operation closed: op_end. Refer to op_cancel.
+    if (self.op.take_ending()) self.op_end();
 
     // A press on the tab of a window that does not move shows it.
     if (self.decoration_press) |window| {
@@ -1062,9 +1093,18 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
         .op_delta => |data| {
             log.debug("<{*}> op delta: (dx: {}, dy: {})", .{ seat, data.dx, data.dy });
 
-            const window = ctx.focused_window().?;
+            // The window of the operation, not the focused window: the
+            // focus can change during the operation, and river sends
+            // op_delta until op_end. Refer to pointer_op.zig.
+            const window = seat.op.window orelse {
+                log.debug("<{*}> op delta without an operation", .{ seat });
+                return;
+            };
             switch (window.operator) {
-                .none => unreachable,
+                .none => {
+                    log.warn("<{*}> op delta for {*} without an operator", .{ seat, window });
+                    return;
+                },
                 .move => |*op_data| {
                     if (op_data.seat == seat) {
                         op_data.dx = data.dx;
@@ -1171,7 +1211,8 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
         .op_release => {
             log.debug("<{*}> op release", .{ seat });
 
-            if (ctx.focused_window()) |window| {
+            // The window of the operation. Refer to pointer_op.zig.
+            if (seat.op.window) |window| {
                 switch (window.operator) {
                     .none => {},
                     .move => |data| {
@@ -1193,7 +1234,7 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                     }
                 }
             } else {
-                log.debug("no window focused", .{});
+                log.debug("<{*}> op release without an operation", .{ seat });
             }
         },
         .pointer_enter => |data| {

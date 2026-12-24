@@ -1,0 +1,194 @@
+{
+  "because": "The repair of F01 and F02 landed in seat.zig and window.zig (pointer_op.zig: the seat owns the operation; op_delta and op_release act on its window; destroy cancels it, and the manage sequence sends op_end): Shipped = Policy true true, so shipped_policy now states shipped = repaired; the anchor S06 (op_cancel) and two source mutants added; F01 and F02 repaired, F01 with the headless step of nix/test-tabs.sh.",
+  "toolchain": "The Rocq Prover, version 9.1.1",
+  "revisions": {
+    "kwm": "69c0c303a4ba3a140fbb4741d679bf9d9e697a52"
+  },
+  "files": {
+    "kwm/src/kwm/seat.zig": "df92253eb9eaa37c19bbc02426a2aba0717ee26f2fec2b8f0befe2d7ebb7a7e5",
+    "kwm/src/kwm/window.zig": "cd250376e79634eb04d82720d86a75440646f0c5abc151498873cc25f881244a"
+  },
+  "claims": {
+    "C01": {
+      "Claims.delta_safe": "5564a7b3a36cc41c",
+      "Model.outcome": "b7ee6c496d0075be",
+      "Model.repaired": "da013396bd91bd38",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.delta": "20945dc88dcb3610",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.has": "bfca41f240f56f0f",
+      "Model.target": "b41418dd0ffb0df6",
+      "Model.inv": "72dec920b7e4b0ca"
+    },
+    "C02": {
+      "Claims.start_state_inv": "b3292e52cda3e2a6",
+      "Model.start_state": "e19f50c2af5c8f16",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.inv": "72dec920b7e4b0ca"
+    },
+    "C03": {
+      "Claims.start_inv": "b13212bb3a3a36f8",
+      "Model.start": "39b3f1da117287e6",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.inv": "72dec920b7e4b0ca"
+    },
+    "C04": {
+      "Claims.release_inv": "c5efe6e8d09d344a",
+      "Model.repaired": "da013396bd91bd38",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.release": "db6c5f746b6c66a3",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.has": "bfca41f240f56f0f",
+      "Model.target": "b41418dd0ffb0df6",
+      "Model.inv": "72dec920b7e4b0ca"
+    },
+    "C05": {
+      "Claims.close_inv": "b2ace3b41a8ee99f",
+      "Model.repaired": "da013396bd91bd38",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.close": "d331ea534c9de4da",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.eq_opt": "404d20edf7aeadc9",
+      "Model.without": "dda33433d03df0ae",
+      "Model.inv": "72dec920b7e4b0ca"
+    },
+    "C06": {
+      "Claims.refocus_inv": "05445b8cf7f7e6a8",
+      "Model.refocus": "cebae5c1c41e3007",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.inv": "72dec920b7e4b0ca"
+    },
+    "C07": {
+      "Claims.manage_inv": "0945f3e17b4e5c38",
+      "Model.manage": "e3e95ae0f469565c",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.without": "dda33433d03df0ae",
+      "Model.inv": "72dec920b7e4b0ca"
+    },
+    "C08": {
+      "Claims.close_cancels": "8b6ea5409dc7e134",
+      "Model.repaired": "da013396bd91bd38",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.close": "d331ea534c9de4da",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.eq_opt": "404d20edf7aeadc9",
+      "Model.without": "dda33433d03df0ae",
+      "Model.manage": "e3e95ae0f469565c"
+    },
+    "C09": {
+      "Claims.refocus_keeps_owner": "2b20c286ba73fdb3",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.refocus": "cebae5c1c41e3007"
+    },
+    "C10": {
+      "Claims.start_busy": "e192d8d56369321f",
+      "Model.start": "39b3f1da117287e6",
+      "Model.state": "ef18d7ff8d1b39e0"
+    },
+    "C11": {
+      "Claims.release_ends": "55420938b743168a",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.repaired": "da013396bd91bd38",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.release": "db6c5f746b6c66a3",
+      "Model.has": "bfca41f240f56f0f",
+      "Model.target": "b41418dd0ffb0df6",
+      "Model.manage": "e3e95ae0f469565c",
+      "Model.without": "dda33433d03df0ae",
+      "Model.inv": "72dec920b7e4b0ca"
+    },
+    "C12": {
+      "Findings.shipped_policy": "760a74b597734ee9",
+      "Model.repaired": "da013396bd91bd38",
+      "Model.policy": "6de7a27920fe2d99",
+      "Shipped.shipped": "0b8cda2783f9590e"
+    },
+    "C13": {
+      "Findings.crash_after_close": "d8071a7ee1ad6bd2",
+      "Model.outcome": "b7ee6c496d0075be",
+      "Findings.s0": "96d46ee4bbe84c5f",
+      "Model.start_state": "e19f50c2af5c8f16",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.start": "39b3f1da117287e6",
+      "Model.close": "d331ea534c9de4da",
+      "Model.eq_opt": "404d20edf7aeadc9",
+      "Model.without": "dda33433d03df0ae",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.delta": "20945dc88dcb3610",
+      "Model.has": "bfca41f240f56f0f",
+      "Model.target": "b41418dd0ffb0df6"
+    },
+    "C14": {
+      "Findings.repaired_after_close": "4e5de5a3670826d2",
+      "Findings.s0": "96d46ee4bbe84c5f",
+      "Model.start_state": "e19f50c2af5c8f16",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.start": "39b3f1da117287e6",
+      "Model.repaired": "da013396bd91bd38",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.close": "d331ea534c9de4da",
+      "Model.eq_opt": "404d20edf7aeadc9",
+      "Model.without": "dda33433d03df0ae",
+      "Model.manage": "e3e95ae0f469565c",
+      "Model.outcome": "b7ee6c496d0075be",
+      "Model.delta": "20945dc88dcb3610",
+      "Model.has": "bfca41f240f56f0f",
+      "Model.target": "b41418dd0ffb0df6"
+    },
+    "C15": {
+      "Findings.crash_after_refocus": "3c26af9e4a6c4571",
+      "Model.outcome": "b7ee6c496d0075be",
+      "Findings.s0": "96d46ee4bbe84c5f",
+      "Model.start_state": "e19f50c2af5c8f16",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.start": "39b3f1da117287e6",
+      "Model.refocus": "cebae5c1c41e3007",
+      "Model.delta": "20945dc88dcb3610",
+      "Model.has": "bfca41f240f56f0f",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.target": "b41418dd0ffb0df6"
+    },
+    "C16": {
+      "Findings.repaired_after_refocus": "8cc7fb20ba40a5e8",
+      "Model.outcome": "b7ee6c496d0075be",
+      "Findings.s0": "96d46ee4bbe84c5f",
+      "Model.start_state": "e19f50c2af5c8f16",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.start": "39b3f1da117287e6",
+      "Model.refocus": "cebae5c1c41e3007",
+      "Model.repaired": "da013396bd91bd38",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.delta": "20945dc88dcb3610",
+      "Model.has": "bfca41f240f56f0f",
+      "Model.target": "b41418dd0ffb0df6"
+    },
+    "C17": {
+      "Findings.release_misses": "4705e6d43a2f0560",
+      "Findings.s0": "96d46ee4bbe84c5f",
+      "Model.start_state": "e19f50c2af5c8f16",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Model.start": "39b3f1da117287e6",
+      "Model.refocus": "cebae5c1c41e3007",
+      "Model.release": "db6c5f746b6c66a3",
+      "Model.has": "bfca41f240f56f0f",
+      "Model.target": "b41418dd0ffb0df6",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.manage": "e3e95ae0f469565c",
+      "Model.without": "dda33433d03df0ae"
+    },
+    "C18": {
+      "Findings.release_then_start": "2484c665cf589f28",
+      "Model.start": "39b3f1da117287e6",
+      "Model.state": "ef18d7ff8d1b39e0",
+      "Findings.s0": "96d46ee4bbe84c5f",
+      "Model.start_state": "e19f50c2af5c8f16",
+      "Model.repaired": "da013396bd91bd38",
+      "Model.policy": "6de7a27920fe2d99",
+      "Model.release": "db6c5f746b6c66a3",
+      "Model.has": "bfca41f240f56f0f",
+      "Model.target": "b41418dd0ffb0df6",
+      "Model.manage": "e3e95ae0f469565c",
+      "Model.without": "dda33433d03df0ae"
+    }
+  }
+}

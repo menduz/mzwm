@@ -1,5 +1,5 @@
 {
-  "because": "window.zig: center calls show_title_bar (the toggle_floating action centers a window that floats: a window as tall as the area kept its title bar under the bar); no anchored decision changes",
+  "because": "window.zig changed for the pointer operation (FEATURES.md DR7, proofs/pointer-op): destroy cancels the operation of the closing window (seat.op_cancel) and clears decoration_press, and the .start events of a move and a resize set the operator only when the seat starts the operation; the anchored functions update_host, host_candidate and set_tag are unchanged.",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
     "kwm": "69c0c303a4ba3a140fbb4741d679bf9d9e697a52"
@@ -7,7 +7,7 @@
   "files": {
     "kwm/src/kwm/tabs.zig": "46560cb83bb953bb9e94040271c6c5e192b2cab872028360582325011b2d3c94",
     "kwm/src/kwm/host.zig": "86195ce8b0832a8c9778e58a1356188daa07b24008f5c99b65fdac59cab71a4b",
-    "kwm/src/kwm/window.zig": "facfe3ba042448091d586debcc9611464799e7f556a36dcae41910754f765a05"
+    "kwm/src/kwm/window.zig": "cd250376e79634eb04d82720d86a75440646f0c5abc151498873cc25f881244a"
   },
   "claims": {
     "C01": {

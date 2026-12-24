@@ -351,6 +351,82 @@ else
   failed=1
 fi
 
+# The pointer operation of a tab (FEATURES.md DR7, HW9; proofs/pointer-op):
+# a press on the tab of a fullscreen window shows it and starts no move,
+# and the close of that window while the button is down ends the
+# operation: a motion after the close changes nothing, and kwm stays. The
+# crash of 2026-12-24: kwm gave the motion to the focused window, which
+# had no operation (`reached unreachable code` in rwm_seat_listener).
+F=33
+# The floating host window of w2 and w3 has the size of the output and is
+# above the tiled windows: it goes first, so the presses below reach the
+# title bar of the tiled host window.
+close w2
+close w3
+sleep 1
+# A tiled window on the host first: alone on the tag, a host window fills
+# the output, has no title bar, and the bar shows its tabs (HW12); with it,
+# the host window of the sandbox shares the output and has a title bar.
+open plain --decoration
+expect_state plain "width=.*activated=1|activated=1.*width=" "a tiled window on the host, with the focus"
+in_sandbox w4
+expect_state w4 "tiled=1.*activated=1|activated=1.*tiled=1" "a new tiled window of the sandbox, with the focus"
+chord $SUPER $SHIFT $F
+expect_state w4 "width=1280 height=720" "the window is fullscreen: it has the size of the output"
+in_sandbox w5
+expect_state w5 "activated=1" "the next window joins the host window of the fullscreen one as the active tab"
+expect_state w4 "activated=0" "the fullscreen tab is hidden"
+read -r w5_x w5_y <<<"$(window_place w5)"
+tab4=$(grep -E "tab [0-9]+ \(w4\) at [0-9]+-[0-9]+" "$work/river.log" | tail -1 | sed -E 's/.* at ([0-9]+)-([0-9]+).*/\1 \2/')
+read -r tab4_x0 tab4_x1 <<<"$tab4"
+echo "press on the tab of w4 at $((w5_x + (tab4_x0 + tab4_x1) / 2)), $((bar_height + w5_y + 12))"
+input "move $((w5_x + (tab4_x0 + tab4_x1) / 2)) $((bar_height + w5_y + 12))"
+input "press"
+expect_state w4 "activated=1" "a press on the tab of the fullscreen window shows it"
+ops=$(log_count "op begin for")
+close w4
+input "move $((w5_x + 200)) $((bar_height + w5_y + 200))"
+input "release"
+expect_state w5 "activated=1" "after the close of the fullscreen tab, the other tab shows and has the focus"
+if grep -q "panic" "$work/river.log"; then
+  echo "FAIL: kwm panicked after the close of a tab during a press"
+  failed=1
+else
+  echo "ok: kwm runs after the close of a tab during a press"
+fi
+if [ "$(log_count "op begin for")" -eq "$ops" ]; then
+  echo "ok: the press on the tab of a fullscreen window started no operation"
+else
+  echo "FAIL: the press on the tab of a fullscreen window started an operation"
+  failed=1
+fi
+
+# The cancel (DR7): a press on the tab of a tiled window starts a move of
+# that window; its close while the button is down cancels the operation,
+# and the next manage sequence ends it with river. The motion and the
+# release after the close change nothing.
+in_sandbox w6
+expect_state w6 "activated=1" "a new window joins the host window as the active tab"
+expect_state w5 "activated=0" "the other tab is hidden"
+read -r w6_x w6_y <<<"$(window_place w6)"
+tab5=$(grep -E "tab [0-9]+ \(w5\) at [0-9]+-[0-9]+" "$work/river.log" | tail -1 | sed -E 's/.* at ([0-9]+)-([0-9]+).*/\1 \2/')
+read -r tab5_x0 tab5_x1 <<<"$tab5"
+input "move $((w6_x + (tab5_x0 + tab5_x1) / 2)) $((bar_height + w6_y + 12))"
+input "press"
+expect_state w5 "activated=1" "a press on the tab of a tiled window shows it"
+expect_log_count "op begin for" $((ops + 1)) "the press starts a move of the window of the tab"
+close w5
+expect_log "closes: cancel its operation" "the close of the window cancels its operation"
+input "move $((w6_x + 300)) $((bar_height + w6_y + 300))"
+input "release"
+expect_state w6 "activated=1" "the other tab shows and has the focus after the close"
+if grep -q "panic" "$work/river.log"; then
+  echo "FAIL: kwm panicked after the close of the window of an operation"
+  failed=1
+else
+  echo "ok: kwm runs after the close of the window of an operation"
+fi
+
 # With TEST_SCREENSHOT_DIR, the log of kwm goes there too.
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
   cp "$work/river.log" "$TEST_SCREENSHOT_DIR/river.log"

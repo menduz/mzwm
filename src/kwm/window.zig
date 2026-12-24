@@ -306,6 +306,9 @@ pub fn destroy(self: *Self) void {
                 if (pressed.window == self) seat.decoration_resize = null;
             }
             if (seat.decoration_press == self) seat.decoration_press = null;
+            // The operation of this window ends: river runs it until op_end.
+            // Refer to pointer_op.zig and FEATURES.md DR7.
+            seat.op_cancel(self);
 
             seat.refocus.window_closed(switch (seat.previous_focused) {
                 .window => |window| if (self == window) .this_window else .other_window,
@@ -1949,8 +1952,8 @@ pub fn handle_events(self: *Self) void {
 
                 switch (state) {
                     .start => |data| {
-                        data.seat.op_start(.move);
-                        self.operator = .{
+                        // No operation while one runs: river ignores it.
+                        if (data.seat.op_start(self, .move)) self.operator = .{
                             .move = .{
                                 .start_x = self.x,
                                 .start_y = self.y,
@@ -1973,7 +1976,7 @@ pub fn handle_events(self: *Self) void {
                             .move => |op_data| {
                                 op_data.seat.op_end();
                             },
-                            else => unreachable,
+                            else => log.warn("<{*}> stop without an operation", .{ self }),
                         }
                         self.operator = .none;
                     }
@@ -1987,31 +1990,33 @@ pub fn handle_events(self: *Self) void {
                         // A tiled window resizes its column, or does not
                         // resize. Refer to border_resize.zig.
                         if (self.column_plan(data.direction)) |column| {
-                            data.seat.op_start(.{ .resize = column.plan.direction() });
+                            if (data.seat.op_start(self, .{ .resize = column.plan.direction() })) {
+                                self.rwm_window.informResizeStart();
+                                self.operator = .{
+                                    .column_resize = .{
+                                        .layout = column.layout,
+                                        .plan = column.plan,
+                                        .start_mfact = column.mfact,
+                                        .seat = data.seat,
+                                    },
+                                };
+                            }
+                        }
+                    } else if (border_resize.resizable(data.direction, self.size_hint)) |direction| {
+                        // Only the edges that the client lets move.
+                        if (data.seat.op_start(self, .{ .resize = direction })) {
                             self.rwm_window.informResizeStart();
                             self.operator = .{
-                                .column_resize = .{
-                                    .layout = column.layout,
-                                    .plan = column.plan,
-                                    .start_mfact = column.mfact,
+                                .resize = .{
+                                    .start_x = self.x,
+                                    .start_y = self.y,
+                                    .start_width = self.width,
+                                    .start_height = self.height,
+                                    .direction = direction,
                                     .seat = data.seat,
                                 },
                             };
                         }
-                    } else if (border_resize.resizable(data.direction, self.size_hint)) |direction| {
-                        // Only the edges that the client lets move.
-                        data.seat.op_start(.{ .resize = direction });
-                        self.rwm_window.informResizeStart();
-                        self.operator = .{
-                            .resize = .{
-                                .start_x = self.x,
-                                .start_y = self.y,
-                                .start_width = self.width,
-                                .start_height = self.height,
-                                .direction = direction,
-                                .seat = data.seat,
-                            },
-                        };
                     },
                     .stop => {
                         switch (self.operator) {
@@ -2019,7 +2024,7 @@ pub fn handle_events(self: *Self) void {
                                 op_data.seat.op_end();
                                 self.rwm_window.informResizeEnd();
                             },
-                            else => unreachable,
+                            else => log.warn("<{*}> stop without an operation", .{ self }),
                         }
                         self.operator = .none;
                     }

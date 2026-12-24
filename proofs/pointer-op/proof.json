@@ -1,0 +1,311 @@
+{
+  "scope": "The interactive pointer operation of a seat of kwm (seat.zig: op_start, op_end, the events op_delta and op_release; window.zig: the close of a window): which window an event of the operation acts on, when the operation ends, and that the close of its window cancels it (FEATURES.md DR7). The geometry of a move or a resize, the drop of a window and the key bindings are left out.",
+  "roots": {
+    "kwm": "../.."
+  },
+  "anchors": [
+    [
+      "S01",
+      "kwm",
+      "src/kwm/seat.zig",
+      "pub fn op_start(",
+      "op_start_pointer: the operation starts"
+    ],
+    [
+      "S02",
+      "kwm",
+      "src/kwm/seat.zig",
+      "pub fn op_end(self: *Self) void {",
+      "op_end: the operation ends, in a manage sequence"
+    ],
+    [
+      "S03",
+      "kwm",
+      "src/kwm/seat.zig",
+      ".op_delta => |data| {",
+      "The handler of op_delta: the window it acts on (bind.py reads it)"
+    ],
+    [
+      "S04",
+      "kwm",
+      "src/kwm/seat.zig",
+      ".op_release => {",
+      "The handler of op_release: the .stop of the window"
+    ],
+    [
+      "S05",
+      "kwm",
+      "src/kwm/seat.zig",
+      "pub fn manage(self: *Self) void {",
+      "The manage sequence of the seat: a press starts, a cancel ends"
+    ],
+    [
+      "W01",
+      "kwm",
+      "src/kwm/window.zig",
+      "pub fn destroy(self: *Self) void {",
+      "The close of a window: F01 kept its operation (bind.py reads it)"
+    ],
+    [
+      "W02",
+      "kwm",
+      "src/kwm/window.zig",
+      ".move => |state| {",
+      "The .start and .stop events of a move: op_start and op_end"
+    ],
+    [
+      "S06",
+      "kwm",
+      "src/kwm/seat.zig",
+      "pub fn op_cancel(",
+      "The close of the window of the operation cancels it: op_end in the next manage sequence"
+    ]
+  ],
+  "claims": [
+    {
+      "id": "C01",
+      "theorem": "Claims.delta_safe",
+      "anchors": [
+        "S03"
+      ],
+      "says": "With the repaired policy and the invariant, op_delta acts on the window of the operation or changes nothing: it never finds a window without an operation (DR7)."
+    },
+    {
+      "id": "C02",
+      "theorem": "Claims.start_state_inv",
+      "anchors": [
+        "S01"
+      ],
+      "says": "At the start, no window owns an operation: the invariant holds (DR7)."
+    },
+    {
+      "id": "C03",
+      "theorem": "Claims.start_inv",
+      "anchors": [
+        "S01",
+        "W02"
+      ],
+      "says": "The start of an operation gives the window the operation and the ownership together: the invariant holds (DR7)."
+    },
+    {
+      "id": "C04",
+      "theorem": "Claims.release_inv",
+      "anchors": [
+        "S04"
+      ],
+      "says": "With the repaired policy, the release queues the .stop of the window of the operation and keeps the invariant (DR7)."
+    },
+    {
+      "id": "C05",
+      "theorem": "Claims.close_inv",
+      "anchors": [
+        "W01"
+      ],
+      "says": "With the repaired policy, the close of any window keeps the invariant: the owner goes with its operation (DR7)."
+    },
+    {
+      "id": "C06",
+      "theorem": "Claims.refocus_inv",
+      "anchors": [
+        "S03"
+      ],
+      "says": "A change of the focus keeps the invariant (DR7)."
+    },
+    {
+      "id": "C07",
+      "theorem": "Claims.manage_inv",
+      "anchors": [
+        "S02",
+        "S05"
+      ],
+      "says": "The manage sequence that ends an operation keeps the invariant (DR7)."
+    },
+    {
+      "id": "C08",
+      "theorem": "Claims.close_cancels",
+      "anchors": [
+        "W01",
+        "S05",
+        "S06"
+      ],
+      "says": "With the repaired policy, the close of the window of the operation cancels it: no window owns it, and the next manage sequence ends it with river (DR7)."
+    },
+    {
+      "id": "C09",
+      "theorem": "Claims.refocus_keeps_owner",
+      "anchors": [
+        "S03"
+      ],
+      "says": "A change of the focus during the operation does not change its window (DR7)."
+    },
+    {
+      "id": "C10",
+      "theorem": "Claims.start_busy",
+      "anchors": [
+        "S01"
+      ],
+      "says": "A second operation does not start while one runs (DR7)."
+    },
+    {
+      "id": "C11",
+      "theorem": "Claims.release_ends",
+      "anchors": [
+        "S04",
+        "S02"
+      ],
+      "says": "With the repaired policy, the release and the next manage sequence end the operation: river stops it, no window owns it, and the window has no operation (DR7)."
+    },
+    {
+      "id": "C12",
+      "theorem": "Findings.shipped_policy",
+      "anchors": [
+        "S03",
+        "S06",
+        "W01"
+      ],
+      "says": "The code acts on the window of the operation of the seat in op_delta and op_release, and the close of a window cancels its operation: the repaired policy (F01, F02, DR7)."
+    },
+    {
+      "id": "C13",
+      "theorem": "Findings.crash_after_close",
+      "anchors": [
+        "S03",
+        "W01"
+      ],
+      "says": "F01: with the policy of the code, a press on the tab of a window, the close of that window and a pointer motion give op_delta to a window without an operation: the panic (DR7, HW9)."
+    },
+    {
+      "id": "C14",
+      "theorem": "Findings.repaired_after_close",
+      "anchors": [
+        "S03",
+        "W01"
+      ],
+      "says": "With the repaired policy, the same trace changes nothing at the motion, no window owns the operation, and the next manage sequence ends it (DR7)."
+    },
+    {
+      "id": "C15",
+      "theorem": "Findings.crash_after_refocus",
+      "anchors": [
+        "S03"
+      ],
+      "says": "F02: with the policy of the code, a change of the focus during the operation and a pointer motion give op_delta to a window without an operation: the panic (DR7)."
+    },
+    {
+      "id": "C16",
+      "theorem": "Findings.repaired_after_refocus",
+      "anchors": [
+        "S03"
+      ],
+      "says": "With the repaired policy, a change of the focus during the operation leaves the next op_delta on the window of the operation (DR7)."
+    },
+    {
+      "id": "C17",
+      "theorem": "Findings.release_misses",
+      "anchors": [
+        "S04"
+      ],
+      "says": "F02: with the policy of the code, a release while another window has the focus gives no .stop, and river keeps the operation after the manage sequence (DR7)."
+    },
+    {
+      "id": "C18",
+      "theorem": "Findings.release_then_start",
+      "anchors": [
+        "S01",
+        "S02",
+        "S04"
+      ],
+      "says": "With the repaired policy, after the release and the manage sequence no operation runs, and a new one can start (DR7)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F01",
+      "priority": "P1",
+      "status": "repaired",
+      "evidence": "test",
+      "title": "The close of the window of a pointer operation leaves the operation to the focused window: a panic",
+      "trigger": "A press on the tab of a window (or on a title bar, or the pointer_move binding) starts a move; the window closes before the operation ends (a close while the button is down, or before the manage sequence with the .stop); the pointer moves. 2026-12-24: a press on the tab of a fullscreen Ghostty in the sandbox code from the tab of a workspace, then its close.",
+      "consequence": "River runs the operation until op_end, which only the .stop event of the closed window would send. The next op_delta reaches the handler, which takes ctx.focused_window(): the next tab, whose operator is none, and `.none => unreachable` panics: `thread panic: reached unreachable code` in rwm_seat_listener; kwm.service dumps core and restarts.",
+      "anchors": [
+        "S03",
+        "S04",
+        "W01",
+        "W02"
+      ],
+      "counterexample": "Findings.crash_after_close",
+      "repair": "The seat owns the operation (pointer_op.zig: the window of the operation, as the seat operation of sway and the grabbed view of labwc): op_start takes the window and refuses a second one, op_delta and op_release act on that window, and destroy cancels the operation of the closing window; the next manage sequence sends op_end. An op_delta without an operation changes nothing.",
+      "test": "nix/test-tabs.sh, the step 'the pointer operation of a tab': a press on the tab of a fullscreen window shows it and starts no operation; its close during the press and a motion leave kwm running (no panic in the log). Before the repair this step crashed kwm. The Zig tests of pointer_op.zig cover the state.",
+      "claim": "C01"
+    },
+    {
+      "id": "F02",
+      "priority": "P2",
+      "status": "repaired",
+      "evidence": "model",
+      "title": "A change of the focus during a pointer operation moves the operation to the focused window",
+      "trigger": "During a move or a resize, the focus goes to another window: sloppy focus when the pointer enters another window, or a key binding.",
+      "consequence": "op_delta acts on the focused window: a panic when it has no operation; op_release gives no .stop, and river keeps the operation until kwm ends another one.",
+      "anchors": [
+        "S03",
+        "S04"
+      ],
+      "counterexample": "Findings.crash_after_refocus",
+      "repair": "The same repair as F01: the events of the operation act on the window of the operation of the seat.",
+      "test": "The model (Findings.repaired_after_refocus); the Zig tests of pointer_op.zig; a headless test needs a focus change during a drag, which the tests do not drive yet.",
+      "claim": "C09"
+    }
+  ],
+  "trusted": [],
+  "generate": [
+    {
+      "module": "Shipped",
+      "run": [
+        "python3",
+        "bind.py"
+      ]
+    }
+  ],
+  "checks": [],
+  "mutants": [
+    {
+      "why": "the events of the operation go to the focused window under every policy",
+      "in": "Model.v",
+      "find": "if target_by_seat p then owner s else focus s",
+      "replace": "focus s"
+    },
+    {
+      "why": "the close of the window of the operation does not cancel it",
+      "in": "Model.v",
+      "find": "cancel_on_close p && eq_opt (owner s) w",
+      "replace": "false"
+    },
+    {
+      "why": "a second operation starts while one runs",
+      "in": "Model.v",
+      "find": "if running s then s",
+      "replace": "if false then s"
+    },
+    {
+      "why": "op_delta takes the focused window again: Shipped.v changes, and shipped_policy must change with it",
+      "in": "kwm:src/kwm/seat.zig",
+      "find": "const window = seat.op.window orelse {",
+      "replace": "const window = ctx.focused_window().?; if (false) {"
+    },
+    {
+      "why": "the close of a window no longer cancels its operation",
+      "in": "kwm:src/kwm/window.zig",
+      "find": "            seat.op_cancel(self);\n",
+      "replace": ""
+    }
+  ],
+  "uncovered": [
+    "The geometry of a move or a resize (drag.zig, border_resize.zig) and the drop of a window (the drop targets): the model has only the owner of the operation.",
+    "The start of an operation from a key binding (pointer_move, pointer_resize) is the same start as a press on a decoration: the model does not tell them apart.",
+    "The .stop of the window and op_end in the same manage sequence: the model ends the operation in one step.",
+    "A press that does not start an operation (a press on the tab of a fullscreen window shows it: HW9): the model has no fullscreen state."
+  ],
+  "budget": {
+    "lines": 300
+  }
+}
