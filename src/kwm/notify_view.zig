@@ -6,16 +6,15 @@
 //!   stays there. Each output has its own column of notifications.
 //! - The text: the indicators, the summary in bold, the body with its
 //!   markup, and the age (notify_text.zig), wrapped to the width.
-//! - The colors of the GTK theme of the sandbox of the notification, or of
-//!   the host: the body is a vertical gradient in the title colors of the
-//!   theme (or the color of a hint of the client), and the frame, the
-//!   buttons and the progress bar have the window color of the theme. A
-//!   critical notification flashes as a "blink badge" widget of the bar,
-//!   with its colors and at the same time, until the pointer is on it once
-//!   (notify_colors.zig).
-//! - The frame of a palette window (notify_frame.zig), and a title row
-//!   without a background: the name of the program, and the close button
-//!   at the right end. A notification of a sandbox has a tag before the
+//! - The colors of a window of the GTK theme of the sandbox of the
+//!   notification, or of the host: the body (or the color of a hint of the
+//!   client), the frame, the buttons and the progress bar have the window
+//!   color of the theme and its 3D edges. A critical notification flashes
+//!   as a "blink badge" widget of the bar, with its colors and at the same
+//!   time, until the pointer is on it once (notify_colors.zig).
+//! - The frame of a palette window (notify_frame.zig), and a title row as
+//!   the title bar of a window of the theme: the name of the program, and
+//!   the close button at the right end. A notification of a sandbox has a tag before the
 //!   close button: the name of the sandbox on its color, as
 //!   sandbox_label.zig.
 //! - The timeout bar: the last lines inside the frame, in the text color,
@@ -413,9 +412,13 @@ fn colors_of(n: ?*const queue_zig.Notification) Colors {
 fn theme_colors(sb: ?queue_zig.Sandbox) notify_colors.Theme {
     const name = notify_colors.theme_of(sb, theme.prefer_dark);
     const title = theme.title_colors_of(name, true);
+    const bevel = theme.bevel_of(name, true);
     return .{
         .face = theme.color_of(name, "active_color_2") orelse constants.fallback_bg,
-        .title = .{ .start = title.start, .end = title.end },
+        .highlight = bevel.highlight,
+        .shadow = bevel.shadow,
+        .frame = bevel.frame,
+        .title = .{ .start = title.start, .end = title.end, .text = title.text, .button_text = title.button_text },
     };
 }
 
@@ -490,7 +493,7 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
     // The "(N more)" row has the colors of the first waiting notification.
     const q = notify.queue();
     const colors = colors_of(n orelse if (q.waiting.items.len > 0) q.waiting.items[0] else null);
-    const palette = notify_colors.palette(colors.face);
+    const palette = colors.window;
     // The title row of a palette window inside the frame, and the timeout
     // bar at the bottom. Not for the "(N more)" row.
     const caption_h = @max(line_h + 2 * px(constants.caption_padding, scale), notify_frame.min_caption_height(unit));
@@ -553,25 +556,25 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
         return err;
     };
 
-    // The frame of a palette window: the 3D edges of the close button (the
-    // body at the middle row of the close button), and the body inside: a
-    // vertical gradient. The "(N more)" row: the top of the body.
-    const body_h = h - 2 * border;
+    // The frame of a palette window in the 3D edges of the theme, the title
+    // row inside it as a title bar (a gradient from the left), and the
+    // body.
+    const inner_w = w - 2 * border;
     const close = notify_frame.close_rect(w - border, border, caption_h, unit);
-    const bezel = notify_colors.bezel(colors, if (n != null) close.y + @divFloor(close.height, 2) - border else 0, body_h);
     for (notify_frame.fills(w, h, unit)) |f| {
         const color = switch (f.color) {
-            .highlight => bezel.highlight,
-            .face => bezel.face,
-            .shadow => bezel.shadow,
-            .frame => bezel.frame,
+            .highlight => palette.highlight,
+            .face => palette.face,
+            .shadow => palette.shadow,
+            .frame => palette.frame,
         };
         fill(buffer, color, f.rect.x, f.rect.y, f.rect.width, f.rect.height);
     }
-    var row: i32 = 0;
-    while (row < body_h) : (row += 1) {
-        fill(buffer, notify_colors.body_at(colors, row, body_h), border, border + row, w - 2 * border, 1);
+    var col: i32 = 0;
+    while (top_h > 0 and col < inner_w) : (col += 1) {
+        fill(buffer, notify_colors.title_at(colors, col, inner_w), border + col, border, 1, top_h);
     }
+    fill(buffer, colors.body, border, border + top_h, inner_w, h - 2 * border - top_h);
 
     // The text and the icon, centered between the title bar and the
     // progress bar.
@@ -647,7 +650,6 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
     // close button at the right end, and the tag of the sandbox before it.
     v.close_rect = null;
     if (n) |note| {
-        const inner_w = w - 2 * border;
         // The timeout bar: the time that stays in the text color, from the
         // left. It halts while the pointer is on a notification.
         const elapsed = q.elapsed(note, t);
@@ -665,11 +667,11 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
         for (0..notify_frame.close_height) |by| {
             for (0..notify_frame.close_width) |bx| {
                 const color = switch (notify_frame.close_pixel(close_down, bx, by)) {
-                    .frame => bezel.frame,
-                    .shadow => bezel.shadow,
-                    .face => bezel.face,
-                    .highlight => bezel.highlight,
-                    .glyph => colors.fg,
+                    .frame => palette.frame,
+                    .shadow => palette.shadow,
+                    .face => palette.face,
+                    .highlight => palette.highlight,
+                    .glyph => colors.title.button_text,
                 };
                 fill(buffer, color, close.x + @as(i32, @intCast(bx)) * unit, close.y + @as(i32, @intCast(by)) * unit, unit, unit);
             }
@@ -703,8 +705,8 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
                 _ = buffer.image.setClipRegion(&all);
                 all.deinit();
             }
-            // The text color, as the glyph of the close button.
-            const caption_fg = render_.utils.color(colors.fg);
+            // The text color of the title bar of the theme.
+            const caption_fg = render_.utils.color(colors.title.text);
             _ = font.render_text(buffer, run, &caption_fg, title_x, border + @divFloor(caption_h - line_h, 2));
         }
     }

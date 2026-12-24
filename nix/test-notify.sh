@@ -7,17 +7,17 @@
 # config.def.zon is 20 pixels high: a notification is 420 pixels wide, 4
 # pixels from the right edge (x 856 to 1275), and the first one starts at
 # y 24. The GTK theme is the scheme "Windows Standard" of
-# win-classic-theme (win-classic-standard): a notification has a body in a
-# vertical gradient from its title colors, #0a246a at the top to #a6caf0 at
-# the bottom, with white text (notify_colors.contrast_on). The frame of a
-# palette window is 3 pixels in the colors of the close button (the body at
-# its middle row, and its 3D edges): the two raised edges, and 1 pixel of
-# that color. The buttons of the actions and the progress bar have the
-# window color #d4d0c8 and its 3D edges (highlight #ffffff, shadow #94918c
-# and frame #4a4846). The title row has no background.
-# The timeout bar is the 3 last rows inside the frame, in the text color. A
-# critical notification flashes between #ff3333 (bar.widget_colors) and the
-# gradient.
+# win-classic-theme (win-classic-standard): a notification has the colors
+# of a window of the theme. The body has the window color #d4d0c8, with
+# black text (notify_colors.contrast). The frame of a palette window is 2
+# pixels, the two raised edges of a window border: face #d4d0c8, highlight
+# #ffffff, shadow #808080 and frame #404040; the close button, the buttons
+# of the actions and the progress bar have the same colors. The title row is
+# the title bar of the theme: a gradient from #0a246a at the left to #a6caf0
+# at the right, the name of the program in white, the glyph of the close
+# button in black. The timeout bar is the 3 last rows inside the frame, in
+# the text color. A critical notification flashes between #ff3333
+# (bar.widget_colors) and the window color.
 #
 # The menu of the actions is a script in place of rofi: it keeps its rows
 # and chooses the second row.
@@ -144,9 +144,8 @@ shot() {
 
 # boxes <png>: one line "top bottom body frame" for each notification at
 # the right of the output, from the top: the rows of the left column (x 856)
-# that are not the color at its left, the color of the first row of the
-# body (inside the frame at the top left: the top of the gradient), and
-# the frame color of the bottom edge.
+# that are not the color at its left, the color of the body at the bottom
+# left (above the timeout bar), and the frame color of the bottom edge.
 boxes() {
   python3 - "$1" <<'PY'
 import sys
@@ -166,7 +165,7 @@ while y < height:
     top = y
     while y < height and px[left, y] != px[left - 1, y]:
         y += 1
-    print(top, y, hexc(px[left + 5, top + 3]), hexc(px[left + 2, y - 1]))
+    print(top, y, hexc(px[left + 5, y - 6]), hexc(px[left + 2, y - 1]))
 PY
 }
 
@@ -194,11 +193,11 @@ send notify first Hello body=A\\sbody timeout=2500
 shot one
 read -r top bottom body border <<<"$(boxes "$work/one.png" | head -1)"
 [ "$top" = 24 ] && echo "ok: the notification is below the bar ($top)" || { echo "FAIL: the notification starts at y $top"; failed=1; }
-[ "$body" = 0a246a ] && echo "ok: the colors of the theme" || { echo "FAIL: the top of the body is $body"; failed=1; }
+[ "$body" = d4d0c8 ] && echo "ok: the body has the window color of the theme" || { echo "FAIL: the body is $body"; failed=1; }
 # bezel <png> <top> <bottom>: "FACE HIGHLIGHT SHADOW FRAME" of the close
-# button (x 1259 to 1270, from the first row that is not the body), then
-# the same of the frame at x 1000 (face and highlight at the top, shadow
-# and frame at the bottom).
+# button (x 1260 to 1271, from its top row: 11 pixels of one color, not the
+# gradient of the title row), then the same of the frame at x 1000 (face
+# and highlight at the top, shadow and frame at the bottom).
 bezel() {
   python3 - "$1" "$2" "$3" <<'PY'
 import sys
@@ -207,15 +206,15 @@ px = Image.open(sys.argv[1]).convert("RGB").load()
 top, bottom = int(sys.argv[2]), int(sys.argv[3])
 def hexc(c):
     return "%02x%02x%02x" % c
-y = next(y for y in range(top + 3, top + 30) if px[1259, y] != px[1250, y])
-button = [px[1260, y + 1], px[1259, y], px[1269, y + 8], px[1270, y + 9]]
+y = next(y for y in range(top + 2, top + 30) if len({px[x, y] for x in range(1260, 1271)}) == 1)
+button = [px[1261, y + 1], px[1260, y], px[1270, y + 8], px[1271, y + 9]]
 frame = [px[1000, top], px[1000, top + 1], px[1000, bottom - 2], px[1000, bottom - 1]]
 print(" ".join(map(hexc, button)), "/", " ".join(map(hexc, frame)))
 PY
 }
 # countdown <png> <bottom>: "LEFT WENT" of the timeout bar, the 3 last rows
-# inside the frame (x 859 to 1272, 414 pixels): the pixels in the text
-# color (white) from the left, then the pixels of the body. "none": no bar.
+# inside the frame (x 858 to 1273, 416 pixels): the pixels in the text
+# color (black) from the left, then the pixels of the body. "none": no bar.
 countdown() {
   python3 - "$1" "$2" <<'PY'
 import sys
@@ -223,14 +222,14 @@ from PIL import Image
 image = Image.open(sys.argv[1]).convert("RGB")
 px = image.load()
 bottom = int(sys.argv[2])
-white = (255, 255, 255)
-rows = [bottom - 6, bottom - 5, bottom - 4]
-x = 859
-while x < 1273 and all(px[x, y] == white for y in rows):
+black = (0, 0, 0)
+rows = [bottom - 5, bottom - 4, bottom - 3]
+x = 858
+while x < 1274 and all(px[x, y] == black for y in rows):
     x += 1
-left = x - 859
-went = sum(1 for x in range(859 + left, 1273) if all(px[x, y] != white for y in rows))
-print(left, went) if left + went == 414 else print("none")
+left = x - 858
+went = sum(1 for x in range(858 + left, 1274) if all(px[x, y] != black for y in rows))
+print(left, went) if left + went == 416 else print("none")
 PY
 }
 # The timeout: NotificationClosed(1, expired) after 2.5 s, not before.
@@ -240,25 +239,21 @@ expect_line '^closed 1 1$' "NotificationClosed(1, 1) after the timeout" 3
 # The timeout bar: the notification shows for 2.5 s, the screenshot is
 # from after about 0.6 s: a part of the bar went, the rest stays.
 read -r left went <<<"$(countdown "$work/one.png" "$bottom")"
-[ "$went" != "" ] && [ $((left + went)) = 414 ] && [ "$left" -gt 200 ] && [ "$left" -lt 400 ] \
-  && echo "ok: the timeout bar at the bottom ($left of 414 stay)" || { echo "FAIL: the timeout bar: $left $went"; failed=1; }
+[ "$went" != "" ] && [ $((left + went)) = 416 ] && [ "$left" -gt 200 ] && [ "$left" -lt 400 ] \
+  && echo "ok: the timeout bar at the bottom ($left of 416 stay)" || { echo "FAIL: the timeout bar: $left $went"; failed=1; }
 
-# The frame in the colors of the close button: the outer edge (face at the
-# top, frame at the bottom), the inner edge (highlight at the top, shadow
-# at the bottom), 1 pixel of face; then the body. At x 1270 the bar went:
-# the last row of the body shows the bottom of the gradient.
+# The frame and the close button in the window colors of the theme: the
+# outer edge (face at the top, frame at the bottom), the inner edge
+# (highlight at the top, shadow at the bottom).
 colors=$(bezel "$work/one.png" "$top" "$bottom")
-read -r face highlight shadow frame _ <<<"$colors"
-[ "${colors% / *}" = "${colors#* / }" ] && [ "$face" != 0a246a ] && [ "$highlight" != "$face" ] && [ "$frame" = "$border" ] \
-  && echo "ok: the frame has the colors of the close button ($colors)" || { echo "FAIL: the frame and the close button: $colors"; failed=1; }
-edges="$(for y in $((top + 2)) $((top + 3)) $((bottom - 3)); do pixel "$work/one.png" 1000 "$y"; done | tr '\n' ' ')"
-[ "$edges" = "$face 0a246a $face " ] && echo "ok: the bezel of a palette window" || { echo "FAIL: the bezel: $edges"; failed=1; }
-[ "$(pixel "$work/one.png" 1270 $((bottom - 4)))" = a6caf0 ] && echo "ok: the body is a vertical gradient of the title colors" || { echo "FAIL: the bottom of the body: $(pixel "$work/one.png" 1270 $((bottom - 4)))"; failed=1; }
-# The title row has no background: one color in all of a row (the vertical
-# gradient), and the name of the program (the app "test") at the left in
-# the text color.
-caption="$(pixel "$work/one.png" 1100 $((top + 5))) $(pixel "$work/one.png" 1240 $((top + 5)))"
-[ "${caption% *}" = "${caption#* }" ] && echo "ok: the title row has no background ($caption)" || { echo "FAIL: the title row: $caption"; failed=1; }
+[ "$colors" = "d4d0c8 ffffff 808080 404040 / d4d0c8 ffffff 808080 404040" ] && [ "$border" = 404040 ] \
+  && echo "ok: the frame and the close button have the window colors of the theme ($colors)" || { echo "FAIL: the frame and the close button: $colors"; failed=1; }
+# The title row is the title bar of the theme, inside the 2 pixels of the
+# frame: the gradient from the left end to the right end. At x 1270 the
+# timeout bar went: the last row of the body shows the window color.
+caption="$(pixel "$work/one.png" 858 $((top + 2))) $(pixel "$work/one.png" 1273 $((top + 2)))"
+[ "$caption" = "0a246a a6caf0" ] && echo "ok: the title row is the gradient of the title bar ($caption)" || { echo "FAIL: the title row: $caption"; failed=1; }
+[ "$(pixel "$work/one.png" 1270 $((bottom - 3)))" = d4d0c8 ] && echo "ok: the body has one color" || { echo "FAIL: the bottom of the body: $(pixel "$work/one.png" 1270 $((bottom - 3)))"; failed=1; }
 # text_in_caption <png> <top> <rrggbb>: the pixels of that color in the
 # title row, left of the close button.
 text_in_caption() {
@@ -286,19 +281,20 @@ shot colors
 mapfile -t rows < <(boxes "$work/colors.png")
 [ "${#rows[@]}" -ge 3 ] && echo "ok: three notifications show" || { echo "FAIL: ${#rows[@]} notifications show"; failed=1; }
 phases=$(for i in $(seq 12); do grim "$work/blink-$i.png"; boxes "$work/blink-$i.png" | head -1 | cut -d' ' -f3-; sleep 0.07; done | sort -u)
-# In the alert phase the frame takes the 3D edges of the alert color: its
-# frame color is #591111.
+# In the alert phase the frame keeps the colors of the theme: its frame
+# color is #404040.
 phases=$(cut -d' ' -f1 <<<"$phases" | sort -u | tr '\n' ,)/$(grep '^ff3333 ' <<<"$phases" | cut -d' ' -f2 || true)
-[ "$phases" = "0a246a,ff3333,/591111" ] && echo "ok: the critical one is first and flashes in the alert color" || { echo "FAIL: the colors of the first one: $phases"; failed=1; }
-# After the pointer was on it once, it does not flash again: the gradient.
+[ "$phases" = "d4d0c8,ff3333,/404040" ] && echo "ok: the critical one is first and flashes in the alert color" || { echo "FAIL: the colors of the first one: $phases"; failed=1; }
+# After the pointer was on it once, it does not flash again: the window
+# color.
 input move 1000 40
 sleep 0.3
 input move 400 400
 phases=$(for i in $(seq 12); do grim "$work/seen-$i.png"; boxes "$work/seen-$i.png" | head -1 | cut -d' ' -f3; sleep 0.07; done | sort -u | tr '\n' ,)
-[ "$phases" = "0a246a," ] && echo "ok: after the pointer, the critical one stops to flash" || { echo "FAIL: the colors after the pointer: $phases"; failed=1; }
-# frcolor is a hint of dunst that kwm does not take: the frame has the 3D
-# edges of the color of the client (its frame color #002c2c).
-printf '%s\n' "${rows[@]}" | grep -q ' 008080 002c2c$' && echo "ok: the color of the client, without frcolor" || { echo "FAIL: no box with the color of the client"; failed=1; }
+[ "$phases" = "d4d0c8," ] && echo "ok: after the pointer, the critical one stops to flash" || { echo "FAIL: the colors after the pointer: $phases"; failed=1; }
+# frcolor is a hint of dunst that kwm does not take: the body has the
+# color of the client, the frame keeps the colors of the theme.
+printf '%s\n' "${rows[@]}" | grep -q ' 008080 404040$' && echo "ok: the color of the client, without frcolor" || { echo "FAIL: no box with the color of the client"; failed=1; }
 
 # A replace keeps the ID and sends no NotificationClosed.
 send notify low2 Low2 urgency=0 replaces="$(id low)"
@@ -341,21 +337,21 @@ expect_line "^closed $(id left) 2$" "and then closes the notification"
 
 # The buttons: each action but "default" has a button, in the bottom right
 # corner, as a dialog. The button at the right is "No": 75 pixels wide, its
-# right edge 15 pixels in from the right edge of the notification (the
-# frame and the padding), its bottom 18 pixels in from the bottom (and the
-# timeout bar). A button has the window color and its 3D edges: highlight
-# #ffffff, shadow #94918c and frame #4a4846.
+# right edge 14 pixels in from the right edge of the notification (the
+# frame and the padding), its bottom 17 pixels in from the bottom (and the
+# timeout bar). A button has the window colors of the theme: highlight
+# #ffffff, shadow #808080 and frame #404040.
 send notify buttons Buttons actions=default,Open,yes,Yes,no,No
 shot buttons
 read -r top bottom _ _ <<<"$(boxes "$work/buttons.png" | head -1)"
-low=$((bottom - 19))
-[ "$(pixel "$work/buttons.png" 1260 "$low") $(pixel "$work/buttons.png" 1259 $((low - 1))) $(pixel "$work/buttons.png" 1186 $((low - 5)))" = "4a4846 94918c ffffff" ] \
+low=$((bottom - 18))
+[ "$(pixel "$work/buttons.png" 1261 "$low") $(pixel "$work/buttons.png" 1260 $((low - 1))) $(pixel "$work/buttons.png" 1187 $((low - 5)))" = "404040 808080 ffffff" ] \
   && echo "ok: a raised button in the bottom right corner" \
-  || { echo "FAIL: the button: $(pixel "$work/buttons.png" 1260 "$low") $(pixel "$work/buttons.png" 1259 $((low - 1))) $(pixel "$work/buttons.png" 1186 $((low - 5)))"; failed=1; }
+  || { echo "FAIL: the button: $(pixel "$work/buttons.png" 1261 "$low") $(pixel "$work/buttons.png" 1260 $((low - 1))) $(pixel "$work/buttons.png" 1187 $((low - 5)))"; failed=1; }
 input move 1225 $((low - 8))
 input press
 shot buttons-down
-[ "$(pixel "$work/buttons-down.png" 1186 $((low - 5)))" = 4a4846 ] && echo "ok: a pressed button is sunken" || { echo "FAIL: the pressed button: $(pixel "$work/buttons-down.png" 1186 $((low - 5)))"; failed=1; }
+[ "$(pixel "$work/buttons-down.png" 1187 $((low - 5)))" = 404040 ] && echo "ok: a pressed button is sunken" || { echo "FAIL: the pressed button: $(pixel "$work/buttons-down.png" 1187 $((low - 5)))"; failed=1; }
 input move 400 400
 input release
 no_line "^action $(id buttons) " "a release away from the button does nothing" 1
@@ -367,7 +363,7 @@ expect_line "^action $(id buttons) no$" "a click on a button invokes its action"
 expect_line "^closed $(id buttons) 2$" "and then closes the notification"
 
 # The close button of the title bar: 12 x 10 pixels, 2 pixels from the right
-# end of the title bar (x 1259 to 1270), the glyph in white. A click closes
+# end of the title bar (x 1260 to 1271), the glyph in black (buttons_color). A click closes
 # the notification, dismissed, and invokes no action (also not "default").
 send notify closable Closable actions=default,Open timeout=0
 shot closable
@@ -378,7 +374,7 @@ from PIL import Image
 image = Image.open(sys.argv[1]).convert("RGB")
 px = image.load()
 top = int(sys.argv[2])
-print(sum(1 for x in range(1259, 1271) for y in range(top + 3, top + 24) if px[x, y] == (255, 255, 255)))
+print(sum(1 for x in range(1260, 1272) for y in range(top + 2, top + 24) if px[x, y] == (0, 0, 0)))
 PY
 )
 [ "$glyph" = 18 ] && echo "ok: the close button shows its glyph" || { echo "FAIL: $glyph pixels of the glyph of the close button"; failed=1; }
@@ -432,7 +428,7 @@ lines="$(countdown "$work/hover.png" "$bottom1"),$(countdown "$work/hover.png" "
 later="$(countdown "$work/hover-later.png" "$bottom1"),$(countdown "$work/hover-later.png" "$bottom2")"
 read -r left1 _ <<<"${lines%%,*}"
 read -r left2 _ <<<"${lines##*,}"
-[ "$lines" = "$later" ] && [ "${left1:-0}" -gt 0 ] && [ "${left1:-414}" -lt 414 ] && [ "${left2:-0}" -gt 0 ] && [ "${left2:-414}" -lt 414 ] \
+[ "$lines" = "$later" ] && [ "${left1:-0}" -gt 0 ] && [ "${left1:-416}" -lt 416 ] && [ "${left2:-0}" -gt 0 ] && [ "${left2:-416}" -lt 416 ] \
   && echo "ok: the timeout bars of the two notifications halt below the pointer ($lines)" || { echo "FAIL: the timeout bars below the pointer: $lines, then $later"; failed=1; }
 no_line "^closed ($(id hover)|$(id hover-other)) " "no expiry of the two while the pointer is on one" 2.4
 input move 400 400
@@ -565,7 +561,7 @@ send notify image 'Copying\sfiles' imagefile="$TEST_ICON" value=50 hlcolor=#0084
 shot image
 # The two waiting "Many" notifications show above it.
 read -r image_top bottom _ _ <<<"$(boxes "$work/image.png" | tail -1)"
-# The icon: 32 x 32 at x 871 (the frame and the padding). The opaque pixels
+# The icon: 32 x 32 at x 870 (the frame and the padding). The opaque pixels
 # of the file at the best row.
 icon=$(python3 - "$work/image.png" "$TEST_ICON" "$image_top" "$bottom" <<'PY'
 import sys
@@ -574,7 +570,7 @@ shot = Image.open(sys.argv[1]).convert("RGB").load()
 icon = Image.open(sys.argv[2]).convert("RGBA")
 opaque = [(x, y, icon.getpixel((x, y))[:3]) for x in range(icon.width) for y in range(icon.height) if icon.getpixel((x, y))[3] == 255]
 top, bottom = int(sys.argv[3]), int(sys.argv[4])
-best = max(sum(1 for x, y, c in opaque if shot[871 + x, oy + y] == c) for oy in range(top, bottom - icon.height))
+best = max(sum(1 for x, y, c in opaque if shot[870 + x, oy + y] == c) for oy in range(top, bottom - icon.height))
 print(best, len(opaque))
 PY
 )
@@ -589,38 +585,41 @@ print(sum(1 for x in range(856, 1276) for y in range(24, 720) if px[x, y] == (0x
 PY
 )
 [ "$progress" -ge 1000 ] && echo "ok: the progress bar shows in the client color ($progress pixels)" || { echo "FAIL: $progress pixels of the progress bar"; failed=1; }
-# The progress bar is a sunken text box, from x 871 to 1260 and 18 pixels
-# high, 18 pixels above the bottom: the outer edge (shadow, highlight), the
+# The progress bar is a sunken text box, from x 870 to 1261 and 18 pixels
+# high, 17 pixels above the bottom: the outer edge (shadow, highlight), the
 # inner edge (frame, face), the window color inside, and the progress at
 # the left.
-bar=$(for xy in "871 $((bottom - 36))" "1260 $((bottom - 19))" "872 $((bottom - 35))" "1259 $((bottom - 20))" "1200 $((bottom - 27))" "900 $((bottom - 27))"; do
+bar=$(for xy in "870 $((bottom - 35))" "1261 $((bottom - 18))" "871 $((bottom - 34))" "1260 $((bottom - 19))" "1200 $((bottom - 27))" "900 $((bottom - 27))"; do
   pixel "$work/image.png" $xy
 done | tr '\n' ' ')
-[ "$bar" = "94918c ffffff 4a4846 d4d0c8 d4d0c8 008489 " ] && echo "ok: the progress bar is a sunken text box" || { echo "FAIL: the progress bar: $bar"; failed=1; }
+[ "$bar" = "808080 ffffff 404040 d4d0c8 d4d0c8 008489 " ] && echo "ok: the progress bar is a sunken text box" || { echo "FAIL: the progress bar: $bar"; failed=1; }
 
 # The theme changes to "Teal" (the version of win-classic-theme in
-# flake.lock: the window color #c0c0c0, the title from #008080 to #00ccd8):
-# the notifications take its colors without a new notification, and black
-# text.
+# flake.lock: the window color #c0c0c0 with the frame #000000, the title
+# from #008080 to #00ccd8): the notifications take its colors without a new
+# notification.
 send call close-all3 CloseAll
 send notify themed 'Downloading' value=30 'body=kwm-0.4.tar.gz' timeout=0
 kill -USR1 "$portal"
 sleep 1
 shot theme
 read -r top bottom body border <<<"$(boxes "$work/theme.png" | head -1)"
-[ "$body" = 008080 ] && echo "ok: the colors of the new theme" || { echo "FAIL: the top of the body after the theme change: $body"; failed=1; }
-colors=$(bezel "$work/theme.png" "$top" "$bottom")
-[ "${colors% / *}" = "${colors#* / }" ] && echo "ok: the frame has the colors of the close button in the new theme" || { echo "FAIL: the frame and the close button: $colors"; failed=1; }
+[ "$body" = c0c0c0 ] && echo "ok: the colors of the new theme" || { echo "FAIL: the body after the theme change: $body"; failed=1; }
+# The frame color of Teal is the black of the desktop: boxes does not see
+# the last row of the frame.
+colors=$(bezel "$work/theme.png" "$top" $((bottom + 1)))
+[ "$colors" = "c0c0c0 ffffff 808080 000000 / c0c0c0 ffffff 808080 000000" ] && echo "ok: the frame and the close button in the new theme" || { echo "FAIL: the frame and the close button: $colors"; failed=1; }
+[ "$(pixel "$work/theme.png" 858 $((top + 2)))" = 008080 ] && echo "ok: the title row of the new theme" || { echo "FAIL: the title row of the new theme: $(pixel "$work/theme.png" 858 $((top + 2)))"; failed=1; }
 bar="$(pixel "$work/theme.png" 900 $((bottom - 27))) $(pixel "$work/theme.png" 1200 $((bottom - 27)))"
 [ "$bar" = "f29718 c0c0c0" ] && echo "ok: the progress bar: the accent color of the bar on the window color of the theme" || { echo "FAIL: the progress bar of the theme: $bar"; failed=1; }
-[ "$(text_in_caption "$work/theme.png" "$top" 000000)" -ge 20 ] && echo "ok: black text on the gradient of Teal" || { echo "FAIL: no black name on Teal"; failed=1; }
+[ "$(text_in_caption "$work/theme.png" "$top" ffffff)" -ge 20 ] && echo "ok: the name in the title text color of Teal" || { echo "FAIL: no white name on Teal"; failed=1; }
 
 # Without the name of the program, the title row has no text.
 send call close-all4 CloseAll
 send notify anonymous Anonymous app= timeout=0
 shot anonymous
 read -r top _ _ _ <<<"$(boxes "$work/anonymous.png" | head -1)"
-[ "$(text_in_caption "$work/anonymous.png" "$top" 000000)" = 0 ] && echo "ok: no name, no text in the title row" || { echo "FAIL: text in the title row without a name"; failed=1; }
+[ "$(text_in_caption "$work/anonymous.png" "$top" ffffff)" = 0 ] && echo "ok: no name, no text in the title row" || { echo "FAIL: text in the title row without a name"; failed=1; }
 
 if ! grep -q "request org.freedesktop.Notifications: owner" "$work/river.log"; then
   echo "FAIL: kwm is not the owner of org.freedesktop.Notifications"

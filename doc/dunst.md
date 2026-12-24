@@ -76,7 +76,7 @@ because nix-config gives none.
 | `margin_right` | 4 px from the right edge of the output | nix-config `offset`, `colors.view-padding` |
 | `margin_top` | the bar height + 4 px (now 16 + 4 + 4 = 24) | nix-config `offset`: `mzde.colors.iconSize + 4 + view-padding` |
 | `gap` | 4 px between two notifications; each one has its own frame | nix-config `gap_size`, `colors.view-padding` |
-| `border` | 3 px: the frame of a palette window (section 7) | the window border of Windows; nix-config `frame_width` was 1 px |
+| `border` | 2 px: the frame of a palette window (section 7) | the window border of Windows; nix-config `frame_width` was 1 px |
 | `padding` | 12 px on each side | nix-config `padding`, `horizontal_padding`, `colors.spacing` |
 | `icon_text_padding` | 12 px (the padding) | dunst `text_icon_padding = 0` |
 | `font` | the bar font (now Terminus 9) | nix-config `font` = `mzde.bar.font` |
@@ -84,7 +84,7 @@ because nix-config gives none.
 | `icon_side` | left, vertically centered with the text | dunst |
 | `text_align` | left; long lines wrap at words, then characters; a text higher than the notification is cut in the middle with `…` | dunst `alignment`, `word_wrap`, `ellipsize` |
 | `progress_bar` | 18 px high, as wide as the notification less the frame and the padding, below the text | the progress bar of win-classic-theme (22 px high there) |
-| `caption` | a title row without a background, with the app_name and a close button of 12 × 10 px: a line of the bar font + 2 × 1 px high (at least 12 px), the name 4 px from the frame | the title bar of a palette window of Windows |
+| `caption` | a title row as the title bar of a window of the theme, with the app_name and a close button of 12 × 10 px: a line of the bar font + 2 × 1 px high (at least 12 px), the name 4 px from the frame | the title bar of a palette window of Windows |
 | `countdown_height` | 3 px: the timeout bar, the last rows inside the frame | none: dunst has no timeout bar |
 | `corner_radius` | 0 | dunst |
 | `show_indicators` | true: `(A)` with actions and no buttons (only the action `default`), `(U)` with URLs | dunst |
@@ -100,37 +100,41 @@ theme, as the windows of the sandbox (`sandbox.gtk_theme_of`); else the
 theme of the host. kwm follows a change of the theme and of the color scheme
 without a reload. `dunst-theme` gave dunst the title color of the host.
 
-The body (all inside the frame) is a vertical gradient in the colors of the
-title bar of the focused window of the theme (`theme.title_colors_of`;
-without them, the colors of Windows Standard), or one color:
+A notification has the colors of a window of the theme, as a dialog. The
+body (inside the frame, below the title row) has the window color of the
+theme, `active_color_2` of `xfwm4/themerc` (`bgcolor` of win-classic-theme;
+`#0e1419`, `colors.desktop.bar`, for a theme without it), or the alert
+color:
 
 | Urgency | Body |
 |---|---|
-| low, normal | from `active_color_1` at the top to `active_gradient_color` at the bottom |
+| low, normal | `active_color_2` |
 | critical, phase on | `bar.widget_colors.critical` (now `#ff3333`) |
 | critical, phase off | the body of low and normal |
 | critical, after the pointer was on it | the body of low and normal |
 
-The text, the name of the program, the glyph of the close button and the
-timeout bar have one color: black or white, the one with the larger contrast
-ratio (WCAG 2) on all the body (the larger of the two smaller ratios at the
-top and at the bottom, `notify_colors.contrast_on`).
+The text and the timeout bar have one color: black or white, the one with
+the larger contrast ratio (WCAG 2) on the body (`notify_colors.contrast`).
 
-The close button and the frame have the color of the body at the middle row
-of the close button, and its 3D edges (`notify_colors.bezel`); in the alert
-phase and with a `bgcolor` of the client, the color of the body. The
-buttons of the actions and the progress bar have the window color of the
-theme, `active_color_2` of `xfwm4/themerc` (`bgcolor` of win-classic-theme;
-`#0e1419`, `colors.desktop.bar`, for a theme without it), and its 3D
-edges. The 3D edges come from the color as win-classic-theme makes its 3D
-edges from the window color (`scheme.nix`):
+The title row is the title bar of the focused window of the theme
+(`theme.title_colors_of`; without them, the colors of Windows Standard): a
+gradient from `active_color_1` at the left to `active_gradient_color` at the
+right (`notify_colors.title_at`), the name of the program in
+`active_text_color`, and the glyph of the close button in `buttons_color`.
+It does not change in the alert phase or with a `bgcolor` of the client.
+
+The frame, the close button, the buttons of the actions and the progress
+bar have the window color and the 3D edges of the raised border of a
+window of the theme (`theme.bevel_of`, `border.raised.gtk_colors` of the
+configuration; also in the alert phase and with a `bgcolor` of the
+client):
 
 | Color | Value |
 |---|---|
-| face | the color |
-| highlight | each channel × 1.3 + 25, at most 255 |
-| shadow | each channel × 0.7 |
-| frame (the dark edge) | each channel × 0.35 |
+| face | `active_color_2` |
+| highlight | `active_hilight_2` |
+| shadow | `active_shadow_2` |
+| frame (the dark edge) | `active_border_color` |
 | the labels of the buttons | black or white, the one with the larger contrast ratio on the face |
 
 The progress has the accent color of the bar, `bar.widget_colors.accent`
@@ -147,11 +151,10 @@ and flashes again, as its sound plays again. dunst does not flash.
 
 A client can give its own colors with the hints `fgcolor`, `bgcolor` and
 `hlcolor` of dunst (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`): a hint wins
-over the default color, as in dunst. `bgcolor` gives the body one color,
-and the text color, the frame and the close button come from it; `fgcolor`
-changes the text, the glyph of the close button, the name of the program
-and the timeout bar; `hlcolor` the progress. The buttons of the actions
-keep the window color of the theme. kwm does not take `frcolor`
+over the default color, as in dunst. `bgcolor` gives the body its color,
+and the text color comes from it; `fgcolor` changes the text and the
+timeout bar; `hlcolor` the progress. The title row, the frame, the close
+button and the buttons of the actions keep the colors of the theme. kwm does not take `frcolor`
 (section 13). The specification of the notifications has no color hints:
 these are hints of dunst. This is the same for a
 notification of the host and of a sandbox.
@@ -436,21 +439,21 @@ From `draw.c` of dunst, with the constants of section 1.2.
   24 px from the top (below the bar), each next one 4 px below the one before.
 - 420 px wide; as high as the title bar + the content + 2 × 12 px (+ the
   buttons and 12 px), at most 300 px.
-- The frame of a palette window of Windows, 3 px (`notify_frame.zig`): the
-  window border of Windows in the colors of the close button (section 1.3),
-  without an outline: a raised outer edge (face at the top and the
-  left, frame at the bottom and the right), a raised inner edge (highlight
-  at the top and the left, shadow at the bottom and the right), and 1 px of
-  face. The bottom and right lines take the corners. The body inside: the
-  vertical gradient of section 1.3. dunst draws a flat border.
-- The title row, as the title bar of a palette window of Windows without
-  its background: inside the frame at the top, as high as a line of the bar
-  font + 2 × 1 px (at least 12 px), on the body. The app_name of the client
-  in bold, 4 px from the frame, in the text color; no text when the client
+- The frame of a palette window of Windows, 2 px (`notify_frame.zig`): the
+  window border of Windows in the window colors of section 1.3, without an
+  outline: a raised outer edge (face at the top and the left, frame at the
+  bottom and the right) and a raised inner edge (highlight at the top and
+  the left, shadow at the bottom and the right). The bottom and right lines
+  take the corners. The body inside: the color of section 1.3. dunst draws
+  a flat border.
+- The title row, as the title bar of a window of the theme (1.3): inside
+  the frame at the top, as high as a line of the bar font + 2 × 1 px (at
+  least 12 px). The app_name of the client in bold, 4 px from the frame, in
+  the title text color; no text when the client
   gives no app_name (dunst shows "unknown"). At the right end, 2 px from
   the frame, the small close button: 12 × 10 px, the close button of
-  win-classic-theme in the color of the body at its row, with a smaller
-  glyph in the text color, sunken while the left button holds it. The tag
+  win-classic-theme in the window colors, with a smaller glyph in the
+  button text color, sunken while the left button holds it. The tag
   of a sandbox 2 px before the close button (1.3.1), or no tag when it does
   not fit after the start of the name; a long name stops before the tag and
   the button. dunst has no title bar.
@@ -466,9 +469,9 @@ From `draw.c` of dunst, with the constants of section 1.2.
   text are centered in the height between the title row and the progress
   bar and the buttons.
 - The progress bar: the progress bar of win-classic-theme, as a text box
-  (`notify_progress.zig`). 390 px wide (the width less 2 × (3 + 12)), 18 px
+  (`notify_progress.zig`). 392 px wide (the width less 2 × (2 + 12)), 18 px
   high, 12 px above the timeout bar (or above the buttons). A sunken edge of
-  2 px in the 3D edges of the window color: the shadow at the top and the
+  2 px in the 3D edges of the theme: the shadow at the top and the
   left, the highlight at the bottom and the right; inside it, the frame at
   the top and the left, the face at the bottom and the right. Inside the
   edge, the window color, and from the left the part of the progress in the
@@ -590,7 +593,7 @@ section 1 in its code instead.
 - The urgency sections as rules: the colors and timeouts are constants.
 - The hint `frcolor` (the frame color). It is a hint of dunst, not of the
   specification, and the frame of a notification is the frame of a
-  palette window from its background and its theme (section 7).
+  palette window in the colors of its theme (section 7).
 - Scripts and their variables `DUNST_*` (the sound is in the code, section 5).
 - `format`, `markup` per notification, `ignore_newline`, `hide_text`,
   `alignment`, `ellipsize`, `word_wrap`, `line_height`.

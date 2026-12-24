@@ -4,13 +4,13 @@
 //!
 //! - The frame: the window border of Windows (raised_border.zig), without
 //!   an outline: a raised outer edge (face at the top and the left, frame
-//!   at the bottom and the right), a raised inner edge (highlight at the
-//!   top and the left, shadow at the bottom and the right), and 1 line of
-//!   face. The bottom and right lines take the corners.
-//! - The title row is inside the frame, without a background. At its right
-//!   end, the small close button of a palette window; the tag of a sandbox
-//!   is before the button, and the name of the program stops before the
-//!   tag.
+//!   at the bottom and the right) and a raised inner edge (highlight at the
+//!   top and the left, shadow at the bottom and the right), in the colors of
+//!   a window of the theme. The bottom and right lines take the corners.
+//! - The title row is inside the frame, as the title bar of a window
+//!   (notify_colors.title_at). At its right end, the small close button of
+//!   a palette window; the tag of a sandbox is before the button, and the
+//!   name of the program stops before the tag.
 //! - The timeout bar: the last lines inside the frame, as wide as the
 //!   inside of the frame (`countdown_width`). The time that stays of the
 //!   timeout is the text color from the left; the time that went shows the
@@ -23,8 +23,8 @@
 const std = @import("std");
 const testing = std.testing;
 
-/// The width of the frame, in lines.
-pub const width = 3;
+/// The width of the frame, in lines: the two edges.
+pub const width = 2;
 
 pub const Rect = struct {
     x: i32,

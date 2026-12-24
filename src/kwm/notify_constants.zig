@@ -36,7 +36,7 @@ pub const margin_right = 4;
 /// The space between the bar and the first notification, and between two
 /// notifications (nix-config offset and gap_size, colors.view-padding).
 pub const gap = 4;
-// The frame of each notification is the frame of a palette window: 3
+// The frame of each notification is the frame of a palette window: 2
 // lines (notify_frame.zig).
 
 /// The space between the frame and the content, on each side (nix-config
@@ -50,9 +50,8 @@ pub const icon_size = 32;
 /// the notification small. The progress bar is as wide as the notification
 /// less the frame and the padding.
 pub const progress_height = 18;
-/// The title row, as the title bar of a palette window without its
-/// background: as high as a line of the bar font and this space above and
-/// below it. The name of the
+/// The title row, as the title bar of a palette window: as high as a line
+/// of the bar font and this space above and below it. The name of the
 /// program starts `caption_title_x` from the frame.
 pub const caption_padding = 1;
 pub const caption_title_x = 4;
@@ -63,14 +62,14 @@ pub const countdown_height = 3;
 /// does not draw the notification at each pixel.
 pub const countdown_min_step = 50;
 
-// The colors, 0xRRGGBBAA. A notification has the colors of the GTK theme
-// of its sandbox, or of the host (xfwm4/themerc). The body of a low or
-// normal notification is a vertical gradient in the colors of the title bar
-// of the theme; the frame, the buttons and the progress bar have the window
-// color of the theme (active_color_2, bgcolor of win-classic-theme) and its
-// 3D edges (notify_colors.zig). A critical notification flashes with the
-// color `critical` of the flashing widgets of the bar, and the progress has
-// the color `accent` (`bar.widget_colors` of the configuration).
+// The colors, 0xRRGGBBAA. A notification has the colors of a window of the
+// GTK theme of its sandbox, or of the host (xfwm4/themerc): the body, the
+// frame, the buttons and the progress bar have the window color of the theme
+// (active_color_2, bgcolor of win-classic-theme) and the 3D edges of its
+// windows, and the title row is the title bar of the focused window of the
+// theme (notify_colors.zig). A critical notification flashes with the color
+// `critical` of the flashing widgets of the bar, and the progress has the
+// color `accent` (`bar.widget_colors` of the configuration).
 
 /// The window color without the colors of the theme (colors.desktop.bar).
 pub const fallback_bg = 0x0e1419ff;

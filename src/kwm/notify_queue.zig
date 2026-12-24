@@ -70,7 +70,7 @@ pub const unknown_app = "unknown";
 
 /// The colors of the hints fgcolor, bgcolor and hlcolor of dunst. kwm does
 /// not take frcolor: the frame of a notification is the frame of a
-/// palette window, from its background (notify_colors.zig).
+/// palette window, in the colors of its theme (notify_colors.zig).
 pub const Colors = struct {
     fg: ?u32 = null,
     bg: ?u32 = null,
