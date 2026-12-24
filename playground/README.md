@@ -48,7 +48,8 @@ needs the build and a reload.
   `#hover=tab:0:1` (the window 0, its tab 1; a pane: `0.2`) and
   `#drag=0:1@640,300` (the pointer at the logical place 640, 300) show
   these states without a pointer, for a screenshot; `#preset=splits` loads
-  a scene.
+  a scene (`#preset=splits&split_tabs=bottom`: the rows of the panes below
+  the top row at their bottom, upside down).
 - `gen-assets.sh` writes `assets.js` (not in git): the glyphs of the
   Terminus PCF fonts of nixpkgs, and the text of xfwm4/themerc of the GTK
   themes in XDG_DATA_DIRS. The browser cannot show a bitmap font, thus the

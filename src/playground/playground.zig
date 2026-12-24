@@ -331,6 +331,72 @@ test "render: the default scene draws the desktop, the windows, the bar and the 
     try testing.expect(mem.indexOf(u8, json, "client") != null);
 }
 
+/// A region of `c` at (`x`, `y`) has `text` in its label.
+fn has_region_at(c: *const canvas_zig.Canvas, x: i32, y: i32, text: []const u8) !bool {
+    var parts: std.ArrayListUnmanaged(*const canvas_zig.Region) = .empty;
+    defer parts.deinit(testing.allocator);
+    try c.regions_at(x, y, &parts, testing.allocator);
+    for (parts.items) |r| {
+        if (mem.indexOf(u8, r.label, text) != null) return true;
+    }
+    return false;
+}
+
+/// The first region of `c` whose label ends with `suffix`.
+fn region_ending(c: *const canvas_zig.Canvas, suffix: []const u8) ?*const canvas_zig.Region {
+    for (c.regions.items) |*r| {
+        if (mem.endsWith(u8, r.label, suffix)) return r;
+    }
+    return null;
+}
+
+test "panes: the row of a pane below the top row is at its top, or at its bottom upside down (HW16)" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_scene(preset("splits").?);
+    // The pane 2 of the splits preset is the lower right one.
+    const win0 = pg.scene.windows.items[0];
+    const pane2 = &win0.tree.split.right.split.right.pane;
+
+    // The default: the row above the client of the pane, 23 px; the active
+    // tab starts at the third row of the row (tab_top - selected_rise).
+    try pg.set_state("{\"split_tabs\": \"top\"}");
+    var c = try pg.render(0);
+    var row = region_ending(c, "pane 2 › row").?;
+    var client = region_ending(c, "pane 2 › client").?;
+    try testing.expectEqual(@as(i32, 23), row.rect.h);
+    try testing.expectEqual(client.rect.y, row.rect.y + row.rect.h);
+    var tab: ?canvas_zig.Rect = null;
+    for (c.regions.items) |r| {
+        const h = r.hit orelse continue;
+        if (h.kind == .tab and h.pane == pane2.id) tab = r.rect;
+    }
+    try testing.expectEqual(row.rect.y + 3, tab.?.y);
+    // The page edge below the tabs.
+    try testing.expect(try has_region_at(c, row.rect.x + 2, row.rect.y + 22, "top edge of the page"));
+
+    // At the bottom: the row below the client, as tall; the page edge (the
+    // shadow) in its first row, and the active tab down to its last row.
+    try pg.set_state("{\"split_tabs\": \"bottom\"}");
+    c = try pg.render(0);
+    row = region_ending(c, "pane 2 › row").?;
+    client = region_ending(c, "pane 2 › client").?;
+    try testing.expectEqual(@as(i32, 23), row.rect.h);
+    try testing.expectEqual(row.rect.y, client.rect.y + client.rect.h);
+    tab = null;
+    for (c.regions.items) |r| {
+        const h = r.hit orelse continue;
+        if (h.kind == .tab and h.pane == pane2.id) tab = r.rect;
+    }
+    try testing.expectEqual(row.rect.y, tab.?.y);
+    // The three rows of the caption above the active tab are below it now.
+    try testing.expectEqual(row.rect.y + row.rect.h - 3, tab.?.y + tab.?.h);
+    try testing.expect(try has_region_at(c, row.rect.x + 2, row.rect.y, "bottom edge of the page"));
+    try testing.expect(!try has_region_at(c, row.rect.x + 2, row.rect.y, "top edge of the page"));
+    // The pane 1 is in the top row: its row stays in the title bar.
+    try testing.expect(region_ending(c, "pane 1 › row") == null);
+}
+
 test "pointer: a click selects a tab and focuses the window; a drag of a tab out of the bar detaches it" {
     var pg = try test_playground();
     defer pg.deinit();

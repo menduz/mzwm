@@ -17,9 +17,11 @@
 //!     push_clip(x, y, w, h) void        the next draws stay in the rectangle
 //!     pop_clip() void
 //!
-//! The coordinates are physical pixels of the canvas. This file has no
-//! Wayland objects: `zig build test` runs its tests with a canvas of
-//! characters, and the wasm of the playground has it.
+//! The coordinates are physical pixels of the canvas. The rows of the state
+//! (tab_bar.Rows) give the places: with `side = .bottom` the bar hangs below
+//! the page, upside down (the playground, for the row of a pane at its
+//! bottom). This file has no Wayland objects: `zig build test` runs its tests
+//! with a canvas of characters, and the wasm of the playground has it.
 
 const std = @import("std");
 const mem = std.mem;
@@ -120,11 +122,13 @@ pub const Layout = struct {
     }
 
     /// The mark of a drop at the gap `index`: a line of 2 logical pixels
-    /// between the tabs, in physical pixels of the canvas. null: no tabs.
+    /// between the tabs, from one unit above the active tab to the bottom
+    /// (on the bottom side, from the page edge to one unit below the active
+    /// tab), in physical pixels of the canvas. null: no tabs.
     pub fn drop_mark(self: *const Layout, index: usize, unit: i32) ?decoration.Rect {
         if (self.places.items.len == 0) return null;
         const x = tab_bar.drop_mark_x(self.places.items, index, self.gap);
-        return .{ .x = x - unit, .y = self.rows.top - unit, .width = 2 * unit, .height = self.rows.bottom - self.rows.top + unit };
+        return self.rows.at_side(.{ .x = x - unit, .y = self.rows.top - unit, .width = 2 * unit, .height = self.rows.bottom - self.rows.top + unit });
     }
 };
 
@@ -191,7 +195,7 @@ pub fn draw(canvas: anytype, gpa: mem.Allocator, state: State, layout: *Layout) 
         const text_w = canvas.text_width(s.name);
         const pad = @divFloor(canvas.font_height(), 3);
         const m = l2p(tab_bar.tag_margin, scale);
-        const rect = tab_bar.tag_rect(x + m, rows.edge, m, text_w, pad, canvas.font_height());
+        const rect = rows.at_side(tab_bar.tag_rect(x + m, rows.edge, m, text_w, pad, canvas.font_height()));
         canvas.fill(rect.x, rect.y, rect.width, rect.height, bg);
         _ = canvas.text(s.name, rect.x + pad, rect.y + @divFloor(rect.height - canvas.font_height(), 2), sandbox.text_color(bg));
         layout.tag = rect;
@@ -266,11 +270,13 @@ fn draw_tab(
 
     var face = state.bevel.face;
     if (hovered and !active) face = tab_bar.lighter(face, tab_bar.hover_percent);
-    // The edges end above the top edge of the page; the face and the left
-    // edge of the active tab go through it.
+    // The edges end at the edge of the page; the face and the left edge of
+    // the active tab go through it. On the bottom side the page edge is in
+    // the first rows of the active tab, and its bevel below them.
     const edges_h = if (active) rows.edge - rows.top else rect.height;
-    for (tab_bar.bevel_fills(rect.width, edges_h, unit)) |f| {
-        canvas.fill(rect.x + f.x, rect.y + f.y, f.width, f.height, part_color(f.part, face, state.bevel));
+    const bevel_y = if (rows.side == .bottom) rect.y + rect.height - edges_h else rect.y;
+    for (tab_bar.bevel_fills(rect.width, edges_h, unit, rows.side)) |f| {
+        canvas.fill(rect.x + f.x, bevel_y + f.y, f.width, f.height, part_color(f.part, face, state.bevel));
     }
     if (active) {
         for (tab_bar.page_edge_fills(rect.x, rect.width, rows, unit)) |f| {
@@ -278,13 +284,14 @@ fn draw_tab(
         }
     }
 
-    // The icon and the title, at the height of the inactive tabs.
+    // The icon and the title, centered on the inactive tabs.
     const band_h = rows.edge - rows.band_top;
+    const band = rows.at_side(.{ .x = 0, .y = rows.band_top, .width = 0, .height = band_h });
     const fg = state.colors.button_text;
     var cx = place.x + pad;
     var icon: i32 = 0;
     if (icon_size > 0) if (tab.app_id) |app_id| {
-        if (canvas.icon(app_id, cx, rows.band_top + @divFloor(band_h - icon_size, 2), icon_size, fg)) {
+        if (canvas.icon(app_id, cx, band.y + @divFloor(band_h - icon_size, 2), icon_size, fg)) {
             icon = icon_size + icon_gap;
             cx += icon;
         }
@@ -296,7 +303,7 @@ fn draw_tab(
     if (kept > 0 or title.len == 0) {
         var buf: [4096]u8 = undefined;
         const label = if (kept == title.len) title else std.fmt.bufPrint(&buf, "{s}…", .{title[0..kept]}) catch title[0..kept];
-        _ = canvas.text(label, cx, rows.band_top + @divFloor(band_h - canvas.font_height(), 2), fg);
+        _ = canvas.text(label, cx, band.y + @divFloor(band_h - canvas.font_height(), 2), fg);
     }
 
     // The close button of the active tab: a toolbar button, flat until the
@@ -498,6 +505,54 @@ test "draw: the hover and the pressed close button" {
     try testing.expectEqual(Hover.tag, layout.hover_at(5, 5));
     try testing.expectEqual(Hover{ .tab = 0 }, layout.hover_at(layout.places.items[0].x + 1, 10));
     try testing.expectEqual(Hover.none, layout.hover_at(layout.places.items[0].x + 1, 3));
+}
+
+test "draw: the tabs below the page are the mirror image, the shadow and the frame at their bottom" {
+    var canvas = TestCanvas.init();
+    defer canvas.deinit();
+    var layout: Layout = .{};
+    defer layout.deinit(testing.allocator);
+    var state = test_state;
+    state.rows.side = .bottom;
+    try draw(&canvas, testing.allocator, state, &layout);
+
+    // The tag: 4 from the top and the bottom of the caption, which is now
+    // the rows 1 to 22.
+    try testing.expectEqual(decoration.Rect{ .x = 4, .y = 5, .width = 32, .height = 14 }, layout.tag.?);
+    // The inactive tab hangs from the page edge: the rows 1 to 18. Its left
+    // column is the highlight down to the corner, its two last rows the
+    // shadow and the frame, the corners cut.
+    const p0 = layout.places.items[0];
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[1][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[16][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[17][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[17][@intCast(p0.x + 1)]);
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[17][@intCast(p0.x + 5)]);
+    try testing.expectEqual(@as(u8, 'K'), canvas.grid[18][@intCast(p0.x + 5)]);
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[19][@intCast(p0.x + 5)]);
+    // Nothing of the inactive tab on the page edge (the row 0).
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[0][@intCast(p0.x + 5)]);
+    // The active tab: the rows 0 to 19, its left edge and its face through
+    // the page edge, its frame row at the bottom.
+    const p1 = layout.places.items[1];
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[0][@intCast(p1.x - 2)]);
+    try testing.expectEqual(@as(u8, 'F'), canvas.grid[0][@intCast(p1.x + 5)]);
+    try testing.expectEqual(@as(u8, 'K'), canvas.grid[19][@intCast(p1.x + 5)]);
+    // Its shadow and frame columns start below the page edge.
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[0][@intCast(p1.x + p1.width + 1)]);
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[1][@intCast(p1.x + p1.width)]);
+    try testing.expectEqual(@as(u8, 'K'), canvas.grid[1][@intCast(p1.x + p1.width + 1)]);
+    // The close button, centered on the inactive tabs (the rows 1 to 18).
+    const close = layout.close.?;
+    try testing.expectEqual(decoration.Rect{ .x = p1.x + p1.width - 3 - 16, .y = 3, .width = 16, .height = 14 }, close);
+    try testing.expectEqual(@as(u8, 'X'), canvas.grid[@intCast(close.y + 3)][@intCast(close.x + 4)]);
+    // The pointer finds the tabs at their new places.
+    try testing.expectEqual(Hover{ .tab = 0 }, layout.hover_at(p0.x + 1, 10));
+    try testing.expectEqual(Hover.none, layout.hover_at(p0.x + 1, 20));
+    try testing.expectEqual(Hover{ .tab = 1 }, layout.hover_at(p1.x + 1, 19));
+    try testing.expectEqual(Hover.tag, layout.hover_at(5, 6));
+    // The mark of a drop: from the page edge to one row below the active tab.
+    try testing.expectEqual(decoration.Rect{ .x = p1.x - 1, .y = 0, .width = 2, .height = 21 }, layout.drop_mark(1, 1).?);
 }
 
 test "draw: a long title is cut with an ellipsis, and the tabs share a narrow bar" {

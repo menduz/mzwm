@@ -243,7 +243,11 @@ pub fn render(ctx: *Ctx) !void {
 
 // The windows.
 
-const Row = enum { title, none, top };
+/// Where the row of tabs of a pane is: in the title bar of the window
+/// (`title`), nowhere (`none`: a window of one pane without title bar shows
+/// its tabs in the bar), at the top of the place of the pane, or at its
+/// bottom (`split_tabs`: the tabs hang below the client, upside down).
+const Row = enum { title, none, top, bottom };
 
 const Slot = struct {
     pane: *Pane,
@@ -262,21 +266,29 @@ const Layout = struct {
 /// pixels), and of their rows of tabs (HW16): a pane of the top row of a
 /// host window with a title bar has its row there; a window of one pane
 /// has no other row (a maximized window shows its tabs in the bar); every
-/// other pane has a row inside its place, at its top.
+/// other pane has a row inside its place, at its top, or at its bottom
+/// with `split_tabs = bottom` (a tab bar only: a title bar stays at the
+/// top).
 fn window_layout(ctx: *Ctx, win: *Window, r: LRect, title: bool) !Layout {
     const split = win.tree.* == .split;
     var slots: std.ArrayListUnmanaged(split_tree.Slot) = .empty;
     var bands: std.ArrayListUnmanaged(split_tree.Band) = .empty;
     try split_tree.slots(win.tree, .{ .x = r.x, .y = r.y, .w = r.w, .h = r.h }, if (split) split_tree.split_width else 0, &slots, &bands, ctx.frame);
     const th = title_height(ctx.cfg, win);
+    const below: Row = if (ctx.cfg.split_tabs == .bottom and has_tab_bar(ctx.cfg, win)) .bottom else .top;
     const panes = try ctx.frame.alloc(Slot, slots.items.len);
     for (slots.items, panes) |s, *q| {
         const rect: LRect = .{ .x = s.rect.x, .y = s.rect.y, .w = s.rect.w, .h = s.rect.h };
-        const row: Row = if (title and rect.y == r.y) .title else if (!split) .none else .top;
+        const row: Row = if (title and rect.y == r.y) .title else if (!split) .none else below;
+        const inner_h = @max(0, rect.h - th);
         q.* = .{
             .pane = s.pane,
             .rect = rect,
-            .client = if (row == .top) .{ .x = rect.x, .y = rect.y + th, .w = rect.w, .h = @max(0, rect.h - th) } else rect,
+            .client = switch (row) {
+                .top => .{ .x = rect.x, .y = rect.y + th, .w = rect.w, .h = inner_h },
+                .bottom => .{ .x = rect.x, .y = rect.y, .w = rect.w, .h = inner_h },
+                .title, .none => rect,
+            },
             .row = row,
         };
     }
@@ -347,7 +359,7 @@ fn draw_window(ctx: *Ctx, win: *Window, index: usize) !void {
             _ = c.text(line, ctx.l2p(8), ctx.l2p(8) + @as(i32, @intCast(i)) * ctx.font.height(), fg);
         }
         c.end_surface();
-        if (q.row == .top) draw_pane_row(ctx, win, index, q, k, name, map, bv);
+        if (q.row == .top or q.row == .bottom) draw_pane_row(ctx, win, index, q, k, name, map, bv);
     }
     for (lay.bands) |band| draw_band(ctx, win, band, r, top, name, bv);
 
@@ -393,11 +405,13 @@ fn draw_band(ctx: *Ctx, win: *Window, band: split_tree.Band, r: LRect, top: i32,
 }
 
 /// The row of a pane below the top row (HW16), inside its place, at its
-/// top.
+/// top, or at its bottom with the tabs upside down (`q.row`).
 fn draw_pane_row(ctx: *Ctx, win: *Window, index: usize, q: Slot, k: usize, name: []const u8, map: *const themes_zig.Colors, bv: palette.Bevel) void {
     const th = title_height(ctx.cfg, win);
     const active_row = win.focused and q.pane == Scene.focused_pane(win);
-    draw_row(ctx, win, index, q.pane, ctx.l2p(q.rect.x), ctx.l2p(q.rect.y), ctx.l2p(q.rect.w), ctx.l2p(th), ctx.l2p(caption_of(ctx.cfg, win)), map, bv, null, active_row, ctx.print("{s} › pane {d} › row", .{ name, k }));
+    const side: tab_bar.Side = if (q.row == .bottom) .bottom else .top;
+    const y = if (side == .bottom) q.rect.y + q.rect.h - th else q.rect.y;
+    draw_row(ctx, win, index, q.pane, ctx.l2p(q.rect.x), ctx.l2p(y), ctx.l2p(q.rect.w), ctx.l2p(th), ctx.l2p(caption_of(ctx.cfg, win)), map, bv, null, active_row, side, ctx.print("{s} › pane {d} › row", .{ name, k }));
 }
 
 /// The title bar of a window (DC2) or of a host window (HW7): a row for
@@ -429,16 +443,18 @@ fn draw_title_bar(ctx: *Ctx, win: *Window, index: usize, name: []const u8, map: 
         const xe = ctx.l2p(q.rect.x + q.rect.w - win.x);
         const active_row = win.focused and q.pane == fp;
         const label = if (rows > 1) ctx.print("row of pane {d}", .{k}) else "row";
-        draw_row(ctx, win, index, q.pane, abs_x + x0, abs_y, xe - x0, h, caption, map, bv, if (k == 0) sb else null, active_row, label);
+        draw_row(ctx, win, index, q.pane, abs_x + x0, abs_y, xe - x0, h, caption, map, bv, if (k == 0) sb else null, active_row, .top, label);
         k += 1;
     }
 }
 
 /// A row of a window at (`abs_x`, `abs_y`) of the screen, `w` x `h`: the
-/// caption (the gradient of the title color), the line below it, and the
-/// tabs of `pane` (HW7: a host window shows its tabs, also one tab,
-/// tab_row.zig; another window has the title bar of title_row.zig). `sb`:
-/// the row has the tag or the name of the sandbox.
+/// caption (the gradient of the title color), the line between it and the
+/// client, and the tabs of `pane` (HW7: a host window shows its tabs, also
+/// one tab, tab_row.zig; another window has the title bar of
+/// title_row.zig). `sb`: the row has the tag or the name of the sandbox.
+/// `side`: a tab bar below the client (`.bottom`) is upside down: the line
+/// in its first rows, the caption below, the tabs hanging from the line.
 fn draw_row(
     ctx: *Ctx,
     win: *Window,
@@ -453,19 +469,28 @@ fn draw_row(
     bv: palette.Bevel,
     sb: ?SandboxInfo,
     active_row: bool,
+    side: tab_bar.Side,
     label: []const u8,
 ) void {
     const c = ctx.c;
     const colors = palette.title_colors(map, active_row);
     c.begin_surface(label, abs_x, abs_y, w, h, null);
     defer c.end_surface();
-    title_row.fill_caption(c, 0, w, caption, colors);
-    c.region("caption", 0, 0, w, caption, .{ .kind = .titlebar, .win = win.id, .pane = pane.id });
     const tabs = hosted(ctx.cfg, win);
-    // The line below the caption: the face for a title bar, the top edge of
-    // the page (the highlight) for a tab bar.
-    c.region(if (tabs) "top edge of the page (highlight)" else "line below the caption (face)", 0, caption, w, h - caption, null);
-    c.fill(0, caption, w, h - caption, if (tabs) bv.highlight else bv.face);
+    std.debug.assert(tabs or side == .top);
+    const caption_y: i32 = if (side == .bottom) h - caption else 0;
+    const line_y: i32 = if (side == .bottom) 0 else caption;
+    // The caption: fill_caption draws from the row 0 of its canvas; a
+    // surface puts it at the bottom.
+    c.begin_surface("caption", 0, caption_y, w, caption, .{ .kind = .titlebar, .win = win.id, .pane = pane.id });
+    title_row.fill_caption(c, 0, w, caption, colors);
+    c.end_surface();
+    // The line between the caption and the client: the face for a title
+    // bar; for a tab bar the edge of the page: the top edge (the highlight)
+    // below the tabs, or the bottom edge (the shadow) above them.
+    const line_name = if (!tabs) "line below the caption (face)" else if (side == .top) "top edge of the page (highlight)" else "bottom edge of the page (shadow)";
+    c.region(line_name, 0, line_y, w, h - caption, null);
+    c.fill(0, line_y, w, h - caption, if (!tabs) bv.face else if (side == .top) bv.highlight else bv.shadow);
     if (tabs) {
         const band_top = ctx.l2p(tab_bar.tab_top);
         draw_tabs(ctx, win, pane, sb, active_row, colors, bv, 0, w - ctx.l2p(decoration.button_margin), .{
@@ -473,6 +498,7 @@ fn draw_row(
             .band_top = band_top,
             .edge = caption,
             .bottom = h,
+            .side = side,
         });
     } else {
         draw_title(ctx, win, index, pane, w, caption, sb, active_row, colors, bv);
@@ -565,7 +591,9 @@ fn draw_tabs(
     }, &layout) catch return;
 
     if (layout.tag) |t| {
-        c.region(ctx.print("sandbox tag \"{s}\"{s}", .{ sb.?.name, if (hover == .tag) " (hover)" else "" }), t.x, 0, t.width, rows.edge, .{ .kind = .tag, .win = win.id, .pane = pane.id });
+        // The tag takes the whole height of the caption for the pointer.
+        const tr = rows.at_side(.{ .x = t.x, .y = 0, .width = t.width, .height = rows.edge });
+        c.region(ctx.print("sandbox tag \"{s}\"{s}", .{ sb.?.name, if (hover == .tag) " (hover)" else "" }), tr.x, tr.y, tr.width, tr.height, .{ .kind = .tag, .win = win.id, .pane = pane.id });
     }
     for (layout.places.items, 0..) |place, i| {
         const is_active = i == active;
@@ -594,11 +622,13 @@ fn draw_tabs(
         rights[i] = c.ox + place.x + place.width;
         centers[i] = c.ox + place.x + @divFloor(place.width, 2);
     }
-    const span = c.abs(0, rows.top, 1, rows.bottom - rows.top);
+    const tabs_rows = rows.at_side(.{ .x = 0, .y = rows.top, .width = 1, .height = rows.bottom - rows.top });
+    const span = c.abs(0, tabs_rows.y, 1, tabs_rows.height);
+    const caption_rows = rows.at_side(.{ .x = x0, .y = 0, .width = x1 - x0, .height = rows.edge });
     c.tabbars.append(ctx.frame, .{
         .win = win.id,
         .pane = pane.id,
-        .rect = c.abs(x0, 0, x1 - x0, rows.edge),
+        .rect = c.abs(caption_rows.x, caption_rows.y, caption_rows.width, caption_rows.height),
         .band_y0 = span.y,
         .band_y1 = span.y + span.h,
         .gap = layout.gap,

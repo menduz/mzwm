@@ -19,6 +19,11 @@
 //! face goes through the top edge of the page, while its shadow and frame
 //! columns stop above that line; the two top corners of a tab are cut by 2
 //! pixels with a diagonal pixel.
+//!
+//! A tab bar below the page (`Rows.side = .bottom`: the playground puts the
+//! row of a pane below the top row at its bottom) is the mirror image: the
+//! page edge in its first rows, the tabs hanging from it, the shadow and the
+//! frame at their bottom, and the active tab one pixel lower than the others.
 
 const std = @import("std");
 const testing = std.testing;
@@ -60,16 +65,33 @@ pub const caption_height = tab_top + decoration.caption_height;
 pub const height = caption_height + (decoration.height - decoration.caption_height);
 
 
+/// The side of the page where the tabs are: the tab control of Windows has
+/// them at the top (Figure 8.40), or at the bottom, upside down.
+pub const Side = enum { top, bottom };
+
+
 /// The rows of a tab bar in physical pixels: `top` is the first row of the
 /// active tab, `band_top` the first row of the inactive tabs (and of the
 /// labels of all the tabs), `edge` the first row of the top edge of the
 /// page, and `bottom` the row after the last one. The inactive tabs end at
-/// `edge`; the active tab ends at `bottom`.
+/// `edge`; the active tab ends at `bottom`. With `side = .bottom` the four
+/// values are the same, and each place is the mirror image in the rows 0 to
+/// `bottom` (`at_side`): the page edge in the first rows, the inactive tabs
+/// below it, the active tab down to the last row.
 pub const Rows = struct {
     top: i32,
     band_top: i32,
     edge: i32,
     bottom: i32,
+    side: Side = .top,
+
+    /// The rectangle `r`, given for the tabs at the top, at its place on
+    /// `side`: the same for `.top`, the mirror image in the rows 0 to
+    /// `bottom` for `.bottom`.
+    pub fn at_side(self: Rows, r: decoration.Rect) decoration.Rect {
+        if (self.side == .top) return r;
+        return .{ .x = r.x, .y = self.bottom - r.y - r.height, .width = r.width, .height = r.height };
+    }
 };
 
 
@@ -157,12 +179,12 @@ pub fn place_tabs(widths: []const i32, places: []Place, x0: i32, gap_: i32, grow
 
 /// The rectangle of the tab at `place`: the active tab `grow_` wider on each
 /// side, from `rows.top` to `rows.bottom`; an inactive tab from
-/// `rows.band_top` to `rows.edge`.
+/// `rows.band_top` to `rows.edge`; on the side of the rows.
 pub fn tab_rect(place: Place, active: bool, grow_: i32, rows: Rows) decoration.Rect {
     if (active) {
-        return .{ .x = place.x - grow_, .y = rows.top, .width = place.width + 2 * grow_, .height = rows.bottom - rows.top };
+        return rows.at_side(.{ .x = place.x - grow_, .y = rows.top, .width = place.width + 2 * grow_, .height = rows.bottom - rows.top });
     }
-    return .{ .x = place.x, .y = rows.band_top, .width = place.width, .height = rows.edge - rows.band_top };
+    return rows.at_side(.{ .x = place.x, .y = rows.band_top, .width = place.width, .height = rows.edge - rows.band_top });
 }
 
 
@@ -205,12 +227,12 @@ pub fn drop_mark_x(places: []const Place, index: usize, gap_: i32) i32 {
 pub fn close_rect(place: Place, unit: i32, margin: i32, rows: Rows) decoration.Rect {
     const w = decoration.button_width * unit;
     const h = decoration.button_height * unit;
-    return .{
+    return rows.at_side(.{
         .x = place.x + place.width - margin - w,
         .y = rows.band_top + @divFloor(rows.edge - rows.band_top - h, 2),
         .width = w,
         .height = h,
-    };
+    });
 }
 
 
@@ -237,14 +259,20 @@ pub const Fill = struct {
 
 
 /// The fills of a tab of `w` × `h` pixels at (0, 0), with the unit `u` (the
-/// physical size of a logical pixel), as the tab control of Windows: the
-/// raised inner border at the top and at the left (highlight), the raised
-/// inner and outer borders at the right (shadow, then frame), the two top
-/// corners cut by 2 units with a diagonal pixel (highlight at the left,
-/// frame at the right; the background shows in the corners), and no line at
-/// the bottom. A fill of width or height 0 or less draws nothing.
-pub fn bevel_fills(w: i32, h: i32, u: i32) [9]Fill {
-    return .{
+/// physical size of a logical pixel), as the tab control of Windows. On the
+/// top side: the raised inner border at the top and at the left (highlight),
+/// the raised inner and outer borders at the right (shadow, then frame), the
+/// two top corners cut by 2 units with a diagonal pixel (highlight at the
+/// left, frame at the right; the background shows in the corners), and no
+/// line at the bottom. On the bottom side the tab hangs from the page: the
+/// highlight at the left, the shadow and the frame at the right and at the
+/// bottom (two rows, as the two columns at the right), the two bottom
+/// corners cut (highlight at the left, frame at the right), and no line at
+/// the top. A fill of width or height 0 or less draws nothing (the top side
+/// has one).
+pub fn bevel_fills(w: i32, h: i32, u: i32, side: Side) [10]Fill {
+    const none: Fill = .{ .part = .face, .x = 0, .y = 0, .width = 0, .height = 0 };
+    if (side == .top) return .{
         .{ .part = .face, .x = 2 * u, .y = 0, .width = w - 4 * u, .height = u },
         .{ .part = .face, .x = u, .y = u, .width = w - 2 * u, .height = u },
         .{ .part = .face, .x = 0, .y = 2 * u, .width = w, .height = h - 2 * u },
@@ -254,19 +282,34 @@ pub fn bevel_fills(w: i32, h: i32, u: i32) [9]Fill {
         .{ .part = .frame, .x = w - 2 * u, .y = u, .width = u, .height = u },
         .{ .part = .shadow, .x = w - 2 * u, .y = 2 * u, .width = u, .height = h - 2 * u },
         .{ .part = .frame, .x = w - u, .y = 2 * u, .width = u, .height = h - 2 * u },
+        none,
+    };
+    return .{
+        .{ .part = .face, .x = 0, .y = 0, .width = w, .height = h - 2 * u },
+        .{ .part = .face, .x = u, .y = h - 2 * u, .width = w - 2 * u, .height = u },
+        .{ .part = .face, .x = 2 * u, .y = h - u, .width = w - 4 * u, .height = u },
+        .{ .part = .highlight, .x = 0, .y = 0, .width = u, .height = h - 2 * u },
+        .{ .part = .highlight, .x = u, .y = h - 2 * u, .width = u, .height = u },
+        .{ .part = .shadow, .x = w - 2 * u, .y = 0, .width = u, .height = h - 2 * u },
+        .{ .part = .frame, .x = w - u, .y = 0, .width = u, .height = h - 2 * u },
+        .{ .part = .shadow, .x = 2 * u, .y = h - 2 * u, .width = w - 4 * u, .height = u },
+        .{ .part = .frame, .x = w - 2 * u, .y = h - 2 * u, .width = u, .height = u },
+        .{ .part = .frame, .x = 2 * u, .y = h - u, .width = w - 4 * u, .height = u },
     };
 }
 
 
-/// The fills of the active tab on the top edge of the page (the rows from
-/// `rows.edge` to `rows.bottom`): its left edge and its face go through the
-/// line, not its shadow and frame columns. `x` and `w` are the grown
-/// rectangle of the tab.
+/// The fills of the active tab on the edge of the page (the rows from
+/// `rows.edge` to `rows.bottom`, on the side of the rows): its left edge and
+/// its face go through the line, not its shadow and frame columns. `x` and
+/// `w` are the grown rectangle of the tab.
 pub fn page_edge_fills(x: i32, w: i32, rows: Rows, u: i32) [2]Fill {
     const eh = rows.bottom - rows.edge;
+    const left = rows.at_side(.{ .x = x, .y = rows.edge, .width = u, .height = eh });
+    const face = rows.at_side(.{ .x = x + u, .y = rows.edge, .width = w - 3 * u, .height = eh });
     return .{
-        .{ .part = .highlight, .x = x, .y = rows.edge, .width = u, .height = eh },
-        .{ .part = .face, .x = x + u, .y = rows.edge, .width = w - 3 * u, .height = eh },
+        .{ .part = .highlight, .x = left.x, .y = left.y, .width = left.width, .height = left.height },
+        .{ .part = .face, .x = face.x, .y = face.y, .width = face.width, .height = face.height },
     };
 }
 
@@ -378,6 +421,24 @@ test "tab_rect: the active tab grows to each side and through the page edge" {
     try testing.expectEqual(decoration.Rect{ .x = 63, .y = 4, .width = 100, .height = 18 }, tab_rect(place, false, 2, rows));
 }
 
+test "the bottom side: each place is the mirror image in the rows 0 to bottom" {
+    const rows: Rows = .{ .top = 3, .band_top = 4, .edge = 22, .bottom = 23, .side = .bottom };
+    const place: Place = .{ .x = 63, .width = 100 };
+    // The active tab down to the last row; the inactive tabs from the row
+    // after the page edge (the row 0).
+    try testing.expectEqual(decoration.Rect{ .x = 61, .y = 0, .width = 104, .height = 20 }, tab_rect(place, true, 2, rows));
+    try testing.expectEqual(decoration.Rect{ .x = 63, .y = 1, .width = 100, .height = 18 }, tab_rect(place, false, 2, rows));
+    // The close button centered on the inactive tabs (the rows 1 to 18).
+    try testing.expectEqual(decoration.Rect{ .x = 63 + 100 - 3 - 16, .y = 1 + 2, .width = 16, .height = 14 }, close_rect(place, 1, 3, rows));
+    // The page edge: the row 0, the left column and the face of the tab.
+    const fills = page_edge_fills(61, 104, rows, 1);
+    try testing.expectEqual(Fill{ .part = .highlight, .x = 61, .y = 0, .width = 1, .height = 1 }, fills[0]);
+    try testing.expectEqual(Fill{ .part = .face, .x = 62, .y = 0, .width = 101, .height = 1 }, fills[1]);
+    // The top side changes nothing.
+    const top: Rows = .{ .top = 3, .band_top = 4, .edge = 22, .bottom = 23 };
+    try testing.expectEqual(decoration.Rect{ .x = 1, .y = 2, .width = 3, .height = 4 }, top.at_side(.{ .x = 1, .y = 2, .width = 3, .height = 4 }));
+}
+
 test "tab_at: the active tab is above its neighbors" {
     const places = [_]Place{ .{ .x = 63, .width = 100 }, .{ .x = 163, .width = 50 }, .{ .x = 213, .width = 80 } };
     // The grown sides of the active tab 1 cover the ends of its neighbors.
@@ -454,7 +515,7 @@ test "bevel_fills: the pixels of a tab of Figure 8.40" {
     // corners cut by 2 pixels, a highlight pixel in the left corner and a
     // frame pixel in the right one, the left edge and the right columns from
     // the third row, and no line at the bottom.
-    const grid = paint(12, 5, &bevel_fills(12, 5, 1));
+    const grid = paint(12, 5, &bevel_fills(12, 5, 1, .top));
     const expected = [_]*const [12]u8{
         "..WWWWWWWW..",
         ".WFFFFFFFFK.",
@@ -465,8 +526,24 @@ test "bevel_fills: the pixels of a tab of Figure 8.40" {
     for (expected, grid) |want, row| try testing.expectEqualStrings(want, &row);
 }
 
+test "bevel_fills: a tab below the page hangs from it, the shadow and the frame at its bottom" {
+    // The mirror image of the figure, with the dark side of the raised
+    // border at the bottom: the shadow row, then the frame row, as the two
+    // columns at the right; the highlight at the left down to its corner.
+    const grid = paint(12, 6, &bevel_fills(12, 6, 1, .bottom));
+    const expected = [_]*const [12]u8{
+        "WFFFFFFFFFSK",
+        "WFFFFFFFFFSK",
+        "WFFFFFFFFFSK",
+        "WFFFFFFFFFSK",
+        ".WSSSSSSSSK.",
+        "..KKKKKKKK..",
+    };
+    for (expected, grid) |want, row| try testing.expectEqualStrings(want, &row);
+}
+
 test "bevel_fills: at scale 2 each pixel of the figure is a square of 2" {
-    const grid = paint(12, 8, &bevel_fills(12, 8, 2));
+    const grid = paint(12, 8, &bevel_fills(12, 8, 2, .top));
     const expected = [_]*const [12]u8{
         "....WWWW....",
         "....WWWW....",
@@ -483,10 +560,10 @@ test "bevel_fills: at scale 2 each pixel of the figure is a square of 2" {
 test "page_edge_fills: the face and the left edge of the active tab go through the page edge" {
     // The tab is at x = 2 with a width of 12; the page edge is the row 5.
     const rows: Rows = .{ .top = 0, .band_top = 1, .edge = 5, .bottom = 6 };
-    var fills: [11]Fill = undefined;
-    @memcpy(fills[0..9], &bevel_fills(12, 5, 1));
-    for (fills[0..9]) |*f| f.x += 2;
-    @memcpy(fills[9..11], &page_edge_fills(2, 12, rows, 1));
+    var fills: [12]Fill = undefined;
+    @memcpy(fills[0..10], &bevel_fills(12, 5, 1, .top));
+    for (fills[0..10]) |*f| f.x += 2;
+    @memcpy(fills[10..12], &page_edge_fills(2, 12, rows, 1));
     const grid = paint(16, 6, &fills);
     // The shadow and the frame columns stop above the edge; the columns
     // under them stay for the highlight line of the page.

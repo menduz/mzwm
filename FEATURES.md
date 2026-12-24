@@ -1009,9 +1009,14 @@ changes the ratio within these limits.
 **HW16. The rows of tabs of the panes.** [playground] The title bar of
 the host window holds a row for each pane of the top row of the tree, over
 the width of the pane, with the tag of the sandbox in the first row; the
-bands go up through the title bar. A pane below the top row has its row
-inside its place, at its top. A row shows the tabs of its pane, also one
-tab (`HW7`). Every pane keeps its row, with or without the focus.
+bands go up through the title bar (`HW15`). A pane below the top row has
+its row inside its place, at its top; with `split_tabs = bottom` of the
+playground, at its bottom, below the client, upside down: the bottom edge
+of the page (the shadow) in its first row, the caption below it, the tabs
+hanging from the edge with the shadow and the frame at their bottom, and
+the active tab one pixel lower than the others. A row shows the tabs of
+its pane, also one tab (`HW7`). Every pane keeps its row, with or without
+the focus.
 
 **HW17. The focus of the panes.** [playground] One pane of a host window
 has the focus; the focused window of kwm is the active tab of that pane,
