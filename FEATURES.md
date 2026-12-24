@@ -999,10 +999,12 @@ apply to the tabs of each pane.
 
 **HW15. The places of the panes.** [playground] The panes divide the
 place of the host window: the first node of a split gets round(ratio ×
-(size − 4)) px, and a band of 4 px between the two sides has the edges of
-the raised border (`DC8`); each side keeps at least 40 px. The pointer on
-a band is a sizing pointer, and a drag of the band changes the ratio
-within these limits.
+(size − 4)) px, and a band of 4 px between the two sides is an etched
+line (one pixel of shadow, then one of highlight) with one pixel of the
+face on each side; between two panes of the top row the band goes up
+through the title bar with the same look; each side keeps at least 40
+px. The pointer on a band is a sizing pointer, and a drag of the band
+changes the ratio within these limits.
 
 **HW16. The rows of tabs of the panes.** [playground] The title bar of
 the host window holds a row for each pane of the top row of the tree, over

@@ -149,28 +149,30 @@ pub fn drop_part(direction: Direction, w: i32, h: i32, share: f64) Rect {
 }
 
 
-pub const Part = enum { face, highlight, shadow, frame };
+pub const Part = enum { face, highlight, shadow };
 pub const Fill = struct { part: Part, x: i32, y: i32, w: i32, h: i32 };
 
 /// The fills of the band of a split of `w` x `h` at (0, 0), with a unit of
-/// `u` pixels: the window border style of Windows ("Official Guidelines",
-/// Figure 14.3: the raised outer border, face at the top and the left and
-/// the window frame color at the bottom and the right, and the raised inner
-/// border, highlight and shadow), the border that sizes a window. The band
-/// of a horizontal split (the panes side by side) has the edges at its left
-/// and its right; the band of a vertical split at its top and its bottom.
-pub fn band_fills(layout: scene.Layout, w: i32, h: i32, u: i32) [4]Fill {
-    if (layout == .horizontal) return .{
-        .{ .part = .face, .x = 0, .y = 0, .w = w, .h = h },
-        .{ .part = .highlight, .x = u, .y = 0, .w = u, .h = h },
-        .{ .part = .shadow, .x = w - 2 * u, .y = 0, .w = u, .h = h },
-        .{ .part = .frame, .x = w - u, .y = 0, .w = u, .h = h },
-    };
+/// `u` pixels: an etched line (the sunken line of Windows, "Official
+/// Guidelines", chapter 14: one unit of shadow, then one unit of highlight)
+/// in the middle of the band, with the face on each side of it (one unit
+/// each in a band of 4). The band of a horizontal split (the panes side by
+/// side) has the line along its height; the band of a vertical split along
+/// its width.
+pub fn band_fills(layout: scene.Layout, w: i32, h: i32, u: i32) [3]Fill {
+    if (layout == .horizontal) {
+        const x = @divFloor(w - 2 * u, 2);
+        return .{
+            .{ .part = .face, .x = 0, .y = 0, .w = w, .h = h },
+            .{ .part = .shadow, .x = x, .y = 0, .w = u, .h = h },
+            .{ .part = .highlight, .x = x + u, .y = 0, .w = u, .h = h },
+        };
+    }
+    const y = @divFloor(h - 2 * u, 2);
     return .{
         .{ .part = .face, .x = 0, .y = 0, .w = w, .h = h },
-        .{ .part = .highlight, .x = 0, .y = u, .w = w, .h = u },
-        .{ .part = .shadow, .x = 0, .y = h - 2 * u, .w = w, .h = u },
-        .{ .part = .frame, .x = 0, .y = h - u, .w = w, .h = u },
+        .{ .part = .shadow, .x = 0, .y = y, .w = w, .h = u },
+        .{ .part = .highlight, .x = 0, .y = y + u, .w = w, .h = u },
     };
 }
 
@@ -243,12 +245,20 @@ test "drop_direction: the nearest edge, or the center" {
 test "drop_part, band_fills and ratio_at" {
     try testing.expectEqual(Rect{ .x = 60, .y = 0, .w = 40, .h = 50 }, drop_part(.right, 100, 50, 0.4));
     try testing.expectEqual(Rect{ .x = 0, .y = 0, .w = 100, .h = 25 }, drop_part(.up, 100, 50, 0.5));
+    // The etched line in the middle: the face, the shadow at 1, the
+    // highlight at 2, the face.
     const fills = band_fills(.horizontal, 4, 10, 1);
-    try testing.expectEqual(Part.highlight, fills[1].part);
-    try testing.expectEqual(@as(i32, 1), fills[1].x);
-    try testing.expectEqual(@as(i32, 3), fills[3].x);
+    try testing.expectEqual(Fill{ .part = .face, .x = 0, .y = 0, .w = 4, .h = 10 }, fills[0]);
+    try testing.expectEqual(Fill{ .part = .shadow, .x = 1, .y = 0, .w = 1, .h = 10 }, fills[1]);
+    try testing.expectEqual(Fill{ .part = .highlight, .x = 2, .y = 0, .w = 1, .h = 10 }, fills[2]);
     const v = band_fills(.vertical, 10, 4, 1);
-    try testing.expectEqual(@as(i32, 3), v[3].y);
+    try testing.expectEqual(@as(i32, 1), v[1].y);
+    try testing.expectEqual(@as(i32, 2), v[2].y);
+    // At scale 2 the band is 8 pixels: 2 of face, 2 of shadow, 2 of
+    // highlight, 2 of face.
+    const s2 = band_fills(.horizontal, 8, 10, 2);
+    try testing.expectEqual(@as(i32, 2), s2[1].x);
+    try testing.expectEqual(@as(i32, 4), s2[2].x);
     try testing.expectEqual(@as(f64, 0.5), ratio_at(52, 104, 4, 40));
     // Each side keeps 40: 40 / 100.
     try testing.expectEqual(@as(f64, 0.4), ratio_at(0, 104, 4, 40));

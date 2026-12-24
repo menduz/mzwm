@@ -359,12 +359,12 @@ fn draw_window(ctx: *Ctx, win: *Window, index: usize) !void {
     };
 }
 
-/// The band between the two sides of a split, the split bar (HW15): the
-/// border that sizes a window (the window border style of Windows, Figure
-/// 14.3, refer to split_tree.band_fills), or the flat face with the control.
-/// Between two panes of the top row it goes up through the title bar
-/// (`top`). A drag of the band changes the ratio of the split; the pointer
-/// on it is a sizing pointer.
+/// The band between the two sides of a split, the split bar (HW15): an
+/// etched line in the face (refer to split_tree.band_fills), or the flat
+/// face with the control. Between two panes of the top row it goes up
+/// through the title bar (`top`) with the same look (draw_title_bar leaves
+/// the columns between its rows to it). A drag of the band changes the
+/// ratio of the split; the pointer on it is a sizing pointer.
 fn draw_band(ctx: *Ctx, win: *Window, band: split_tree.Band, r: LRect, top: i32, name: []const u8, bv: palette.Bevel) void {
     const c = ctx.c;
     const p = ctx.unit();
@@ -388,7 +388,6 @@ fn draw_band(ctx: *Ctx, win: *Window, band: split_tree.Band, r: LRect, top: i32,
             .face => bv.face,
             .highlight => bv.highlight,
             .shadow => bv.shadow,
-            .frame => bv.frame,
         });
     }
 }
@@ -404,8 +403,9 @@ fn draw_pane_row(ctx: *Ctx, win: *Window, index: usize, q: Slot, k: usize, name:
 /// The title bar of a window (DC2) or of a host window (HW7): a row for
 /// each pane of the top row of the window, over the width of the pane (its
 /// caption in the active colors when the pane has the focus), with the tag
-/// or the name of the sandbox in the first row, and the bands between the
-/// panes through the title bar.
+/// or the name of the sandbox in the first row. The columns between the
+/// rows are the bands between the panes, which draw_band draws up through
+/// the title bar.
 fn draw_title_bar(ctx: *Ctx, win: *Window, index: usize, name: []const u8, map: *const themes_zig.Colors, bv: palette.Bevel, sb: ?SandboxInfo, lay: Layout) void {
     const c = ctx.c;
     const w = ctx.l2p(win.w);
@@ -431,12 +431,6 @@ fn draw_title_bar(ctx: *Ctx, win: *Window, index: usize, name: []const u8, map: 
         const label = if (rows > 1) ctx.print("row of pane {d}", .{k}) else "row";
         draw_row(ctx, win, index, q.pane, abs_x + x0, abs_y, xe - x0, h, caption, map, bv, if (k == 0) sb else null, active_row, label);
         k += 1;
-    }
-    // The bands between the panes of the top row.
-    for (lay.bands) |band| {
-        if (band.layout != .horizontal or lay.panes.len == 0 or band.rect.y != lay.panes[0].rect.y) continue;
-        c.region("band between the panes", ctx.l2p(band.rect.x - win.x), 0, ctx.l2p(band.rect.w), h, null);
-        c.fill(ctx.l2p(band.rect.x - win.x), 0, ctx.l2p(band.rect.w), h, bv.face);
     }
 }
 

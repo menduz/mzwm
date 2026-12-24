@@ -216,8 +216,11 @@ for (const kind of ["error", "unhandledrejection"]) {
   } catch {
     // A bad saved state: the defaults.
   }
+  // A saved value that is not an option any more (a theme that is gone, a
+  // renamed option): the default.
   for (const f of fields) {
     if (f.type === "theme" && !theme_names.includes(state[f.key])) state[f.key] = f.def;
+    if (f.type === "select" && !(f.options ?? []).some(([v]) => String(v) === String(state[f.key]))) state[f.key] = f.def;
   }
 
   // Values in the URL win over the saved values for this load:

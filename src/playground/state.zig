@@ -19,7 +19,7 @@ const themes_zig = @import("themes.zig");
 pub const BorderStyle = enum { raised, flat };
 pub const Outline = enum { none, theme };
 pub const SplitTabs = enum { top, bottom };
-pub const SplitBorder = enum { window, flat };
+pub const SplitBorder = enum { etched, flat };
 pub const Mark = enum { square, tile, centered, float, maximized };
 
 
@@ -62,7 +62,7 @@ pub const Config = struct {
 
     // The panes (a proposal).
     split_tabs: SplitTabs = .top,
-    split_border: SplitBorder = .window,
+    split_border: SplitBorder = .etched,
 
     // The bar.
     bar_show: bool = true,
@@ -207,7 +207,7 @@ pub const groups: []const Group = &.{
     } },
     .{ .title = "Panes (a proposal of the playground)", .fields = &.{
         .{ .key = "split_tabs", .label = "a lower pane of a split: its tabs", .type = .select, .def = .{ .str = "top" }, .options = &.{ opt("top", "a row at its top"), opt("bottom", "inverted tabs at its bottom") } },
-        .{ .key = "split_border", .label = "band between the panes", .type = .select, .def = .{ .str = "window" }, .options = &.{ opt("window", "window border style (raised outer and inner)"), opt("flat", "flat, the face") } },
+        .{ .key = "split_border", .label = "band between the panes", .type = .select, .def = .{ .str = "etched" }, .options = &.{ opt("etched", "an etched line (shadow, highlight) in the face"), opt("flat", "flat, the face") } },
     } },
     .{ .title = "Bar", .fields = &.{
         .{ .key = "bar_show", .label = "show the bar", .type = .bool, .def = .{ .flag = true } },
