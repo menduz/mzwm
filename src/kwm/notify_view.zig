@@ -19,6 +19,10 @@
 //!   sandbox_label.zig.
 //! - The timeout bar: the last lines inside the frame, in the text color,
 //!   as wide as the time that stays.
+//! - The timeout of a notification goes slower lower on the screen: at full
+//!   speed at the top of the column, at the speed 0 at the bottom of the
+//!   output and below it (notify_queue.Speed.at_place). A notification
+//!   below the screen does not expire before the user sees it.
 //! - With more notifications than the limit, the last row is "(N more)".
 //! - A notification with actions other than "default" has a button for each
 //!   one, in its bottom right corner, as a dialog (notify_buttons.zig).
@@ -257,6 +261,9 @@ fn on_countdown(_: *Context) void {
     request_render();
 }
 
+/// The speed of a timeout changed in this render.
+var speed_changed = false;
+
 /// Call in each render sequence.
 pub fn render() void {
     if (!dirty) return;
@@ -265,6 +272,9 @@ pub fn render() void {
     const t = notify.now();
     countdown_next = null;
     defer schedule_countdown(t);
+    speed_changed = false;
+    // The time of the next expiry changes with the speed.
+    defer if (speed_changed) notify.reschedule();
 
     for (views.items) |v| v.seen = false;
 
@@ -319,6 +329,11 @@ fn place_view(id: u32, n: ?*queue_zig.Notification, columns: *std.AutoHashMapUnm
     if (!entry.found_existing) entry.value_ptr.* = top;
     const y = entry.value_ptr.*;
 
+    if (n) |note| {
+        const speed = queue_zig.Speed.at_place(y, top, bottom_edge(output));
+        if (notify.queue().set_speed(note, speed, t)) speed_changed = true;
+    }
+
     if (v.configured) {
         draw(v, bar, n, y, t) catch |err| log.err("draw notification {} failed: {}", .{ id, err });
     }
@@ -331,6 +346,15 @@ fn top_margin(output: *Output) i32 {
     const bar = &output.bar;
     if (ctx.cfg.bar.position == .top and !bar.hidden) return bar.height(true) + constants.gap;
     return constants.gap;
+}
+
+
+/// The bottom of the column: the bottom of the output, above a bar at the
+/// bottom.
+fn bottom_edge(output: *Output) i32 {
+    const bar = &output.bar;
+    if (ctx.cfg.bar.position == .bottom and !bar.hidden) return output.height - bar.height(true);
+    return output.height;
 }
 
 
@@ -655,11 +679,8 @@ fn draw(v: *View, bar: *Bar, n: ?*queue_zig.Notification, y_logical: i32, t: i64
         const elapsed = q.elapsed(note, t);
         const left_w = notify_frame.countdown_width(inner_w, elapsed, note.timeout);
         fill(buffer, colors.fg, border, h - border - countdown_h, left_w, countdown_h);
-        if (q.halted_at == null) {
-            if (notify_frame.countdown_next(inner_w, elapsed, note.timeout, constants.countdown_min_step)) |next| {
-                const at = note.start + next;
-                countdown_next = if (countdown_next) |c| @min(c, at) else at;
-            }
+        if (notify_frame.countdown_next(inner_w, elapsed, note.timeout, constants.countdown_min_step)) |next| {
+            if (q.time_of(note, next)) |at| countdown_next = if (countdown_next) |c| @min(c, at) else at;
         }
 
         v.close_rect = close;

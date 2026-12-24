@@ -554,6 +554,17 @@ sleep 0.5
 [ "$(count displayed Displayed) $(count waiting Waiting)" = "19 2" ] && echo "ok: 19 notifications show and 2 wait" || { echo "FAIL: $(reply displayed) displayed, $(reply waiting) waiting"; failed=1; }
 shot many
 
+# The timeout of a notification goes slower lower on the screen, and does
+# not go below the bottom of the output. 17 notifications without a
+# timeout fill the column; a low one (the last row) with a timeout of 1 s
+# is below the output, and expires only after it moves up.
+send call close-all-many CloseAll
+for i in $(seq 17); do send notify "fill$i" "Fill\\s$i" timeout=0; done
+send notify below Below urgency=0 timeout=1000
+no_line "^closed $(id below) " "a notification below the screen does not expire" 3
+for i in $(seq 17); do send close "$(id "fill$i")"; done
+expect_line "^closed $(id below) 1$" "it expires after it moves up" 4
+
 # A raw image (the icon drive-harddisk of SE98) and a progress bar in a
 # client color (the selection color of "Teal").
 send call close-all2 CloseAll

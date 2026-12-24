@@ -111,6 +111,42 @@ pub const Request = struct {
     sandbox: ?Sandbox = null,
 };
 
+/// The speed of a timeout: in `num` ms of the clock, `den` ms of the timeout
+/// go. The view gives each displayed notification the speed of its place on
+/// the screen (`at_place`).
+pub const Speed = struct {
+    num: i64,
+    den: i64,
+
+    pub const full: Speed = .{ .num = 1, .den = 1 };
+
+    /// The speed of a notification whose top is at `y`, in a column from
+    /// `top` (the place of the first notification) to `bottom` (the bottom
+    /// of the screen): full at `top`, 0 at `bottom` and below. A
+    /// notification below the screen does not expire until it moves up.
+    pub fn at_place(y: i32, top: i32, bottom: i32) Speed {
+        if (bottom <= top) return full;
+        return .{ .num = std.math.clamp(bottom - y, 0, bottom - top), .den = bottom - top };
+    }
+
+    pub fn eql(a: Speed, b: Speed) bool {
+        return a.num * b.den == b.num * a.den;
+    }
+
+    /// The time of the timeout that goes in `ms` of the clock.
+    fn scale(self: Speed, ms: i64) i64 {
+        return @divFloor(ms * self.num, self.den);
+    }
+
+    /// The time of the clock in which `ms` of the timeout go, or null at
+    /// the speed 0: the first time with `scale` >= `ms`.
+    fn clock(self: Speed, ms: i64) ?i64 {
+        if (ms <= 0) return 0;
+        if (self.num <= 0) return null;
+        return @divFloor(ms * self.den + self.num - 1, self.num);
+    }
+};
+
 pub const Notification = struct {
     arena: std.heap.ArenaAllocator,
     id: u32,
@@ -135,8 +171,12 @@ pub const Notification = struct {
     /// The arrival, on the monotonic clock and on the wall clock (seconds).
     timestamp: i64,
     wall: i64,
-    /// The start of the current display, on the monotonic clock.
-    start: i64 = 0,
+    /// The time of the timeout that went before `mark`. From `mark`, the
+    /// timeout goes at `speed` (`Queue.elapsed`). A new display sets
+    /// `spent` to 0 and `mark` to the time of the display.
+    spent: i64 = 0,
+    mark: i64 = 0,
+    speed: Speed = .full,
     dup_count: u32 = 0,
     sender: []const u8,
     pid: i32,
@@ -212,6 +252,12 @@ pub const Notification = struct {
             .colors = req.colors,
         };
         return n;
+    }
+
+    /// The timeout starts again at `now`, with all its time.
+    fn restart(self: *Notification, now: i64) void {
+        self.spent = 0;
+        self.mark = now;
     }
 
     fn destroy(self: *Notification, gpa: Allocator) void {
@@ -421,7 +467,7 @@ pub const Queue = struct {
                     n.dup_count = old.dup_count;
                     list.items[i] = n;
                     if (list == &self.displayed) {
-                        n.start = now;
+                        n.restart(now);
                         self.play(n);
                     }
                     old.destroy(self.gpa);
@@ -472,7 +518,7 @@ pub const Queue = struct {
         list.items[i] = n;
         self.signal_closed(old, .expired);
         if (list == &self.displayed) {
-            n.start = now;
+            n.restart(now);
             self.play(n);
         }
         old.destroy(self.gpa);
@@ -557,22 +603,55 @@ pub const Queue = struct {
 
     /// While the pointer is on a notification, the timeouts of all displayed
     /// notifications halt. When the pointer leaves, each one continues with
-    /// the time that stayed: its start moves by the time of the halt. A
-    /// notification that showed during the halt starts now.
+    /// the time that stayed. A notification that showed during the halt
+    /// starts now.
     fn halt(self: *Queue, now: i64) void {
         if (self.hovered != null) {
-            if (self.halted_at == null) self.halted_at = now;
+            if (self.halted_at != null) return;
+            for (self.displayed.items) |n| self.rebase(n, now);
+            self.halted_at = now;
             return;
         }
-        const since = self.halted_at orelse return;
+        if (self.halted_at == null) return;
         self.halted_at = null;
-        for (self.displayed.items) |n| n.start += now - @max(n.start, since);
+        for (self.displayed.items) |n| n.mark = now;
+    }
+
+    /// Keep the time of the timeout of `n` that went until `now` in
+    /// `spent`: from `now` it can go at another speed.
+    fn rebase(self: *const Queue, n: *Notification, now: i64) void {
+        n.spent = self.elapsed(n, now);
+        n.mark = now;
     }
 
     /// The time of the timeout of `n` that went at `now`: not the time of a
-    /// halt.
+    /// halt, and at the speed of its place on the screen.
     pub fn elapsed(self: *const Queue, n: *const Notification, now: i64) i64 {
-        return @max(0, (self.halted_at orelse now) - n.start);
+        if (self.halted_at != null) return n.spent;
+        return n.spent + n.speed.scale(@max(0, now - n.mark));
+    }
+
+    /// The first time at which `elapsed` of `n` is `ms` or more, or null:
+    /// not while the timeouts halt or `n` has the speed 0.
+    pub fn time_of(self: *const Queue, n: *const Notification, ms: i64) ?i64 {
+        if (self.halted_at != null) return null;
+        return n.mark + (n.speed.clock(ms - n.spent) orelse return null);
+    }
+
+    /// The time at which `n` expires, or null.
+    fn expiry(self: *const Queue, n: *const Notification) ?i64 {
+        if (n.timeout <= 0) return null;
+        return self.time_of(n, n.timeout + 1);
+    }
+
+    /// The timeout of the displayed notification `n` goes at `speed` from
+    /// `now`. Returns true when the speed changed: the time of the next
+    /// expiry can change.
+    pub fn set_speed(self: *Queue, n: *Notification, speed: Speed, now: i64) bool {
+        if (n.speed.eql(speed)) return false;
+        self.rebase(n, now);
+        n.speed = speed;
+        return true;
     }
 
     pub fn set_paused(self: *Queue, paused: bool) void {
@@ -660,7 +739,7 @@ pub const Queue = struct {
                 continue;
             }
             if (self.hovered == n.id) n.seen = true;
-            if (self.halted_at == null and n.timeout > 0 and now - n.start > n.timeout) {
+            if (self.halted_at == null and n.timeout > 0 and self.elapsed(n, now) > n.timeout) {
                 _ = self.close(n.id, .expired);
                 continue;
             }
@@ -701,7 +780,7 @@ pub const Queue = struct {
     }
 
     fn show_now(self: *Queue, n: *Notification, now: i64) void {
-        n.start = now;
+        n.restart(now);
         if (self.hovered == n.id) self.hovered = null;
         self.play(n);
         self.dirty = true;
@@ -713,10 +792,7 @@ pub const Queue = struct {
     pub fn next_change(self: *const Queue, now: i64) ?i64 {
         var next: ?i64 = null;
         for (self.displayed.items) |n| {
-            if (n.timeout > 0 and self.halted_at == null) {
-                const at = n.start + n.timeout + 1;
-                next = if (next) |t| @min(t, at) else at;
-            }
+            if (self.expiry(n)) |at| next = if (next) |t| @min(t, at) else at;
             const shows_age = now - n.timestamp >= constants.show_age_after;
             const at = if (shows_age) now + 1000 - @mod(now, 1000) else n.timestamp + constants.show_age_after;
             next = if (next) |t| @min(t, at) else at;
@@ -755,7 +831,7 @@ test "IDs start at 1 and a replace keeps the ID" {
     // The replace sorts again: the critical one is first.
     try expect_ids(&.{ 1, 2 }, q.displayed.items);
     try testing.expectEqualStrings("a2", q.displayed.items[0].summary);
-    try testing.expectEqual(@as(i64, 5), q.displayed.items[0].start);
+    try testing.expectEqual(@as(i64, 5), q.displayed.items[0].mark);
     // No NotificationClosed for a replace.
     try testing.expectEqual(@as(usize, 0), q.closed.items.len);
 }
@@ -925,6 +1001,87 @@ test "the pointer on one notification halts the timeouts of all" {
     try testing.expectEqual(@as(usize, 0), q.displayed.items.len);
 }
 
+test "Speed.at_place: full at the top of the column, 0 at the bottom of the screen" {
+    try testing.expect(Speed.at_place(30, 30, 830).eql(.full));
+    try testing.expect(Speed.at_place(430, 30, 830).eql(.{ .num = 1, .den = 2 }));
+    try testing.expect(Speed.at_place(830, 30, 830).eql(.{ .num = 0, .den = 1 }));
+    // Below the screen: 0. Above the column (it does not occur): full.
+    try testing.expect(Speed.at_place(2000, 30, 830).eql(.{ .num = 0, .den = 1 }));
+    try testing.expect(Speed.at_place(0, 30, 830).eql(.full));
+    // A screen with no space below the column.
+    try testing.expect(Speed.at_place(40, 30, 30).eql(.full));
+}
+
+test "the speed of the place: a timeout goes slower lower on the screen" {
+    var q: Queue = .init(testing.allocator);
+    defer q.deinit();
+    _ = try q.notify(.{ .summary = "a", .expire_timeout = 1000 }, 0, 0);
+    _ = try q.notify(.{ .summary = "b", .expire_timeout = 1000 }, 0, 0);
+    q.update(0);
+    const a = q.find(1).?;
+    const b = q.find(2).?;
+    // a at the top: full. b in the middle of the column: half.
+    try testing.expect(!q.set_speed(a, Speed.at_place(0, 0, 800), 0));
+    try testing.expect(q.set_speed(b, Speed.at_place(400, 0, 800), 0));
+    try testing.expectEqual(@as(?i64, 1001), q.next_change(0));
+    try testing.expectEqual(@as(i64, 300), q.elapsed(b, 600));
+    q.update(1001);
+    try expect_ids(&.{2}, q.displayed.items);
+    // b moves to the top at 1001: 500 went, the 500 that stay go at full
+    // speed.
+    try testing.expect(q.set_speed(b, Speed.at_place(0, 0, 800), 1001));
+    try testing.expectEqual(@as(i64, 500), q.elapsed(b, 1001));
+    try testing.expectEqual(@as(?i64, 1502), q.next_change(1001));
+    q.update(1501);
+    try testing.expectEqual(@as(usize, 1), q.displayed.items.len);
+    q.update(1502);
+    try testing.expectEqual(@as(usize, 0), q.displayed.items.len);
+}
+
+test "the speed of the place: a notification below the screen does not expire" {
+    var q: Queue = .init(testing.allocator);
+    defer q.deinit();
+    _ = try q.notify(.{ .summary = "a", .expire_timeout = 1000 }, 0, 0);
+    _ = try q.notify(.{ .summary = "b", .expire_timeout = 1000 }, 0, 0);
+    q.update(0);
+    const b = q.find(2).?;
+    _ = q.set_speed(b, Speed.at_place(900, 0, 800), 0);
+    q.update(1001);
+    try expect_ids(&.{2}, q.displayed.items);
+    // Only the age text wakes kwm: b has no expiry.
+    try testing.expectEqual(@as(?i64, 60_000), q.next_change(1001));
+    try testing.expectEqual(@as(?i64, null), q.time_of(b, 1));
+    q.update(50_000);
+    try testing.expectEqual(@as(i64, 0), q.elapsed(b, 50_000));
+    // It moves up: all its timeout stays.
+    _ = q.set_speed(b, .full, 50_000);
+    q.update(51_000);
+    try expect_ids(&.{2}, q.displayed.items);
+    q.update(51_001);
+    try testing.expectEqual(@as(usize, 0), q.displayed.items.len);
+}
+
+test "the speed of the place: a change of speed during a halt" {
+    var q: Queue = .init(testing.allocator);
+    defer q.deinit();
+    _ = try q.notify(.{ .summary = "a", .expire_timeout = 1000 }, 0, 0);
+    q.update(0);
+    const a = q.find(1).?;
+    _ = q.set_speed(a, .{ .num = 1, .den = 2 }, 0);
+    q.hover(1, 400);
+    // 200 went before the halt; the halt keeps it.
+    try testing.expect(q.set_speed(a, .full, 1000));
+    try testing.expectEqual(@as(i64, 200), q.elapsed(a, 3000));
+    try testing.expectEqual(@as(?i64, null), q.time_of(a, 1001));
+    q.hover(null, 3000);
+    // 800 stay, at full speed.
+    try testing.expectEqual(@as(?i64, 3801), q.next_change(3000));
+    q.update(3800);
+    try testing.expectEqual(@as(usize, 1), q.displayed.items.len);
+    q.update(3801);
+    try testing.expectEqual(@as(usize, 0), q.displayed.items.len);
+}
+
 test "a replace keeps the pointer on the notification: no expiry" {
     var q: Queue = .init(testing.allocator);
     defer q.deinit();
@@ -970,7 +1127,7 @@ test "D-4: the pause holds all, the sound plays once" {
     try expect_ids(&.{ 1, 2 }, q.displayed.items);
     // The new one sounds when it shows; the first one does not again.
     try testing.expectEqualSlices(u32, &.{ 1, 2 }, q.sounds.items);
-    try testing.expectEqual(@as(i64, 3), q.displayed.items[0].start);
+    try testing.expectEqual(@as(i64, 3), q.displayed.items[0].mark);
 }
 
 test "history: 20 entries, show again without expiry and without a signal" {

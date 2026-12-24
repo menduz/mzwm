@@ -323,11 +323,21 @@ sets a timer for the next change (4.8).
 - The pointer is over a notification: the timeouts of all displayed
   notifications halt, as in dunst (the pointer over its one window). When
   the pointer leaves, each one continues with the time that stayed (dunst
-  starts the full timeout again): its start moves by the time of the halt
-  (`Queue.halt`); a notification that showed during the halt starts when
-  the pointer leaves. The queue keeps the ID below the pointer: a replace
-  (the same ID, for example a new progress) stays below the pointer.
-- Else expired when now − start > timeout (strict).
+  starts the full timeout again; `Queue.halt`); a notification that showed
+  during the halt starts when the pointer leaves. The queue keeps the ID
+  below the pointer: a replace (the same ID, for example a new progress)
+  stays below the pointer.
+- The speed of the place (not in dunst): the timeout goes slower lower on
+  the screen. The first notification of the column goes at full speed, and
+  the speed falls in proportion to the y of the top of the notification, to
+  0 at the bottom of the output (above a bar at the bottom) and below it
+  (`Speed.at_place`). A notification below the screen does not expire
+  before the user sees it; when the notifications above it close, it moves
+  up and goes faster. The view gives each notification the speed of its
+  place at each draw (`Queue.set_speed`); the time that went at the old
+  speed stays (`spent`, from `mark` at the new speed).
+- Else expired when the time that went (`Queue.elapsed`) > timeout
+  (strict).
 
 ### 4.6 Pause (F-4.6)
 
@@ -360,8 +370,9 @@ holds all of them).
 
 ### 4.8 The timer (F-4.8)
 
-`queues_get_next_datachange`: the next wake-up is the earliest
-start + timeout of a displayed notification with a timeout. A notification
+`queues_get_next_datachange`: the next wake-up is the earliest expiry of a
+displayed notification with a timeout and a speed above 0 (4.5,
+`Queue.time_of`); a change of speed sets the timer again. A notification
 older than 60 s wakes kwm at each full second (all ages change together, 6.1);
 a younger one when it reaches 60 s. In `poll_timeout.zig`.
 
@@ -462,7 +473,7 @@ From `draw.c` of dunst, with the constants of section 1.2.
   the left; the part that went shows the body
   (`notify_frame.countdown_width`). It is full for a notification without a
   timeout. While the pointer is on a notification, the bars of all
-  notifications halt (4.5). kwm draws the notification again when the bar
+  notifications halt (4.5); a bar lower on the screen goes slower (4.5). kwm draws the notification again when the bar
   changes by a pixel, at most once in 50 ms (`countdown_min_step`). dunst
   has no timeout bar.
 - The icon at the left, 32 × 32; the text at its right; the icon and the

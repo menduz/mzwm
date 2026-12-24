@@ -89,6 +89,12 @@ pub fn changed() void {
 }
 
 
+/// The view changed the speed of a timeout: set the timer again.
+pub fn reschedule() void {
+    schedule(now());
+}
+
+
 fn schedule(t: i64) void {
     const at = queue().next_change(t) orelse return;
     // A timer that comes before is enough: it schedules the next one.
