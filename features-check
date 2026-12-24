@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Check FEATURES.md and the claims of the proofs that name its features.
+
+    ./features-check            # exit 1 with a message for each error
+
+The checks:
+
+- A section is `## N. Title (XX)`; the prefix XX is unique.
+- A feature is `**XXn. Name.**`; the IDs of a section go up (a gap is
+  allowed: a removed ID is never used again).
+- A reference in backticks (`XXn`, or a section `XX`) points to a feature
+  or a section that comes before it: the document has no forward
+  reference.
+- The graph of the sections lists each section, and each dependency is an
+  earlier section.
+- A feature that is not in the Zig yet starts with its state in brackets:
+  `[spec]`, `[verified]`, `[playground]`, or a list of these words.
+- Each feature ID in the `says` of a claim of `proofs/*/proof.json` exists.
+  The report lists the features that have claims and the features with a
+  state.
+"""
+import json
+import pathlib
+import re
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+DOC = HERE / "FEATURES.md"
+PROOFS = HERE / "proofs"
+
+STATES = ("spec", "verified", "playground")
+
+errors = []
+
+
+def error(line, text):
+    errors.append(f"FEATURES.md:{line}: {text}")
+
+
+def line_of(text, pos):
+    return text.count("\n", 0, pos) + 1
+
+
+def main():
+    text = DOC.read_text(encoding="utf-8")
+
+    # The sections, in order.
+    sections = []  # (prefix, position)
+    for m in re.finditer(r"^## \d+\. .*\((\w\w)\)\s*$", text, re.M):
+        prefix = m.group(1)
+        if prefix in dict(sections):
+            error(line_of(text, m.start()), f"section {prefix} twice")
+        sections.append((prefix, m.start()))
+    section_pos = dict(sections)
+
+    # The features, in order; the IDs of a section go up.
+    features = {}  # id -> position
+    last = {}  # prefix -> last number
+    states = {}  # id -> the steps done, for a feature that is not in Zig
+    for m in re.finditer(r"^\*\*([A-Z]{2})(\d+)\. ", text, re.M):
+        prefix, number = m.group(1), int(m.group(2))
+        fid = f"{prefix}{number}"
+        line = line_of(text, m.start())
+        if prefix not in section_pos:
+            error(line, f"{fid} is in no section")
+        elif section_pos[prefix] > m.start():
+            error(line, f"{fid} is before its section")
+        if fid in features:
+            error(line, f"{fid} twice")
+        if number <= last.get(prefix, 0):
+            error(line, f"{fid} does not go up after {prefix}{last.get(prefix, 0)}")
+        last[prefix] = max(last.get(prefix, 0), number)
+        features[fid] = m.start()
+        state = re.match(r"[^*\n]*\*\* (\[([^\]\n]*)\])?", text[m.end():])
+        if state and state.group(1):
+            words = [w.strip() for w in state.group(2).split(",")]
+            bad = [w for w in words if w not in STATES]
+            if bad:
+                error(line, f"{fid}: unknown state {bad}")
+            states[fid] = words
+
+    # The references point back.
+    for m in re.finditer(r"`([A-Z]{2})(\d*)`", text):
+        prefix, number = m.group(1), m.group(2)
+        line = line_of(text, m.start())
+        if number:
+            fid = prefix + number
+            if fid not in features:
+                error(line, f"reference to {fid}, which does not exist")
+            elif features[fid] >= m.start():
+                error(line, f"forward reference to {fid}")
+        elif prefix in section_pos and section_pos[prefix] >= m.start():
+            error(line, f"forward reference to section {prefix}")
+
+    # The graph: each section once, each dependency earlier.
+    graph = {}
+    for m in re.finditer(r"^    ([A-Z]{2}) \(.*?\)\s*(?:<- (.*))?$", text, re.M):
+        prefix = m.group(1)
+        deps = [d.strip() for d in (m.group(2) or "").split(",") if d.strip()]
+        graph[prefix] = (deps, line_of(text, m.start()))
+    order = [p for p, _ in sections]
+    for prefix in order:
+        if prefix not in graph:
+            error(len(text.splitlines()), f"the graph lacks {prefix}")
+    for prefix, (deps, line) in graph.items():
+        if prefix not in section_pos:
+            error(line, f"the graph has {prefix}, which is no section")
+            continue
+        for dep in deps:
+            if dep == "all":
+                continue
+            if dep not in section_pos:
+                error(line, f"{prefix} depends on {dep}, which is no section")
+            elif order.index(dep) >= order.index(prefix):
+                error(line, f"{prefix} depends on {dep}, which is not before it")
+
+    # The claims of the proofs.
+    claimed = {}  # feature id -> [proof/claim]
+    for proof in sorted(PROOFS.glob("*/proof.json")):
+        data = json.loads(proof.read_text(encoding="utf-8"))
+        for claim in data.get("claims", []):
+            for m in re.finditer(r"\b([A-Z]{2})(\d+)\b", claim.get("says", "")):
+                fid = m.group(0)
+                if m.group(1) not in section_pos:
+                    continue
+                where = f"{proof.parent.name}/{claim.get('id')}"
+                if fid not in features:
+                    errors.append(f"{proof}: {where} names {fid}, which FEATURES.md does not have")
+                claimed.setdefault(fid, []).append(where)
+
+    for e in errors:
+        print(e, file=sys.stderr)
+    if errors:
+        return 1
+    print(f"features: {len(features)} in {len(sections)} sections; "
+          f"features with claims: {len(claimed)}; "
+          f"not in Zig: {len(states)}")
+    for fid in sorted(claimed, key=lambda f: features[f]):
+        print(f"  {fid}: {', '.join(claimed[fid])}")
+    for fid in sorted(states, key=lambda f: features[f]):
+        print(f"  {fid}: [{', '.join(states[fid])}]")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

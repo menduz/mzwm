@@ -245,6 +245,13 @@ submitted code will be licensed under [GPL-3.0]. It is the contributors'
 responsibility to ensure that all submitted code is either original or
 GPL-3.0-compatible.
 
+[FEATURES.md](./FEATURES.md) is the product specification: one ID for each
+feature, in the order of their dependencies. A change of the behavior of
+kwm follows its section "How to change kwm": the feature in FEATURES.md
+first, then its Rocq claims in `proofs/`, then the playground, then the
+Zig. `./features-check` checks the document and the claims that name its
+features.
+
 [GPL-3.0]: ./LICENSE
 [river]: https://codeberg.org/river/river
 [packages.md]: ./doc/packages.md
