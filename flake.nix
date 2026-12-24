@@ -55,6 +55,15 @@
             ];
             inherit (themes) se98;
           };
+          # The page of the playground with the wasm of kwm and the themes.
+          playground = pkgs.callPackage ./nix/playground.nix {
+            inherit kwm;
+            themes = [
+              themes.dark
+              themes.windows-standard
+              themes.teal
+            ];
+          };
         in
         {
           inherit
@@ -62,6 +71,7 @@
             river-main
             shots
             tests
+            playground
             ;
         };
     in
@@ -76,7 +86,7 @@
         in
         {
           default = b.kwm;
-          inherit (b) kwm;
+          inherit (b) kwm playground;
           river = b.river-main;
           inherit (b.shots) screenshots screenshot;
           test-maximize = b.tests.maximize;
@@ -102,7 +112,13 @@
         }
       );
 
-      checks = forEachSystem (pkgs: (build pkgs).tests.checks);
+      checks = forEachSystem (
+        pkgs:
+        let
+          b = build pkgs;
+        in
+        b.tests.checks // { playground = b.playground; }
+      );
 
       devShells = forEachSystem (
         pkgs:

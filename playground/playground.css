@@ -1,0 +1,247 @@
+:root {
+  --bg: #1b1d20;
+  --panel: #23262a;
+  --line: #34373a;
+  --text: #d6d6d6;
+  --dim: #8d8d8d;
+  --accent: #f29718;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/1.4 system-ui, sans-serif;
+}
+
+aside {
+  overflow-y: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  padding: 0 10px 20px;
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+h1 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.buttons {
+  display: flex;
+  gap: 4px;
+}
+
+button {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #2d3034;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+details {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0;
+}
+
+summary {
+  padding: 4px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.file {
+  color: var(--dim);
+  font-weight: normal;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 1fr 150px;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0 1px 6px;
+  border-left: 2px solid transparent;
+}
+
+.field.changed {
+  border-left-color: var(--accent);
+}
+
+.field.changed > span:first-child {
+  color: var(--accent);
+}
+
+.field > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+
+input[type="number"],
+input[type="text"],
+select {
+  width: 100%;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--bg);
+  color: var(--text);
+  font: 11px ui-monospace, monospace;
+}
+
+input[type="checkbox"] {
+  justify-self: start;
+}
+
+.color {
+  display: flex;
+  gap: 4px;
+}
+
+.color input[type="color"] {
+  width: 28px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: none;
+}
+
+textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: 11px/1.35 ui-monospace, monospace;
+  resize: vertical;
+}
+
+.theme-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+#scene-preset {
+  width: auto;
+}
+
+.hint {
+  margin: 2px 0 6px;
+  color: var(--dim);
+}
+
+.hint code,
+.banner code {
+  font-size: 11px;
+}
+
+.error {
+  color: #ff6b6b;
+  font-family: ui-monospace, monospace;
+}
+
+.banner {
+  padding: 6px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+}
+
+main {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  min-height: 0;
+}
+
+.inspector {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  font: 11px ui-monospace, monospace;
+  /* A fixed height: the screen must not move below the pointer when the
+     text of the inspector changes during a drag. */
+  height: 92px;
+  overflow: hidden;
+}
+
+#swatch {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+}
+
+#parts {
+  margin: 2px 0 0;
+  color: var(--dim);
+  white-space: pre;
+}
+
+.stage {
+  overflow: auto;
+  padding: 16px;
+}
+
+.screen {
+  position: relative;
+  width: max-content;
+}
+
+#screen,
+#reference {
+  display: block;
+  image-rendering: pixelated;
+}
+
+#screen.dragging {
+  cursor: grabbing;
+}
+
+#reference {
+  position: absolute;
+  pointer-events: none;
+}
+
+dialog {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+}

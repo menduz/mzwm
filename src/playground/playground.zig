@@ -1,0 +1,477 @@
+//! The playground: the themes, the fonts, the controls, the scene, the
+//! pointer and the frame together. src/playground_wasm.zig gives its
+//! functions to the page; the tests run it with the test font.
+
+const Self = @This();
+
+const std = @import("std");
+const mem = std.mem;
+const testing = std.testing;
+const Allocator = mem.Allocator;
+
+const scene_zig = @import("scene.zig");
+const state_zig = @import("state.zig");
+const themes_zig = @import("themes.zig");
+const font_zig = @import("font.zig");
+const canvas_zig = @import("canvas.zig");
+const draw = @import("draw.zig");
+const pointer = @import("pointer.zig");
+const presets = @import("presets.zig");
+
+pub const Scene = scene_zig.Scene;
+pub const Config = state_zig.Config;
+
+
+gpa: Allocator,
+themes: themes_zig.Themes,
+fonts: font_zig.Fonts,
+/// The values of the page, in `parsed`; `cfg` has the themes of the
+/// defaults.
+parsed: ?std.json.Parsed(Config) = null,
+cfg: Config = .{},
+scene: Scene,
+/// The error of the last `set_scene`, or null. Owned.
+scene_error: ?[]u8 = null,
+/// The memory of the frame: the canvas, the regions and the labels of the
+/// last `render`. `reset` at each render.
+frame: std.heap.ArenaAllocator,
+/// The last frame, for the pointer and the inspector.
+last: ?draw.Ctx = null,
+ps: pointer.State,
+started: bool = false,
+
+
+pub fn init(gpa: Allocator, source: font_zig.Source) Self {
+    return .{
+        .gpa = gpa,
+        .themes = .init(gpa),
+        .fonts = .init(gpa, source),
+        .scene = .init(gpa),
+        .frame = .init(gpa),
+        .ps = .init(gpa),
+    };
+}
+
+pub fn deinit(self: *Self) void {
+    self.themes.deinit();
+    self.fonts.deinit();
+    if (self.parsed) |p| p.deinit();
+    self.scene.deinit();
+    if (self.scene_error) |e| self.gpa.free(e);
+    self.frame.deinit();
+    self.ps.deinit();
+}
+
+/// A theme of the page: the text of its xfwm4/themerc. Before `start`, or
+/// at a change of the theme editor.
+pub fn set_theme(self: *Self, name: []const u8, text: []const u8) !void {
+    try self.themes.set(name, text);
+}
+
+/// The page gave its themes: the builtin themes when it gave none, the
+/// defaults of the controls, and the default scene.
+pub fn start(self: *Self) !void {
+    try self.themes.add_builtin();
+    self.cfg = Config.with_themes(.{}, &self.themes);
+    if (self.scene.windows.items.len == 0) try self.set_scene(presets.default_scene);
+    self.started = true;
+}
+
+/// The description of the controls, for the form of the page. The caller
+/// frees it.
+pub fn controls_json(self: *Self, gpa: Allocator) ![]u8 {
+    return state_zig.controls_json(gpa, &self.themes);
+}
+
+/// The values of the controls, as JSON.
+pub fn set_state(self: *Self, json: []const u8) !void {
+    const parsed = try Config.parse(self.gpa, json);
+    if (self.parsed) |p| p.deinit();
+    self.parsed = parsed;
+    self.cfg = parsed.value.with_themes(&self.themes);
+}
+
+/// The scene, as JSON. A bad text keeps the scene, and `scene_error` tells
+/// what is wrong.
+pub fn set_scene(self: *Self, json: []const u8) !void {
+    var err: []const u8 = "";
+    var err_buf: [256]u8 = undefined;
+    var scene = Scene.parse(self.gpa, json, &err, &err_buf) catch |e| switch (e) {
+        error.InvalidScene => {
+            try self.set_error(err);
+            return;
+        },
+        error.OutOfMemory => return e,
+    };
+    errdefer scene.deinit();
+    try self.set_error(null);
+    self.scene.deinit();
+    self.scene = scene;
+    // The pointer refers to the scene of before.
+    self.ps.drag = null;
+    self.ps.held = null;
+    self.ps.hover = null;
+}
+
+fn set_error(self: *Self, text: ?[]const u8) !void {
+    if (self.scene_error) |e| self.gpa.free(e);
+    self.scene_error = if (text) |t| try self.gpa.dupe(u8, t) else null;
+}
+
+/// The JSON of the scene, for the text box of the page. The caller frees
+/// it.
+pub fn scene_json(self: *Self, gpa: Allocator) ![]u8 {
+    return self.scene.stringify(gpa);
+}
+
+/// The scene of a preset. null: no such preset.
+pub fn preset(name: []const u8) ?[]const u8 {
+    return presets.get(name);
+}
+
+fn font_for(self: *Self, bold: bool) !*font_zig.Font {
+    return self.fonts.get(font_zig.px_of(self.cfg.font_size, self.cfg.scale), bold, self.cfg.font);
+}
+
+/// Draw the screen at the time `clock` (milliseconds, for the animation).
+/// Returns the canvas of the frame, valid until the next render.
+pub fn render(self: *Self, clock: i64) !*canvas_zig.Canvas {
+    _ = self.frame.reset(.retain_capacity);
+    const frame = self.frame.allocator();
+    const cfg = &self.cfg;
+    const font = try self.font_for(false);
+    const bold = try self.font_for(true);
+    const scale = @max(1, cfg.scale);
+    const canvas = try frame.create(canvas_zig.Canvas);
+    canvas.* = try canvas_zig.Canvas.init(frame, @divFloor(cfg.output_width * @as(i32, @intCast(scale)), 120), @divFloor(cfg.output_height * @as(i32, @intCast(scale)), 120), font);
+    self.last = .{
+        .frame = frame,
+        .cfg = cfg,
+        .sc = &self.scene,
+        .c = canvas,
+        .font = font,
+        .bold = bold,
+        .host = self.themes.get(cfg.host_theme_name()),
+        .sb = self.themes.get(cfg.sandbox_theme_name()),
+        .scale = scale,
+        .blink_on = if (cfg.animate) @mod(@divFloor(clock, 150), 2) == 0 else cfg.blink_on,
+        .clock = clock,
+        .bar_h = draw.bar_height(cfg, scale, font.height()),
+        .ps = &self.ps,
+    };
+    try draw.render(&self.last.?);
+    return canvas;
+}
+
+// The pointer, in physical pixels of the screen. Each function gives the
+// flags of pointer.Result.
+
+pub fn pointer_down(self: *Self, x: i32, y: i32, button: u32) u32 {
+    const ctx = &(self.last orelse return 0);
+    return pointer.down(ctx, &self.ps, x, y, button).flags();
+}
+
+pub fn pointer_move(self: *Self, x: i32, y: i32) u32 {
+    const ctx = &(self.last orelse return 0);
+    return pointer.move(ctx, &self.ps, x, y).flags();
+}
+
+pub fn pointer_up(self: *Self) u32 {
+    const ctx = &(self.last orelse return 0);
+    return pointer.up(ctx, &self.ps).flags();
+}
+
+pub fn pointer_leave(self: *Self) u32 {
+    return pointer.leave(&self.ps).flags();
+}
+
+pub fn pointer_dblclick(self: *Self, x: i32, y: i32) u32 {
+    const ctx = &(self.last orelse return 0);
+    return pointer.dblclick(ctx, &self.ps, x, y).flags();
+}
+
+pub fn cursor(self: *Self) pointer.Cursor {
+    const ctx = &(self.last orelse return .default);
+    return pointer.cursor(ctx, &self.ps);
+}
+
+/// The states of the pointer of the URL: `hover=...` and `drag=...` (refer
+/// to pointer.zig). Returns true when the state exists.
+pub fn demo(self: *Self, key: []const u8, spec: []const u8) bool {
+    const ctx = &(self.last orelse return false);
+    if (mem.eql(u8, key, "hover")) return pointer.demo_hover(ctx, &self.ps, spec);
+    if (mem.eql(u8, key, "drag")) return pointer.demo_drag(ctx, &self.ps, spec);
+    return false;
+}
+
+/// The inspector: the pixel at (`x`, `y`) of the screen, as JSON: the
+/// place, the color, the parts of kwm there (from the top), and the drop of
+/// a dragged tab. The caller frees it.
+pub fn inspect(self: *Self, gpa: Allocator, x: i32, y: i32) ![]u8 {
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    var s: std.json.Stringify = .{ .writer = &out.writer, .options = .{} };
+    self.write_inspect(&s, x, y) catch return error.OutOfMemory;
+    return out.toOwnedSlice();
+}
+
+fn write_inspect(self: *Self, s: *std.json.Stringify, x: i32, y: i32) !void {
+    try s.beginObject();
+    const ctx = &(self.last orelse {
+        try s.endObject();
+        return;
+    });
+    const c = ctx.c;
+    if (x < 0 or y < 0 or x >= c.width or y >= c.height) {
+        try s.endObject();
+        return;
+    }
+    try s.objectField("x");
+    try s.write(x);
+    try s.objectField("y");
+    try s.write(y);
+    try s.objectField("lx");
+    try s.write(ctx.p2l(x));
+    try s.objectField("ly");
+    try s.write(ctx.p2l(y));
+    var buf: [8]u8 = undefined;
+    try s.objectField("hex");
+    try s.write(std.fmt.bufPrint(&buf, "#{x:0>6}", .{c.color_at(x, y) >> 8}) catch unreachable);
+    var parts: std.ArrayListUnmanaged(*const canvas_zig.Region) = .empty;
+    defer parts.deinit(self.gpa);
+    try c.regions_at(x, y, &parts, self.gpa);
+    try s.objectField("parts");
+    try s.beginArray();
+    for (parts.items, 0..) |r, i| {
+        if (i >= 4) break;
+        try s.write(r.label);
+    }
+    try s.endArray();
+    if (parts.items.len > 0) {
+        const top = parts.items[0];
+        try s.objectField("in");
+        try s.beginArray();
+        try s.write(x - top.rect.x);
+        try s.write(y - top.rect.y);
+        try s.endArray();
+    }
+    if (self.ps.drag) |d| if (d.started and d.kind == .tab) {
+        try s.objectField("drop");
+        try s.write(describe_target(ctx, d));
+    };
+    try s.endObject();
+}
+
+fn describe_target(ctx: *draw.Ctx, d: pointer.Drag) []const u8 {
+    const t = d.target orelse return "?";
+    const name = struct {
+        fn of(c: *draw.Ctx, id: u32) []const u8 {
+            const win = c.sc.window_by_id(id) orelse return "?";
+            return draw.cgroup_of(c.cfg, win);
+        }
+    }.of;
+    return switch (t) {
+        .insert => |i| ctx.frame.dupe(u8, std.fmt.allocPrint(ctx.frame, "tab {d} of a pane of a host window of {s}", .{ i.index, name(ctx, i.win) }) catch "?") catch "?",
+        .split => |sp| std.fmt.allocPrint(ctx.frame, "a split: the tab at the {s} of the pane", .{draw.side_name(sp.direction)}) catch "?",
+        .stay => "the tab stays: it is alone in its pane",
+        .refused => |r| std.fmt.allocPrint(ctx.frame, "refused, {s} is not {s}", .{ name(ctx, r.win), name(ctx, d.src.win) }) catch "?",
+        .detach => "a new host window",
+    };
+}
+
+
+// The tests: the whole playground with the test font.
+
+/// The font of the tests lives as long as the tests: the fonts keep a
+/// pointer to it.
+var test_source: font_zig.TestSource = .{};
+
+fn test_playground() !Self {
+    var pg: Self = .init(testing.allocator, test_source.source());
+    try pg.start();
+    return pg;
+}
+
+test "render: the default scene draws the desktop, the windows, the bar and the notifications" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_state("{\"output_width\": 1280, \"output_height\": 720}");
+    const c = try pg.render(0);
+    try testing.expectEqual(@as(i32, 1280), c.width);
+    try testing.expectEqual(@as(i32, 720), c.height);
+    // The desktop color of the light theme.
+    try testing.expectEqual(@as(u32, 0x3a6ea5ff), c.color_at(1279, 719));
+    // The bar at the top: the bar color of the light theme.
+    try testing.expectEqual(@as(u32, 0xffffffff), c.color_at(1279, 0));
+    // A window: the client at (24, 64) has the window color.
+    try testing.expectEqual(@as(u32, 0xd4d0c8ff), c.color_at(30, 70));
+    // The regions name the parts: the title bar of the first window above
+    // its client, with a tab bar (three tabs).
+    var parts: std.ArrayListUnmanaged(*const canvas_zig.Region) = .empty;
+    defer parts.deinit(testing.allocator);
+    try c.regions_at(100, 64 - 10, &parts, testing.allocator);
+    try testing.expect(parts.items.len > 0);
+    // From the top: a tab, ..., the title bar of the window 0, the desktop.
+    try testing.expectEqualStrings("desktop", parts.items[parts.items.len - 1].label);
+    var has_tab = false;
+    var has_window = false;
+    for (parts.items) |r| {
+        if (mem.indexOf(u8, r.label, "tab ") != null) has_tab = true;
+        if (mem.indexOf(u8, r.label, "window 0") != null) has_window = true;
+    }
+    try testing.expect(has_tab and has_window);
+    // A host window with one tab has a tab bar of 23 px too (HW7).
+    const w2 = pg.scene.windows.items[2];
+    try testing.expectEqual(@as(i32, 23), draw.title_height(&pg.cfg, w2));
+    try testing.expectEqual(@as(i32, 23), draw.title_height(&pg.cfg, pg.scene.windows.items[0]));
+    // The inspector.
+    const json = try pg.inspect(testing.allocator, 30, 70);
+    defer testing.allocator.free(json);
+    try testing.expect(mem.indexOf(u8, json, "\"hex\":\"#d4d0c8\"") != null);
+    try testing.expect(mem.indexOf(u8, json, "client") != null);
+}
+
+test "pointer: a click selects a tab and focuses the window; a drag of a tab out of the bar detaches it" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    _ = try pg.render(0);
+    const c = pg.last.?.c;
+    // The region of the tab 0 of the window 0.
+    var tab0: ?canvas_zig.Rect = null;
+    var tab2: ?canvas_zig.Rect = null;
+    const win0 = pg.scene.windows.items[0];
+    for (c.regions.items) |r| {
+        const h = r.hit orelse continue;
+        if (h.kind == .tab and h.win == win0.id and h.tab == 0) tab0 = r.rect;
+        if (h.kind == .tab and h.win == win0.id and h.tab == 2) tab2 = r.rect;
+    }
+    try testing.expect(tab0 != null and tab2 != null);
+    // Focus another window first.
+    const w1 = pg.scene.windows.items[1];
+    pg.scene.focus_window(w1);
+    _ = try pg.render(0);
+    // A click on the tab 0 of the window 0.
+    const p0: pointer.Point = .{ .x = tab0.?.x + 4, .y = tab0.?.y + 4 };
+    _ = pg.pointer_down(p0.x, p0.y, 0);
+    const flags = pg.pointer_up();
+    try testing.expect(flags & 2 != 0);
+    try testing.expect(win0.focused);
+    try testing.expectEqual(@as(usize, 0), win0.tree.pane.active);
+    try testing.expectEqual(win0, pg.scene.windows.items[pg.scene.windows.items.len - 1]);
+    _ = try pg.render(0);
+    // A drag of the tab 2 to the desktop: a new window with that tab.
+    const windows_before = pg.scene.windows.items.len;
+    const p2: pointer.Point = .{ .x = tab2.?.x + 4, .y = tab2.?.y + 4 };
+    _ = pg.pointer_down(p2.x, p2.y, 0);
+    _ = pg.pointer_move(p2.x + 20, p2.y + 20);
+    // Below the windows, on the desktop.
+    _ = pg.pointer_move(700, 705);
+    try testing.expect(pg.ps.drag.?.started);
+    try testing.expectEqual(pointer.Target.detach, pg.ps.drag.?.target.?);
+    _ = pg.pointer_up();
+    try testing.expectEqual(windows_before + 1, pg.scene.windows.items.len);
+    try testing.expectEqual(@as(usize, 2), win0.tree.pane.tabs.items.len);
+    const nw = pg.scene.windows.items[pg.scene.windows.items.len - 1];
+    try testing.expectEqualStrings("htop", Scene.active_tab(nw).title);
+    try testing.expect(nw.focused);
+    // The scene goes back to JSON with the new window.
+    const json = try pg.scene_json(testing.allocator);
+    defer testing.allocator.free(json);
+    try testing.expect(mem.indexOf(u8, json, "\"title\": \"htop\"") != null);
+}
+
+test "pointer: a drag of the border resizes a window; a corner moves two edges" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    _ = try pg.render(0);
+    // The frame (the region of kind window) of the floating window 4.
+    const w4 = pg.scene.windows.items[4];
+    const frame = struct {
+        fn of(p: *Self, id: u32) ?canvas_zig.Rect {
+            var found: ?canvas_zig.Rect = null;
+            for (p.last.?.c.regions.items) |r| {
+                const h = r.hit orelse continue;
+                if (h.kind == .window and h.win == id) found = r.rect;
+            }
+            return found;
+        }
+    }.of;
+    var f = frame(&pg, w4.id).?;
+    const x0 = w4.x;
+    const y0 = w4.y;
+    const w0 = w4.w;
+    const h0 = w4.h;
+    // The right edge, 40 px to the right: wider, the left edge stays.
+    _ = pg.pointer_move(f.x + f.w - 1, f.y + @divFloor(f.h, 2));
+    try testing.expectEqual(pointer.Cursor.ew_resize, pg.cursor());
+    _ = pg.pointer_down(f.x + f.w - 1, f.y + @divFloor(f.h, 2), 0);
+    _ = pg.pointer_move(f.x + f.w - 1 + 40, f.y + @divFloor(f.h, 2));
+    _ = pg.pointer_up();
+    try testing.expectEqual(w0 + 40, w4.w);
+    try testing.expectEqual(x0, w4.x);
+    try testing.expectEqual(h0, w4.h);
+    // The top left corner, 10 px up and left: both edges move.
+    _ = try pg.render(0);
+    f = frame(&pg, w4.id).?;
+    _ = pg.pointer_move(f.x + 1, f.y + 1);
+    try testing.expectEqual(pointer.Cursor.nwse_resize, pg.cursor());
+    _ = pg.pointer_down(f.x + 1, f.y + 1, 0);
+    _ = pg.pointer_move(f.x + 1 - 10, f.y + 1 - 10);
+    _ = pg.pointer_up();
+    try testing.expectEqual(w0 + 50, w4.w);
+    try testing.expectEqual(x0 - 10, w4.x);
+    try testing.expectEqual(h0 + 10, w4.h);
+    try testing.expectEqual(y0 - 10, w4.y);
+    // The bottom edge far up: not below the minimum height (WS12).
+    _ = try pg.render(0);
+    f = frame(&pg, w4.id).?;
+    _ = pg.pointer_move(f.x + @divFloor(f.w, 2), f.y + f.h - 1);
+    try testing.expectEqual(pointer.Cursor.ns_resize, pg.cursor());
+    _ = pg.pointer_down(f.x + @divFloor(f.w, 2), f.y + f.h - 1, 0);
+    _ = pg.pointer_move(f.x + @divFloor(f.w, 2), f.y + f.h - 1 - 500);
+    _ = pg.pointer_up();
+    try testing.expectEqual(@as(i32, 100), w4.h);
+    try testing.expectEqual(y0 - 10, w4.y);
+    // The middle of the client is no border: no sizing pointer.
+    _ = try pg.render(0);
+    f = frame(&pg, w4.id).?;
+    _ = pg.pointer_move(f.x + @divFloor(f.w, 2), f.y + @divFloor(f.h, 2));
+    try testing.expectEqual(pointer.Cursor.default, pg.cursor());
+}
+
+test "demo: the hover of a tag and a drag from the URL" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    _ = try pg.render(0);
+    try testing.expect(pg.demo("hover", "tag:0"));
+    try testing.expect(pg.ps.hover != null);
+    try testing.expectEqual(pg.scene.windows.items[0].id, pg.ps.hover.?.win);
+    _ = try pg.render(0);
+    // The tooltip of the tag is on the screen.
+    var found = false;
+    for (pg.last.?.c.regions.items) |r| if (mem.eql(u8, r.label, "tooltip")) {
+        found = true;
+    };
+    try testing.expect(found);
+    try testing.expect(pg.demo("drag", "0:1@640,300"));
+    try testing.expect(pg.ps.drag.?.started);
+    try testing.expect(!pg.demo("drag", "9:1@640,300"));
+    try testing.expect(!pg.demo("hover", "tag:x"));
+}
+
+test "a bad scene keeps the scene and tells the error; the presets load" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_scene("{");
+    try testing.expect(pg.scene_error != null);
+    try testing.expect(pg.scene.windows.items.len > 0);
+    try pg.set_scene(preset("splits").?);
+    try testing.expect(pg.scene_error == null);
+    try testing.expect(pg.scene.windows.items[0].tree.* == .split);
+    _ = try pg.render(0);
+    try pg.set_scene(preset("splits-fullscreen").?);
+    _ = try pg.render(0);
+    try pg.set_scene(preset("fullscreen").?);
+    _ = try pg.render(0);
+    try testing.expect(preset("nope") == null);
+}

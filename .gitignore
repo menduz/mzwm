@@ -6,3 +6,8 @@ result
 
 # Local screenshots of a pressed close button (not made by the screenshots).
 screenshots/*pressed*.png
+
+# The fonts and the themes of the playground (playground/gen-assets.sh).
+/playground/assets.js
+# The wasm of the playground (zig build playground).
+/playground/kwm-wasm.js

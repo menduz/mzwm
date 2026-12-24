@@ -338,6 +338,54 @@ pub fn build(b: *std.Build) void {
     // command itself, like this: `zig build run -- arg1 arg2 etc`
     run_cmd.addPassthruArgs();
 
+    // The playground: the Zig of kwm in a browser (src/playground/). The
+    // files of src/kwm/ without Wayland objects compile to WebAssembly;
+    // `zig build playground` writes playground/kwm-wasm.js (the wasm as
+    // base64 in a script, so the page works from file://). A debug build:
+    // it compiles in a second without LLVM, and a panic has its message.
+    const playground_optimize = b.option(std.builtin.OptimizeMode, "playground-optimize", "the optimize mode of the wasm of the playground (debug: a fast build)") orelse .debug;
+    const playground_wasm = b.addExecutable(.{
+        .name = "kwm-playground",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/playground_wasm.zig"),
+            .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding }),
+            .optimize = playground_optimize,
+        }),
+    });
+    playground_wasm.entry = .disabled;
+    playground_wasm.rdynamic = true;
+    const embed = b.addExecutable(.{
+        .name = "embed-wasm",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/playground/embed.zig"),
+            .target = target,
+            .optimize = .ReleaseSafe,
+        }),
+        .use_llvm = use_llvm,
+        .use_lld = use_llvm,
+    });
+    const embed_run = b.addRunArtifact(embed);
+    embed_run.addFileArg(playground_wasm.getEmittedBin());
+    const wasm_js = embed_run.addOutputFileArg("kwm-wasm.js");
+    const playground_update = b.addUpdateSourceFiles();
+    playground_update.addCopyFileToSource(wasm_js, "playground/kwm-wasm.js");
+    const playground_step = b.step("playground", "Build the wasm of the playground into playground/kwm-wasm.js");
+    playground_step.dependOn(&playground_update.step);
+    // The page with its wasm in share/kwm/playground, for Nix.
+    const playground_install = b.step("playground-install", "Install the page of the playground with its wasm");
+    playground_install.dependOn(&b.addInstallFileWithDir(wasm_js, .prefix, "share/kwm/playground/kwm-wasm.js").step);
+    for ([_][]const u8{ "index.html", "playground.js", "playground.css", "README.md", "gen-assets.py", "gen-assets.sh" }) |f| {
+        playground_install.dependOn(&b.addInstallFileWithDir(b.path(b.fmt("playground/{s}", .{f})), .prefix, b.fmt("share/kwm/playground/{s}", .{f})).step);
+    }
+    const playground_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/playground.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    const run_playground_tests = b.addRunArtifact(playground_tests);
+
     const config_tests = b.addTest(.{ .root_module = config_mod });
     const run_config_tests = b.addRunArtifact(config_tests);
 
@@ -361,6 +409,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_config_tests.step);
     test_step.dependOn(&run_kwm_tests.step);
     test_step.dependOn(&run_exe_tests.step);
+    test_step.dependOn(&run_playground_tests.step);
 
     // Just like flags, top level steps are also listed in the `--help` menu.
     //

@@ -1,0 +1,202 @@
+//! The scenes of the playground: the presets of the page (`#preset=NAME`,
+//! and the list under the scene). scene.zig reads them.
+
+const std = @import("std");
+
+
+/// The scene of the preset `name`. null: no such preset.
+pub fn get(name: []const u8) ?[]const u8 {
+    if (std.mem.eql(u8, name, "default")) return default_scene;
+    if (std.mem.eql(u8, name, "fullscreen")) return fullscreen_scene;
+    if (std.mem.eql(u8, name, "splits")) return splits_scene;
+    if (std.mem.eql(u8, name, "splits-fullscreen")) return splits_fullscreen_scene;
+    return null;
+}
+
+
+/// Windows and host windows: a tiled window with server side decorations
+/// is a host window of its cgroup (its sandbox, or the host): the tag of
+/// the sandbox, then a tab for each window of the cgroup in it.
+pub const default_scene =
+    \\{
+    \\  "windows": [
+    \\    {
+    \\      "x": 24, "y": 64, "w": 560, "h": 330, "focused": true, "sandbox": true, "active": 2,
+    \\      "tabs": [
+    \\        {"title": "Workspace ~/code/kwm", "app": "ghostty", "content": ["$ zig build test", "All 412 tests passed."]},
+    \\        {"title": "menduz/kwm: a window manager for river — Brave", "app": "brave", "content": ["github.com/menduz/kwm"]},
+    \\        {
+    \\          "title": "htop", "app": "ghostty",
+    \\          "content": [
+    \\            "  PID USER   PRI  NI  VIRT   RES S CPU% MEM%   TIME+  Command",
+    \\            " 4120 usr     20   0  1.2G  210M S  2.0  1.3  0:42.11 ghostty",
+    \\            " 4388 usr     20   0  3.9G  812M S  0.7  5.1  1:03.52 brave",
+    \\            "",
+    \\            "The active tab: the focused window of the sandbox.",
+    \\            "Drag a tab: into a tab bar of the same sandbox to merge,",
+    \\            "elsewhere for a new host window. Double click: a new window."
+    \\          ]
+    \\        }
+    \\      ]
+    \\    },
+    \\    {
+    \\      "x": 24, "y": 436, "w": 560, "h": 240, "sandbox": {"name": "web", "color": "#7a3e9d"},
+    \\      "tabs": [
+    \\        {"title": "Inbox — Brave", "app": "brave", "content": ["Another sandbox: a tab of code cannot come here."]},
+    \\        {"title": "YouTube — Brave", "app": "brave", "content": []}
+    \\      ]
+    \\    },
+    \\    {
+    \\      "title": "nix build .#inmo", "app": "ghostty", "x": 612, "y": 64, "w": 230, "h": 160, "sandbox": true,
+    \\      "content": ["A window of code with one tab:", "a tab bar with the tag and", "its lone tab (drag it to merge)."]
+    \\    },
+    \\    {
+    \\      "title": "(client side decorations)", "app": "gtk", "x": 612, "y": 262, "w": 230, "h": 180, "decorations": "csd", "sandbox": true,
+    \\      "content": ["GTK draws its own frame.", "kwm shows the sandbox label."]
+    \\    },
+    \\    {
+    \\      "title": "Unlock Database - KeePassXC", "app": "keepassxc", "x": 600, "y": 480, "w": 250, "h": 190, "floating": true,
+    \\      "content": ["A floating window of the host:", "a host window too (drop a", "tab on its title bar)."]
+    \\    },
+    \\    {
+    \\      "title": "Preferences", "app": "keepassxc", "x": 880, "y": 480, "w": 240, "h": 190, "floating": true,
+    \\      "content": ["Another floating window:", "drag it by its title bar onto", "the one at the left to merge them."]
+    \\    }
+    \\  ],
+    \\  "notifications": [
+    \\    {
+    \\      "app": "Firefox", "summary": "Download complete", "body": "kwm-playground.tar.gz (2.4 MB) is in ~/Downloads.",
+    \\      "actions": ["Open", "Show in folder"], "icon": true, "timeout": 30000, "elapsed": 9000
+    \\    },
+    \\    {
+    \\      "app": "Claude Code", "summary": "Build done", "body": "The build of <b>inmo</b> is done. <u>12 files</u> changed.",
+    \\      "sandbox": true, "timeout": 30000, "elapsed": 21000
+    \\    },
+    \\    {"app": "rsync", "summary": "Copy", "body": "3 of 7 files", "progress": 42, "timeout": 0},
+    \\    {
+    \\      "app": "yubikey-touch-detector", "summary": "YubiKey", "body": "Touch the key to sign the commit.",
+    \\      "urgency": "critical", "icon": true, "timeout": 0
+    \\    },
+    \\    {"more": 3}
+    \\  ]
+    \\}
+;
+
+/// A workspace with one host window that fills the output (the monocle
+/// layout, or one window with smart_gaps): no border, no title bar, and
+/// the bar holds its tag and its tabs in place of the title.
+pub const fullscreen_scene =
+    \\{
+    \\  "windows": [
+    \\    {
+    \\      "maximized": true, "x": 24, "y": 64, "w": 560, "h": 330, "focused": true, "sandbox": true, "active": 0,
+    \\      "tabs": [
+    \\        {
+    \\          "title": "Workspace ~/code/kwm", "app": "ghostty",
+    \\          "content": [
+    \\            "$ zig build test",
+    \\            "All 412 tests passed.",
+    \\            "",
+    \\            "The host window fills the output (the monocle layout, or alone",
+    \\            "with smart_gaps): no border, no title bar. The bar holds the tag",
+    \\            "and the tabs in place of the title; the active tab is joined to",
+    \\            "the window. A tab dragged out of the bar gives a host window of",
+    \\            "the size of before, not maximized (a second maximized window",
+    \\            "would hide this one); the close button of the active tab closes it."
+    \\          ]
+    \\        },
+    \\        {"title": "menduz/kwm: a window manager for river — Brave", "app": "brave", "content": ["github.com/menduz/kwm"]},
+    \\        {"title": "htop", "app": "ghostty", "content": ["  PID USER   PRI  NI  VIRT   RES S CPU% MEM%   TIME+  Command", " 4120 usr     20   0  1.2G  210M S  2.0  1.3  0:42.11 ghostty"]},
+    \\        {"title": "~/code/kwm — Zed", "app": "zed", "content": ["src/kwm/tab_bar.zig"]}
+    \\      ]
+    \\    }
+    \\  ],
+    \\  "notifications": [
+    \\    {
+    \\      "app": "Claude Code", "summary": "Build done", "body": "The build of <b>inmo</b> is done. <u>12 files</u> changed.",
+    \\      "sandbox": true, "timeout": 30000, "elapsed": 21000
+    \\    }
+    \\  ]
+    \\}
+;
+
+/// A host window with panes: a terminal at the left, and at the right a
+/// browser above an editor. Drag a tab to an edge of a pane to split it.
+pub const splits_scene =
+    \\{
+    \\  "windows": [
+    \\    {
+    \\      "x": 24, "y": 64, "w": 780, "h": 440, "focused": true, "sandbox": true, "pane": 1,
+    \\      "tree": {
+    \\        "layout": "horizontal", "ratio": 0.5,
+    \\        "left": {
+    \\          "active": 0,
+    \\          "tabs": [
+    \\            {
+    \\              "title": "Workspace ~/code/kwm", "app": "ghostty",
+    \\              "content": [
+    \\                "$ zig build test",
+    \\                "All 412 tests passed.",
+    \\                "",
+    \\                "A host window with panes (a split tree, as the one",
+    \\                "of Ghostty). Drag a tab to an edge of a pane: it splits",
+    \\                "there; to the center: it joins the tabs of the pane.",
+    \\                "Drag the band between two panes to resize them."
+    \\              ]
+    \\            },
+    \\            {"title": "htop", "app": "ghostty", "content": ["  PID USER   PRI  NI  VIRT   RES S CPU% MEM%   TIME+  Command"]}
+    \\          ]
+    \\        },
+    \\        "right": {
+    \\          "layout": "vertical", "ratio": 0.55,
+    \\          "left": {
+    \\            "active": 0,
+    \\            "tabs": [{"title": "menduz/kwm: a window manager for river — Brave", "app": "brave", "content": ["github.com/menduz/kwm", "", "The focused pane: its row has the active colors."]}]
+    \\          },
+    \\          "right": {
+    \\            "active": 0,
+    \\            "tabs": [{"title": "~/code/kwm — Zed", "app": "zed", "content": ["src/kwm/split_tree.zig", "", "A lower pane: its row at its top,", "with its one tab."]}]
+    \\          }
+    \\        }
+    \\      }
+    \\    },
+    \\    {
+    \\      "title": "nix build .#inmo", "app": "ghostty", "x": 832, "y": 64, "w": 230, "h": 200, "sandbox": true,
+    \\      "content": ["A host window of code", "with one pane."]
+    \\    },
+    \\    {
+    \\      "x": 832, "y": 302, "w": 230, "h": 200, "sandbox": {"name": "web", "color": "#7a3e9d"},
+    \\      "tabs": [{"title": "Inbox — Brave", "app": "brave", "content": ["Another sandbox: a drop", "here is refused."]}, {"title": "Mail — Brave", "app": "brave", "content": []}]
+    \\    }
+    \\  ],
+    \\  "notifications": []
+    \\}
+;
+
+/// The host window with panes fills the output (the monocle layout): every
+/// pane keeps its row of tabs inside; the bar shows the title.
+pub const splits_fullscreen_scene =
+    \\{
+    \\  "windows": [
+    \\    {
+    \\      "maximized": true, "x": 24, "y": 64, "w": 780, "h": 440, "focused": true, "sandbox": true, "pane": 2,
+    \\      "tree": {
+    \\        "layout": "horizontal", "ratio": 0.5,
+    \\        "left": {
+    \\          "active": 0,
+    \\          "tabs": [
+    \\            {"title": "Workspace ~/code/kwm", "app": "ghostty", "content": ["$ zig build test", "All 412 tests passed.", "", "A maximized host window with panes: the rows", "stay inside the panes, and the bar shows the title."]},
+    \\            {"title": "htop", "app": "ghostty", "content": ["  PID USER   PRI  NI  VIRT   RES S CPU% MEM%   TIME+  Command"]}
+    \\          ]
+    \\        },
+    \\        "right": {
+    \\          "layout": "vertical", "ratio": 0.55,
+    \\          "left": {"active": 0, "tabs": [{"title": "menduz/kwm: a window manager for river — Brave", "app": "brave", "content": ["github.com/menduz/kwm"]}]},
+    \\          "right": {"active": 0, "tabs": [{"title": "~/code/kwm — Zed", "app": "zed", "content": ["src/kwm/split_tree.zig"]}]}
+    \\        }
+    \\      }
+    \\    }
+    \\  ],
+    \\  "notifications": []
+    \\}
+;
