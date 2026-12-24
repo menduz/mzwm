@@ -1,5 +1,5 @@
 (* The finding F01 and the edges of the decisions. Shipped.v is generated
-   from src/kwm/host.zig: the policy of the code. *)
+   from src/wm/host.zig: the policy of the code. *)
 From Stdlib Require Import Arith.PeanoNat Bool List Lia.
 Import ListNotations.
 From HostTabs Require Import Model Shipped Claims.

@@ -3,7 +3,7 @@
 //! time), as a JSON object, and the description of the controls for the
 //! page (`controls_json`): the page builds its form from it, so a new
 //! control is a change of this file only. The constants of the Zig files
-//! (decoration.zig, tab_bar.zig, notify_constants.zig) are not controls: a
+//! (decoration.zig, tab_bar.zig, notify/constants.zig) are not controls: a
 //! change of a constant is a change of the Zig, and `zig build playground`
 //! shows it.
 
@@ -12,7 +12,7 @@ const mem = std.mem;
 const testing = std.testing;
 const Allocator = mem.Allocator;
 
-const themerc = @import("../kwm/themerc.zig");
+const themerc = @import("lib").theme.themerc;
 const themes_zig = @import("themes.zig");
 
 

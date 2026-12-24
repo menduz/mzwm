@@ -32,7 +32,7 @@
 # With TEST_CGROUP_DIR and TEST_SANDBOX in the environment, the client writes
 # TEST_CGROUP_DIR/<pid>/cgroup before it connects: the cgroup of a process in
 # the sandbox TEST_SANDBOX, for the test hook KWM_TEST_SANDBOX_PROC of kwm
-# (refer to src/kwm/sandbox.zig).
+# (refer to src/lib/sandbox.zig).
 #
 # SIGUSR1 asks to be maximized, SIGUSR2 asks to be unmaximized. The client
 # stops at SIGTERM.

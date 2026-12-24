@@ -3,7 +3,7 @@
 The look of kwm in a browser: the desktop, windows with the raised border,
 the title bar and the sandbox label, host windows with tabs and panes, the
 bar, and the notifications. The Zig of kwm draws it: `zig build playground`
-compiles the files of `src/kwm/` without Wayland objects and
+compiles `src/lib/` (the module of kwm without Wayland objects) and
 `src/playground/` to WebAssembly, and the page shows the pixels. A change of
 a control at the left changes the screen at once; a change of a Zig file
 needs the build and a reload.
@@ -13,23 +13,27 @@ needs the build and a reload.
     playground/gen-assets.sh            # one time: fonts and themes
     firefox playground/index.html       # no server: file:// is good
 
-- The page has no copy of a function of kwm. `src/kwm/title_row.zig` draws
-  the title bar of a window, `tab_row.zig` the tab bar of a host window,
-  `border_strips.zig` the raised border, `palette.zig` gives the colors of
-  a theme, `themerc.zig` reads the themes, `tag_mark.zig` the mark of the
-  selected tag, and `notify_*.zig` the notifications: kwm draws with these
-  files, on pixman (`pixman_canvas.zig`); the playground draws with them on
+- The page has no copy of a function of kwm. In `src/lib/`,
+  `decoration/title_row.zig` draws the title bar of a window,
+  `tabs/tab_row.zig` the tab bar of a host window,
+  `decoration/border_strips.zig` the raised border, `theme/palette.zig`
+  gives the colors of a theme, `theme/themerc.zig` reads the themes,
+  `bar/tag_mark.zig` the mark of the selected tag, and `notify/` the
+  notifications: kwm draws with these files, on pixman
+  (`src/wm/render/pixman_canvas.zig`); the playground draws with them on
   its canvas (`src/playground/canvas.zig`). When the look of kwm changes,
   these files change, and the playground follows.
 - `src/playground/` is the part of the playground that kwm does not have:
   `scene.zig` (the windows and the notifications, and their JSON),
   `draw.zig` (the screen: the values of the scene to the files above, as
-  window.zig, bar.zig and notify_view.zig do in kwm), `pointer.zig` (the
+  window.zig, bar.zig and notify/view.zig do in kwm), `pointer.zig` (the
   hover, the clicks, the drags and the drops), `split_tree.zig` (the panes,
   a proposal: `HW14` to `HW20` of FEATURES.md), `state.zig` (the controls
   of the page; the page builds its form from it), `themes.zig`, `font.zig`
   and `canvas.zig`. `zig build test` runs their tests, with a font of
-  blocks; `src/playground_wasm.zig` is the wasm, `playground.js` the page.
+  blocks (`playground/test.sh` runs only them and those of `src/lib/`,
+  without the environment of kwm); `src/wasm/root.zig` is the wasm (the
+  functions of the page), `playground.js` the page.
 - The scene (the text box, and the presets of `src/playground/presets.zig`)
   has the windows and the notifications as JSON; the pointer changes it, and
   the text box follows. A host window has the tab bar with the tag also

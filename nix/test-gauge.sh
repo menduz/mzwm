@@ -1,7 +1,7 @@
 # Tests the gauge widget: two vertical bars (memory and CPU) at the right end
 # of the bar. The CPU bar has a column of one pixel for each core, or more
 # if there are fewer cores than the pixels of a glyph. Run it with the environment of `kwm-test-gauge` in tests.nix.
-# Refer to src/kwm/gauge.zig.
+# Refer to src/lib/widgets/gauge.zig.
 #
 # The bar of config.def.zon has the text color #a1a1a1, the tray icons of 16
 # pixels, and the background #0e1419. The border is the text color at 35% on

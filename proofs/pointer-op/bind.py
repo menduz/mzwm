@@ -17,7 +17,7 @@ from pathlib import Path
 
 root = Path(os.environ["PROOF_ROOT_KWM"])
 
-seat = (root / "src/kwm/seat.zig").read_text()
+seat = (root / "src/wm/seat.zig").read_text()
 at = seat.find(".op_delta => |data| {")
 if at < 0:
     sys.exit("seat.zig: the handler of op_delta not found: review Model.v, then update bind.py")
@@ -33,7 +33,7 @@ elif line.group(1) == BY_SEAT:
 else:
     sys.exit(f"seat.zig: op_delta takes its window in a shape bind.py does not read ({line.group(1)!r}): review Model.v, then update bind.py")
 
-window = (root / "src/kwm/window.zig").read_text()
+window = (root / "src/wm/window.zig").read_text()
 body = re.search(r"\npub fn destroy\(self: \*Self\) void \{\n(.*?)\n\}\n", window, re.S)
 if not body:
     sys.exit("window.zig: destroy not found: review Model.v, then update bind.py")

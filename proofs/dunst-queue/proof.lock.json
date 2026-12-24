@@ -1,5 +1,5 @@
 {
-  "because": "notify_queue.zig: the timeout of a displayed notification goes at the speed of its place (mark, rebase, Speed) and the pointer halts all of them; the decisions K01-K04 (replaces_id, the sound, step 5, Action) are unchanged. notify_view.zig: the title row, the frame and the timeout bar in the colors of the theme of the sandbox; menu_done (K06) is unchanged.",
+  "because": "src/ layout: the files of kwm moved into src/lib/ (the logic without Wayland objects, a Zig module with no imports) and src/wm/ (the client of river); the anchored functions are unchanged. notify_queue.zig is src/lib/notify/queue.zig, notify_bus.zig and notify_view.zig are src/wm/notify/bus.zig and src/wm/notify/view.zig, same text; bind_kwm.py reads the new paths.",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
     "dunst": "untracked",
@@ -15,9 +15,9 @@
     "dunst/src/settings_data.h": "126882b80087b0a3f9c30192dc005c923972d9fef2680cf23fde48b70e529218",
     "dunst/src/notification.h": "dcd294ffdeb9cb7bbff1ff59f3d59fb5b65fdebd15f3901829051951d7ea6db4",
     "dunst/src/dunst.h": "745f9bad123aaabcbecc9d3d4a1133f3408afa2e1814c51ffa820101c41aa70c",
-    "kwm/src/kwm/notify_queue.zig": "e6c6be402ec3f155fbf54117eec074649dc9a964021259c6160348deb159da4e",
-    "kwm/src/kwm/notify_bus.zig": "a14617be8483a41702512e4a88a468d53e1ebb825a0dec78ed43ca444ff1efe7",
-    "kwm/src/kwm/notify_view.zig": "ba8054077d0f4160e5e86bb13222acbf7b7266d66c0e55d4f7c3293c9df91003"
+    "kwm/src/lib/notify/queue.zig": "71a1e4faf2374e44e8a6631fa1836117b6560e7e6a21cdeacf922f6ad85bf87f",
+    "kwm/src/wm/notify/bus.zig": "54e653025fee1eb45b536f80a519f9c8dee29156d0560f34f24d3b9ecb7ac658",
+    "kwm/src/wm/notify/view.zig": "3a228a5ae0723388c94c2ebea59058c868b4abcc08ac45adb61c5f5516060519"
   },
   "claims": {
     "C01": {

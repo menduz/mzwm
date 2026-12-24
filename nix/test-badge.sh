@@ -2,7 +2,7 @@
 # a red fill, as high as the bar. With "blink", the widget changes between
 # the fill and the text of the bar on the background of the bar. The text
 # stays at the same place in the two phases. Run it with the environment of
-# `kwm-test-badge` in tests.nix. Refer to src/kwm/widget_class.zig.
+# `kwm-test-badge` in tests.nix. Refer to src/lib/widgets/class.zig.
 #
 # The bar of config.def.zon has the text color #a1a1a1 and the background
 # #0e1419. The critical color is #ff3333, the text of a badge #ffffff.

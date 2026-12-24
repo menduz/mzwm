@@ -3,7 +3,7 @@
 # tooltip, and a click on a line runs its command. The tooltip is above a
 # layer surface of the overlay layer (a notification). Run it with the
 # environment of `kwm-test-tooltip` in tests.nix. Refer to
-# src/kwm/tooltip_place.zig.
+# src/lib/bar/tooltip_place.zig.
 #
 # Usage: kwm-test-tooltip
 set -euo pipefail

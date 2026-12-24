@@ -10,7 +10,7 @@ const log = std.log.scoped(.config);
 const wayland = @import("wayland");
 const river = wayland.client.river;
 
-const kwm = @import("kwm");
+const kwm = @import("wm");
 
 const rule = @import("config/rule.zig");
 const constants = @import("config/constants.zig");
@@ -52,7 +52,7 @@ pub const Config = struct {
 
     /// The pointer over a window focuses it. In a workspace where all
     /// windows float, only a click focuses a window. Refer to
-    /// src/kwm/hover_focus.zig.
+    /// src/lib/focus/hover.zig.
     sloppy_focus: bool,
 
     /// No gap at the edges of the output when one tiled window fills it, and
@@ -69,7 +69,7 @@ pub const Config = struct {
 
     remember_floating_geometry: bool,
 
-    /// A window that the pointer moves. Refer to src/kwm/drag.zig.
+    /// A window that the pointer moves. Refer to src/lib/window/drag.zig.
     drag: struct {
         /// A tiled window that the pointer moves by its title bar becomes
         /// floating when the pointer goes farther than this distance from the
@@ -94,7 +94,7 @@ pub const Config = struct {
 
     /// A resize of a window by the user: from the border, with the
     /// pointer_resize binding, or with the resize binding. Refer to
-    /// src/kwm/border_resize.zig.
+    /// src/lib/window/border_resize.zig.
     resize: struct {
         /// The smallest size that a resize gives a window, in logical pixels,
         /// without the border and the title bar. A window that is smaller at
@@ -113,24 +113,24 @@ pub const Config = struct {
     /// A title bar on each window with server side decorations that is not
     /// maximized or fullscreen, as the caption of win-classic-theme: the title
     /// and a close button. kwm always tries server side decorations. Refer to
-    /// src/kwm/decoration.zig.
+    /// src/lib/decoration.zig.
     title_bar: bool = true,
     /// The icon of the program at the left of the title bar, as in the
     /// caption of Windows 2000. The bar finds it as for `bar.title.icon`.
-    /// Refer to src/kwm/icons.zig.
+    /// Refer to src/wm/icons.zig.
     title_bar_icon: bool = true,
     /// The command that asks to kill the process of a window that does not
     /// close: a click on the close button 2 seconds after the close request.
     /// It gets the rows "Kill it" and "Cancel" on its standard input, and
     /// writes the index of the row. "{title}" is "<title> does not close".
-    /// Refer to src/kwm/force_close.zig.
+    /// Refer to src/lib/window/force_close.zig.
     kill_prompt: []const []const u8 = &.{ "rofi", "-dmenu", "-i", "-no-custom", "-format", "i", "-p", "{title}" },
 
     /// A band at the bottom of the focused output, from the left edge to the
     /// right edge, while the Super key stays down for `delay` milliseconds.
     /// Super up removes it. A key binding before that stops it until the
     /// next press of Super. Only in the default mode. Refer to
-    /// src/kwm/overlay.zig and super_hold.zig.
+    /// src/wm/overlay.zig and super_hold.zig.
     ///
     /// kwm runs `command` in a pseudo terminal with the width of the output
     /// and `max_height` of its height, and draws the text of the terminal
@@ -229,7 +229,7 @@ pub const Config = struct {
         /// bar) shows the capabilities and the processes of the sandbox
         /// (`sandbox ps NAME`), and the mounts while Alt is down; a click on
         /// the label moves it to the other corner. Refer to
-        /// src/kwm/sandbox_info.zig.
+        /// src/wm/sandbox_info.zig.
         label: bool = true,
     } = .{},
 
@@ -240,7 +240,7 @@ pub const Config = struct {
     /// window that had the focus last. A drag of a tab out of the tab bar
     /// gives it a host window of its own; a drop on the tab bar of a host
     /// window of the same sandbox makes it a tab of that one. The bar is as
-    /// tall as the title bar of a host window. Refer to src/kwm/host.zig,
+    /// tall as the title bar of a host window. Refer to src/wm/host.zig,
     /// tabs.zig and tab_bar.zig.
     tabs: struct {
         enabled: bool = true,
@@ -252,7 +252,7 @@ pub const Config = struct {
     /// The layouts of cycle_layout and of the menu of the selected tag in the
     /// bar, in this order. The other layouts stay: switch_layout,
     /// default_layout and the rules can select them. Refer to
-    /// src/kwm/layout_cycle.zig.
+    /// src/lib/layout/cycle.zig.
     cycle_layouts: []const kwm.Layout.Type = &.{ .tile, .centered_master, .float, .monocle },
 
     bindings: struct {
@@ -282,7 +282,7 @@ pub const Config = struct {
     output_rules: []const rule.Output,
 };
 
-/// The colors of a raised border. Refer to src/kwm/palette.zig.
+/// The colors of a raised border. Refer to src/lib/theme/palette.zig.
 pub const Bevel = kwm.palette.Bevel;
 
 pub const default: Config = @import("default_config");

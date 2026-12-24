@@ -20,7 +20,7 @@ const mem = std.mem;
 const testing = std.testing;
 const Allocator = mem.Allocator;
 
-const themerc = @import("../kwm/themerc.zig");
+const themerc = @import("lib").theme.themerc;
 
 
 pub const Tab = struct {

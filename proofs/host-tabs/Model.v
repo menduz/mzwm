@@ -1,5 +1,5 @@
-(* The tabs of the host windows of kwm: the rules of src/kwm/tabs.zig and
-   their application to the windows in src/kwm/host.zig. A window is a nat; a
+(* The tabs of the host windows of kwm: the rules of src/lib/tabs.zig and
+   their application to the windows in src/wm/host.zig. A window is a nat; a
    tag mask is a nat, one value: the tags of a window, and a host window
    shows when its tags are the current ones. The outputs, the geometry, the
    order of the focus stack and the drawing are not in the model (proof.json,

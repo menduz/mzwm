@@ -7,56 +7,56 @@
     [
       "S01",
       "kwm",
-      "src/kwm/seat.zig",
+      "src/wm/seat.zig",
       "pub fn op_start(",
       "op_start_pointer: the operation starts"
     ],
     [
       "S02",
       "kwm",
-      "src/kwm/seat.zig",
+      "src/wm/seat.zig",
       "pub fn op_end(self: *Self) void {",
       "op_end: the operation ends, in a manage sequence"
     ],
     [
       "S03",
       "kwm",
-      "src/kwm/seat.zig",
+      "src/wm/seat.zig",
       ".op_delta => |data| {",
       "The handler of op_delta: the window it acts on (bind.py reads it)"
     ],
     [
       "S04",
       "kwm",
-      "src/kwm/seat.zig",
+      "src/wm/seat.zig",
       ".op_release => {",
       "The handler of op_release: the .stop of the window"
     ],
     [
       "S05",
       "kwm",
-      "src/kwm/seat.zig",
+      "src/wm/seat.zig",
       "pub fn manage(self: *Self) void {",
       "The manage sequence of the seat: a press starts, a cancel ends"
     ],
     [
       "W01",
       "kwm",
-      "src/kwm/window.zig",
+      "src/wm/window.zig",
       "pub fn destroy(self: *Self) void {",
       "The close of a window: F01 kept its operation (bind.py reads it)"
     ],
     [
       "W02",
       "kwm",
-      "src/kwm/window.zig",
+      "src/wm/window.zig",
       ".move => |state| {",
       "The .start and .stop events of a move: op_start and op_end"
     ],
     [
       "S06",
       "kwm",
-      "src/kwm/seat.zig",
+      "src/wm/seat.zig",
       "pub fn op_cancel(",
       "The close of the window of the operation cancels it: op_end in the next manage sequence"
     ]
@@ -288,13 +288,13 @@
     },
     {
       "why": "op_delta takes the focused window again: Shipped.v changes, and shipped_policy must change with it",
-      "in": "kwm:src/kwm/seat.zig",
+      "in": "kwm:src/wm/seat.zig",
       "find": "const window = seat.op.window orelse {",
       "replace": "const window = ctx.focused_window().?; if (false) {"
     },
     {
       "why": "the close of a window no longer cancels its operation",
-      "in": "kwm:src/kwm/window.zig",
+      "in": "kwm:src/wm/window.zig",
       "find": "            seat.op_cancel(self);\n",
       "replace": ""
     }

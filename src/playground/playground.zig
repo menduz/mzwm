@@ -1,5 +1,5 @@
 //! The playground: the themes, the fonts, the controls, the scene, the
-//! pointer and the frame together. src/playground_wasm.zig gives its
+//! pointer and the frame together. src/wasm/root.zig gives its
 //! functions to the page; the tests run it with the test font.
 
 const Self = @This();

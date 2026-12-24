@@ -1,5 +1,5 @@
 # Tests a resize of a window from its border. Run it with the environment of
-# `kwm-test-border-resize` in tests.nix. Refer to src/kwm/border_resize.zig.
+# `kwm-test-border-resize` in tests.nix. Refer to src/lib/window/border_resize.zig.
 #
 # - A drag of the edge of a tiled window that faces the next column changes
 #   the widths of the two columns (the mfact of the layout).

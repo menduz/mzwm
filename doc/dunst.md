@@ -43,7 +43,7 @@ Each item has an ID (`F-…`).
 
 ## 1. The constants
 
-In one Zig file without Wayland objects (`notify_constants.zig`). "nix-config"
+In one Zig file without Wayland objects (`notify/constants.zig`). "nix-config"
 is the value of `modules/notifications.nix`; "dunst" is the default of dunst,
 because nix-config gives none.
 
@@ -144,7 +144,7 @@ A critical notification flashes as a widget of the bar with the classes
 `blink` and `badge`: with the same colors (`bar.widget_colors` of the
 configuration of kwm) and at the same time (the timer of `widgets.zig`,
 150 ms for each phase); in the phase off it has the colors of a low or a
-normal notification (`notify_colors.zig`). The first time the pointer is on
+normal notification (`notify/colors.zig`). The first time the pointer is on
 it, it stops to flash for ever: the colors of a low or a normal
 notification. A replace is a new notification
 and flashes again, as its sound plays again. dunst does not flash.
@@ -450,7 +450,7 @@ From `draw.c` of dunst, with the constants of section 1.2.
   24 px from the top (below the bar), each next one 4 px below the one before.
 - 420 px wide; as high as the title bar + the content + 2 × 12 px (+ the
   buttons and 12 px), at most 300 px.
-- The frame of a palette window of Windows, 2 px (`notify_frame.zig`): the
+- The frame of a palette window of Windows, 2 px (`notify/frame.zig`): the
   window border of Windows in the window colors of section 1.3, without an
   outline: a raised outer edge (face at the top and the left, frame at the
   bottom and the right) and a raised inner edge (highlight at the top and
@@ -480,7 +480,7 @@ From `draw.c` of dunst, with the constants of section 1.2.
   text are centered in the height between the title row and the progress
   bar and the buttons.
 - The progress bar: the progress bar of win-classic-theme, as a text box
-  (`notify_progress.zig`). 392 px wide (the width less 2 × (2 + 12)), 18 px
+  (`notify/progress.zig`). 392 px wide (the width less 2 × (2 + 12)), 18 px
   high, 12 px above the timeout bar (or above the buttons). A sunken edge of
   2 px in the 3D edges of the theme: the shadow at the top and the
   left, the highlight at the bottom and the right; inside it, the frame at
@@ -542,12 +542,12 @@ window does not hold them: they show above it (the overlay layer).
   notification, the label in the text color (section 1.3). A
   notification with only the action `default`, or with more than 16
   actions, has no buttons; after `NotificationClosed` the buttons go
-  (`notify_buttons.zig`, `notify_queue.zig:button_count`). dunst has no
+  (`notify/buttons.zig`, `notify/queue.zig:button_count`). dunst has no
   buttons: it shows `(A)` and the menu.
 - A left click on a button invokes its action, then closes the
   notification.
 - A left click on the body of a notification with buttons
-  (`notify_queue.zig:click_choice`): the action `default`; else one URL
+  (`notify/queue.zig:click_choice`): the action `default`; else one URL
   opens with `xdg-open`, more than one: the menu; else only close.
 - The action of a notification without buttons, and the control method
   `Action` (`notification.c:notification_do_action`): the action with the
@@ -557,7 +557,7 @@ window does not hold them: they show above it (the overlay layer).
 - dunst opens the menu with `/usr/bin/dmenu -p dunst` (the default; nix-config
   gives none), which NixOS does not have: today the menu does not open, and a
   left click on a notification with more than one action only closes it.
-  kwm shows the menu as the menu of a tray item (`tray_menu.zig`), one line
+  kwm shows the menu as the menu of a tray item (`tray/menu.zig`), one line
   per action label, then the URLs.
 - The menu holds no lock on the notifications (D-6): when the user selects a
   line, kwm checks that the notification is still there.
@@ -661,11 +661,11 @@ What kwm does better than dunst because it is the window manager:
 
 The order of the work:
 
-1. `notify_constants.zig` (section 1) and the queues as a Zig file without
-   Wayland objects (`notify_queue.zig`), with zig tests for section 4 and the
+1. `notify/constants.zig` (section 1) and the queues as a Zig file without
+   Wayland objects (`notify/queue.zig`), with zig tests for section 4 and the
    repairs of D-1, D-2, D-4, D-6, D-7. Bind `proofs/dunst-queue/` to it, so
    the claims check kwm too.
-2. The server on the bus of the tray (`notify_bus.zig`): section 3 and the
+2. The server on the bus of the tray (`notify/bus.zig`): section 3 and the
    name in the queue (F-2.1).
 3. The surfaces (section 7) with the sandbox tag (1.3.1), the icons (8) and
    the pointer (10).

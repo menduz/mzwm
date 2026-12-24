@@ -47,7 +47,7 @@ close a
 # Brave: a tab goes from window a into window b. The tab is a drag from a, and
 # a closes after the drop. During the drag, the pointer over b gives b the
 # focus of river (sloppy_focus), but wlroots drops the keyboard enter. Refer to
-# src/kwm/refocus.zig.
+# src/lib/focus/refocus.zig.
 open a --drag
 expect_state a " activated=1 keyboard=1 " "the window with the tab has the focus"
 open b
@@ -76,7 +76,7 @@ expect_state a " activated=1 keyboard=1 " "after a close of the floating window,
 close a
 
 # All windows float: the pointer over a window does not focus it, a click
-# does. Refer to src/kwm/hover_focus.zig. In the float layout, the windows
+# does. Refer to src/lib/focus/hover.zig. In the float layout, the windows
 # stay where the tile layout put them. The pointer waits on the bar.
 input move 640 5
 open a

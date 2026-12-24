@@ -204,42 +204,42 @@
     [
       "K01",
       "kwm",
-      "src/kwm/notify_queue.zig",
+      "src/lib/notify/queue.zig",
       "pub fn notify(self: *Queue, req: Request, now: i64, wall: i64) !u32 {",
       "kwm: an unknown replaces_id moves the counter and removes the history entry (D-1)"
     ],
     [
       "K02",
       "kwm",
-      "src/kwm/notify_queue.zig",
+      "src/lib/notify/queue.zig",
       "fn play(self: *Queue, n: *Notification) void {",
       "kwm: the sound plays once per notification (D-4)"
     ],
     [
       "K03",
       "kwm",
-      "src/kwm/notify_queue.zig",
+      "src/lib/notify/queue.zig",
       "pub fn update(self: *Queue, now: i64) void {",
       "kwm: the steps of an update; step 5 after the pause (D-2)"
     ],
     [
       "K04",
       "kwm",
-      "src/kwm/notify_queue.zig",
+      "src/lib/notify/queue.zig",
       "pub fn displayed_at(self: *const Queue, position: usize) ?*Notification {",
       "kwm: the position of Action in the displayed list (D-7)"
     ],
     [
       "K05",
       "kwm",
-      "src/kwm/notify_bus.zig",
+      "src/wm/notify/bus.zig",
       "const n = q.displayed_at(position) orelse {",
       "kwm: Action refuses a position without a displayed notification"
     ],
     [
       "K06",
       "kwm",
-      "src/kwm/notify_view.zig",
+      "src/wm/notify/view.zig",
       "fn menu_done(id: u32, row: ?usize) void {",
       "kwm: the menu of the actions holds no lock (D-6)"
     ]
@@ -428,8 +428,8 @@
         "A04"
       ],
       "counterexample": "Findings.unknown_id_collides",
-      "repair": "After an unknown replaces_id, set the counter to max(counter, replaces_id) and remove a history entry with that ID (kwm: notify_queue.zig).",
-      "test": "unknown replaces_id: the next new ID is above it, and close keeps one notification per ID (zig test of notify_queue.zig)",
+      "repair": "After an unknown replaces_id, set the counter to max(counter, replaces_id) and remove a history entry with that ID (kwm: notify/queue.zig).",
+      "test": "unknown replaces_id: the next new ID is above it, and close keeps one notification per ID (zig test of notify/queue.zig)",
       "claim": "C01"
     },
     {
@@ -612,19 +612,19 @@
     },
     {
       "why": "kwm forgets to move the counter after an unknown replaces_id (D-1)",
-      "in": "kwm:src/kwm/notify_queue.zig",
+      "in": "kwm:src/lib/notify/queue.zig",
       "find": "            self.next_id = @max(self.next_id, id);\n",
       "replace": ""
     },
     {
       "why": "kwm plays the sound at each display (D-4)",
-      "in": "kwm:src/kwm/notify_queue.zig",
+      "in": "kwm:src/lib/notify/queue.zig",
       "find": "        if (n.sounded) return;\n",
       "replace": ""
     },
     {
       "why": "kwm checks Action against the waiting list (D-7)",
-      "in": "kwm:src/kwm/notify_queue.zig",
+      "in": "kwm:src/lib/notify/queue.zig",
       "find": "return if (position < self.displayed.items.len) self.displayed.items[position] else null;",
       "replace": "return if (position < self.waiting.items.len) self.displayed.items[position] else null;"
     }

@@ -8,8 +8,8 @@
 #   playground/build.sh              # a debug wasm (the default)
 #   playground/build.sh -Dplayground-optimize=small
 #
-# `zig test src/playground.zig` runs the tests of the playground without
-# this environment.
+# `playground/test.sh` runs the tests of the playground and of src/lib/
+# without this environment.
 set -euo pipefail
 
 kwm=$(cd "$(dirname "$0")/.." && pwd)

@@ -6,7 +6,7 @@ const log = std.log.scoped(.output_rule);
 const wayland = @import("wayland");
 const river = wayland.client.river;
 
-const kwm = @import("kwm");
+const kwm = @import("wm");
 
 const meta = @import("../meta.zig");
 const Pattern = @import("pattern.zig");

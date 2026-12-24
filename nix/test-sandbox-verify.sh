@@ -1,6 +1,6 @@
 # Tests that kwm verifies the sandbox of a window with two sources: the
 # cgroup of the client and its Wayland security context. Refer to
-# src/kwm/sandbox.zig. Run it with the environment of
+# src/lib/sandbox.zig. Run it with the environment of
 # `kwm-test-sandbox-verify` in tests.nix.
 #
 # In the test, all processes have the cgroup of the test: no sandbox slice.

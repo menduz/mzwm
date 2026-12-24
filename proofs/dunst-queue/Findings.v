@@ -134,6 +134,6 @@ Proof.
   vm_compute. repeat split.
 Qed.
 
-(* kwm (src/kwm/notify_*.zig, read by bind_kwm.py) has the repaired policy. *)
+(* kwm (src/lib/notify/queue.zig and src/wm/notify/, read by bind_kwm.py) has the repaired policy. *)
 Example kwm_is_repaired : kwm = repaired.
 Proof. reflexivity. Qed.

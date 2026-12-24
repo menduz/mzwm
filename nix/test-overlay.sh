@@ -3,7 +3,7 @@
 # `kwm bindings`. Shift down with Super gives only the bindings with Super
 # and Shift, a lower band. Super up removes it. A key binding before the
 # delay stops it. Run it with the environment of `kwm-test-overlay` in tests.nix. Refer
-# to src/kwm/overlay.zig and super_hold.zig.
+# to src/wm/overlay.zig and super_hold.zig.
 #
 # With TEST_SCREENSHOT set, the test copies the screenshot of the band to
 # that file.

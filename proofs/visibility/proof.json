@@ -1,5 +1,5 @@
 {
-  "scope": "The visibility of a window of kwm (is_visible_in and shows_in_host of src/kwm/window.zig) with the rules that put a window in a host window (tabs.hosted) and the two rules of FEATURES.md HW1 and HW11 that the code does not have yet: a sticky window is never in a host window, and a swallowed window leaves its host window (the swallower takes its tab, in its place; the end of the swallow puts it back after the swallower). The join of a new window (proofs/host-tabs), the order of the focus stack, the outputs, the floating state and the geometry are left out.",
+  "scope": "The visibility of a window of kwm (is_visible_in and shows_in_host of src/wm/window.zig) with the rules that put a window in a host window (tabs.hosted) and the two rules of FEATURES.md HW1 and HW11 that the code does not have yet: a sticky window is never in a host window, and a swallowed window leaves its host window (the swallower takes its tab, in its place; the end of the swallow puts it back after the swallower). The join of a new window (proofs/host-tabs), the order of the focus stack, the outputs, the floating state and the geometry are left out.",
   "roots": {
     "kwm": "../.."
   },
@@ -7,63 +7,63 @@
     [
       "T01",
       "kwm",
-      "src/kwm/tabs.zig",
+      "src/lib/tabs.zig",
       "pub fn hosted(c: Candidate) bool {",
       "Which windows are in a host window; F01: no look at the sticky state"
     ],
     [
       "T02",
       "kwm",
-      "src/kwm/tabs.zig",
+      "src/lib/tabs.zig",
       "pub const Candidate = struct {",
       "The values that hosted reads; the repair of F01 adds sticky"
     ],
     [
       "W01",
       "kwm",
-      "src/kwm/window.zig",
+      "src/wm/window.zig",
       "pub fn is_visible_in(self: *Self, output: *Output) bool {",
       "The visibility: the tags or sticky, not swallowed, the active tab"
     ],
     [
       "W02",
       "kwm",
-      "src/kwm/window.zig",
+      "src/wm/window.zig",
       "pub fn shows_in_host(self: *const Self) bool {",
       "A hidden tab does not show"
     ],
     [
       "W03",
       "kwm",
-      "src/kwm/window.zig",
+      "src/wm/window.zig",
       "fn host_candidate(self: *const Self) tabs_zig.Candidate {",
       "The values of a window for tabs.hosted"
     ],
     [
       "W04",
       "kwm",
-      "src/kwm/window.zig",
+      "src/wm/window.zig",
       "pub fn toggle_sticky(self: *Self) void {",
       "F01: the sticky state changes without a change of the host window"
     ],
     [
       "W05",
       "kwm",
-      "src/kwm/window.zig",
+      "src/wm/window.zig",
       "fn swallow(self: *Self, window: *Self) void {",
       "F02: the swallow leaves the host window alone (bind.py reads it)"
     ],
     [
       "W06",
       "kwm",
-      "src/kwm/window.zig",
+      "src/wm/window.zig",
       "fn unswallow(self: *Self) void {",
       "The end of a swallow: the terminal comes back after the swallower"
     ],
     [
       "W07",
       "kwm",
-      "src/kwm/window.zig",
+      "src/wm/window.zig",
       "pub fn update_host(self: *Self, mode: HostMode) void {",
       "The window leaves its host window when it cannot be in one; the repairs hook here"
     ]
@@ -275,7 +275,7 @@
   "mutants": [
     {
       "why": "the repair of F01 lands without a review of the model: Shipped.v changes, and shipped_policy and the counterexamples must change with it",
-      "in": "kwm:src/kwm/tabs.zig",
+      "in": "kwm:src/lib/tabs.zig",
       "find": "return c.ssd and c.sandbox and !c.warning;",
       "replace": "return c.ssd and c.sandbox and !c.warning and !c.sticky;"
     },

@@ -1,5 +1,5 @@
 # Tests a drag of a window by its title bar. Run it with the environment of
-# `kwm-test-drag` in tests.nix. Refer to src/kwm/drag.zig.
+# `kwm-test-drag` in tests.nix. Refer to src/lib/window/drag.zig.
 #
 # - A tiled window stays tiled until the pointer goes farther than 32 pixels
 #   (drag.float_distance). Then it floats, with its size in the layout.
@@ -10,7 +10,7 @@
 #   placeholder shows the place of the window.
 # - When the stack has windows, a new master window adds one master window.
 # - When a master window closes and the master area has more than one
-#   window, the master area gets one window less (src/kwm/nmaster.zig).
+#   window, the master area gets one window less (src/lib/layout/nmaster.zig).
 # - A drag of the title of a window in the bar (the window fills the output)
 #   makes the window floating, with two thirds of the area, under the pointer.
 #   A window that draws its own title bar keeps its size, under the pointer.
@@ -199,7 +199,7 @@ expect_state b " tiled=1 .* width=$stack_width " "one master window: b stays in 
 
 # nmaster above the other tiled windows: Super+Shift+H makes c and b two
 # master windows in one column. c floats, and b is alone. A drop at an edge
-# still gives c the side of the edge (src/kwm/nmaster.zig, for_drop).
+# still gives c the side of the edge (src/lib/layout/nmaster.zig, for_drop).
 more_masters() {
   input key 125 down
   input key 42 down

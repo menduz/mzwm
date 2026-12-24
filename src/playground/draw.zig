@@ -3,10 +3,10 @@
 //! tab_row.zig, the panes of split_tree.zig, the label of the sandbox), the
 //! bar (the tags with tag_mark.zig, the widgets as an approximation, the
 //! title or the tabs of the focused window), the notifications (the files
-//! notify_*.zig, as notify_view.zig draws them) and the overlay of the
-//! pointer (a dragged tab and its drop, a tooltip). The files of src/kwm/
+//! notify_*.zig, as notify/view.zig draws them) and the overlay of the
+//! pointer (a dragged tab and its drop, a tooltip). The files of src/lib/
 //! give the pixels; this file gives them the values of the scene and of the
-//! controls, as window.zig, bar.zig and notify_view.zig do in kwm.
+//! controls, as window.zig, bar.zig and notify/view.zig do in src/wm/.
 //!
 //! The coordinates of the scene are logical pixels; the canvas has physical
 //! pixels (`l2p`). The regions of the canvas name each part for the
@@ -16,20 +16,20 @@ const std = @import("std");
 const mem = std.mem;
 const Allocator = mem.Allocator;
 
-const decoration = @import("../kwm/decoration.zig");
-const tab_bar = @import("../kwm/tab_bar.zig");
-const tab_row = @import("../kwm/tab_row.zig");
-const title_row = @import("../kwm/title_row.zig");
-const palette = @import("../kwm/palette.zig");
-const border_strips = @import("../kwm/border_strips.zig");
-const sandbox = @import("../kwm/sandbox.zig");
-const tag_mark = @import("../kwm/tag_mark.zig");
-const notify_constants = @import("../kwm/notify_constants.zig");
-const notify_colors = @import("../kwm/notify_colors.zig");
-const notify_frame = @import("../kwm/notify_frame.zig");
-const notify_buttons = @import("../kwm/notify_buttons.zig");
-const notify_progress = @import("../kwm/notify_progress.zig");
-const notify_text = @import("../kwm/notify_text.zig");
+const decoration = @import("lib").decoration;
+const tab_bar = @import("lib").tabs.tab_bar;
+const tab_row = @import("lib").tabs.tab_row;
+const title_row = @import("lib").decoration.title_row;
+const palette = @import("lib").theme.palette;
+const border_strips = @import("lib").decoration.border_strips;
+const sandbox = @import("lib").sandbox;
+const tag_mark = @import("lib").bar.tag_mark;
+const notify_constants = @import("lib").notify.constants;
+const notify_colors = @import("lib").notify.colors;
+const notify_frame = @import("lib").notify.frame;
+const notify_buttons = @import("lib").notify.buttons;
+const notify_progress = @import("lib").notify.progress;
+const notify_text = @import("lib").notify.text;
 
 const scene_zig = @import("scene.zig");
 const split_tree = @import("split_tree.zig");
@@ -80,7 +80,7 @@ pub const Ctx = struct {
         return @intCast(@max(1, self.scale / 120));
     }
 
-    /// notify_view.zig: px().
+    /// notify/view.zig: px().
     pub fn px(self: *const Ctx, v: i32) i32 {
         return @max(1, self.l2p(v));
     }
@@ -867,7 +867,7 @@ const Fonts = struct {
     }
 };
 
-/// notify_view.zig: draw(). Returns the logical height.
+/// notify/view.zig: draw(). Returns the logical height.
 fn draw_notification(ctx: *Ctx, n: *const scene_zig.Notification, index: usize, y_logical: i32) !i32 {
     const c = ctx.c;
     const cfg = ctx.cfg;

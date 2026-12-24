@@ -1,7 +1,7 @@
 # Tests the collapsed tray (tray.collapse): the bar shows only the items with
 # a symbolic icon and the items that need attention, and all items while the
 # pointer is on the tray. Run it with the environment of `kwm-test-tray` in
-# tests.nix. Refer to src/kwm/tray_collapse.zig.
+# tests.nix. Refer to src/lib/tray/collapse.zig.
 #
 # The items of test-tray.py have the icons of a small hicolor theme in the
 # home of the test: a symbolic square (drawn in the color of the text,
@@ -14,7 +14,7 @@ TEST_NAME=tray
 
 # config.def.zon with the collapsed tray and the hicolor icon theme, and a
 # script widget at the right of the clock: the symbolic icon "playsym" with
-# the class "accent" (refer to src/kwm/widgets/script.zig). The script waits
+# the class "accent" (refer to src/wm/widgets/script.zig). The script waits
 # for the icon theme below: kwm reads the icon theme at the first icon.
 TEST_KWM_CONFIG=$(sed -e 's/\.collapse = false,/.collapse = true,/' \
   -e 's/\.icon_theme = "Adwaita",/.icon_theme = "hicolor",/' \

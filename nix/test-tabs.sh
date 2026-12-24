@@ -1,6 +1,6 @@
 # Tests the host windows of kwm: the tiled windows of a sandbox on the same
 # tags share one window in the layout, with a tab for each of them in its
-# title bar; only the active tab shows. Refer to src/kwm/host.zig, tabs.zig
+# title bar; only the active tab shows. Refer to src/wm/host.zig, tabs.zig
 # and tab_bar.zig. Run it with the environment of `kwm-test-tabs` in
 # tests.nix.
 #
@@ -111,7 +111,7 @@ expect_log_count() {
 # of its log); its title bar is at the top of the place.
 window_place() {
   local ptr
-  ptr=$(grep -E "<kwm\.window@[^>]+> app_id: $1\$" "$work/river.log" | tail -1 | sed -E 's/.*(<kwm\.window@[^>]+>).*/\1/')
+  ptr=$(grep -E "<window@[^>]+> app_id: $1\$" "$work/river.log" | tail -1 | sed -E 's/.*(<window@[^>]+>).*/\1/')
   [ -n "$ptr" ] || { echo "kwm-test-$TEST_NAME: no window with the app id $1 in the log" >&2; exit 1; }
   grep -F "$ptr rendering to" "$work/river.log" | tail -1 | sed -E 's/.*\(x: (-?[0-9]+), y: (-?[0-9]+)\).*/\1 \2/'
 }
@@ -243,7 +243,7 @@ else
 fi
 
 # The window on the host is not a tab: it keeps its title bar.
-if grep -qE "<kwm\.window@[^>]+> app_id: host" "$work/river.log" && ! grep -qE "\(host\) at" "$work/river.log"; then
+if grep -qE "<window@[^>]+> app_id: host" "$work/river.log" && ! grep -qE "\(host\) at" "$work/river.log"; then
   echo "ok: the window on the host is in no host window"
 else
   echo "FAIL: the window on the host shows as a tab"

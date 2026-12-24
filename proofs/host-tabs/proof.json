@@ -1,25 +1,25 @@
 {
-  "scope": "The tabs of the host windows of kwm (src/kwm/tabs.zig, applied in src/kwm/host.zig): which windows share a host window (a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, and that a window is in at most one host window. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out.",
+  "scope": "The tabs of the host windows of kwm (src/lib/tabs.zig, applied in src/wm/host.zig): which windows share a host window (a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, and that a window is in at most one host window. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out.",
   "roots": {
     "kwm": "../.."
   },
   "anchors": [
-    ["T01", "kwm", "src/kwm/tabs.zig", "pub fn hosted(c: Candidate) bool {", "Which windows are in a host window"],
-    ["T02", "kwm", "src/kwm/tabs.zig", "pub fn can_merge(from: []const u8, to: []const u8) bool {", "A tab goes only into a host window of the same cgroup"],
-    ["T03", "kwm", "src/kwm/tabs.zig", "pub fn active_after_removal(active: usize, index: usize, len: usize) ?usize {", "The active tab after a close"],
-    ["T04", "kwm", "src/kwm/tabs.zig", "pub fn moved_index(from: usize, to: usize, len: usize) ?usize {", "The index of a tab after a drop at a gap"],
-    ["T05", "kwm", "src/kwm/tabs.zig", "pub fn insert(self: *Self, gpa: mem.Allocator, item: T, index: usize) !void {", "A new tab, active"],
-    ["T06", "kwm", "src/kwm/tabs.zig", "pub fn remove(self: *Self, index: usize) T {", "A tab goes"],
-    ["T07", "kwm", "src/kwm/tabs.zig", "pub fn move(self: *Self, from: usize, to: usize) usize {", "A tab goes to a gap"],
-    ["T08", "kwm", "src/kwm/tabs.zig", "pub fn step(self: *const Self, steps: i32) usize {", "The next or the previous tab, around the end"],
-    ["H01", "kwm", "src/kwm/host.zig", "pub fn add(self: *Self, window: *Window, index: ?usize) void {", "A window becomes a tab: it leaves its host window of before"],
-    ["H02", "kwm", "src/kwm/host.zig", "pub fn remove(self: *Self, window: *Window) ?*Window {", "A window leaves; an empty host window goes"],
-    ["H03", "kwm", "src/kwm/host.zig", "pub fn find_for(window: *Window, key: []const u8) ?*Self {", "The host window that a new window joins"],
-    ["H04", "kwm", "src/kwm/host.zig", "if (w.output != output or w.tag != window.tag or w.floating != window.floating or !w.is_visible_in(output)) continue;", "F01: only a host window with the tags of the window (bind.py reads it); with its floating state"],
-    ["H05", "kwm", "src/kwm/host.zig", "window.tag = p.tag;", "A dropped tab takes the tags of the host window"],
-    ["W01", "kwm", "src/kwm/window.zig", "pub fn update_host(self: *Self, mode: HostMode) void {", "join: a new window; own: a window taken out or tiled again"],
-    ["W02", "kwm", "src/kwm/window.zig", "fn host_candidate(self: *const Self) tabs_zig.Candidate {", "The values of a window for tabs.hosted"],
-    ["W03", "kwm", "src/kwm/window.zig", "pub fn set_tag(self: *Self, tag: u32) void {", "New tags: the window leaves its host window and joins on the new tags"]
+    ["T01", "kwm", "src/lib/tabs.zig", "pub fn hosted(c: Candidate) bool {", "Which windows are in a host window"],
+    ["T02", "kwm", "src/lib/tabs.zig", "pub fn can_merge(from: []const u8, to: []const u8) bool {", "A tab goes only into a host window of the same cgroup"],
+    ["T03", "kwm", "src/lib/tabs.zig", "pub fn active_after_removal(active: usize, index: usize, len: usize) ?usize {", "The active tab after a close"],
+    ["T04", "kwm", "src/lib/tabs.zig", "pub fn moved_index(from: usize, to: usize, len: usize) ?usize {", "The index of a tab after a drop at a gap"],
+    ["T05", "kwm", "src/lib/tabs.zig", "pub fn insert(self: *Self, gpa: mem.Allocator, item: T, index: usize) !void {", "A new tab, active"],
+    ["T06", "kwm", "src/lib/tabs.zig", "pub fn remove(self: *Self, index: usize) T {", "A tab goes"],
+    ["T07", "kwm", "src/lib/tabs.zig", "pub fn move(self: *Self, from: usize, to: usize) usize {", "A tab goes to a gap"],
+    ["T08", "kwm", "src/lib/tabs.zig", "pub fn step(self: *const Self, steps: i32) usize {", "The next or the previous tab, around the end"],
+    ["H01", "kwm", "src/wm/host.zig", "pub fn add(self: *Self, window: *Window, index: ?usize) void {", "A window becomes a tab: it leaves its host window of before"],
+    ["H02", "kwm", "src/wm/host.zig", "pub fn remove(self: *Self, window: *Window) ?*Window {", "A window leaves; an empty host window goes"],
+    ["H03", "kwm", "src/wm/host.zig", "pub fn find_for(window: *Window, key: []const u8) ?*Self {", "The host window that a new window joins"],
+    ["H04", "kwm", "src/wm/host.zig", "if (w.output != output or w.tag != window.tag or w.floating != window.floating or !w.is_visible_in(output)) continue;", "F01: only a host window with the tags of the window (bind.py reads it); with its floating state"],
+    ["H05", "kwm", "src/wm/host.zig", "window.tag = p.tag;", "A dropped tab takes the tags of the host window"],
+    ["W01", "kwm", "src/wm/window.zig", "pub fn update_host(self: *Self, mode: HostMode) void {", "join: a new window; own: a window taken out or tiled again"],
+    ["W02", "kwm", "src/wm/window.zig", "fn host_candidate(self: *const Self) tabs_zig.Candidate {", "The values of a window for tabs.hosted"],
+    ["W03", "kwm", "src/wm/window.zig", "pub fn set_tag(self: *Self, tag: u32) void {", "New tags: the window leaves its host window and joins on the new tags"]
   ],
   "claims": [
     {"id": "C01", "theorem": "Claims.hosted_iff", "anchors": ["T01", "W02"], "says": "A window is in a host window exactly when it has server side decorations, is in a sandbox and has no sandbox warning; tiled or floating."},
@@ -76,13 +76,13 @@
   "mutants": [
     {
       "why": "find_for stops looking at the tags: the policy of F01 comes back",
-      "in": "kwm:src/kwm/host.zig",
+      "in": "kwm:src/wm/host.zig",
       "find": "if (w.output != output or w.tag != window.tag or w.floating != window.floating or !w.is_visible_in(output)) continue;",
       "replace": "if (w.output != output or w.floating != window.floating or !w.is_visible_in(output)) continue;"
     },
     {
       "why": "find_for changes shape: the generated policy is no longer read from the code",
-      "in": "kwm:src/kwm/host.zig",
+      "in": "kwm:src/wm/host.zig",
       "find": "if (w.output != output or w.tag != window.tag or w.floating != window.floating or !w.is_visible_in(output)) continue;",
       "replace": "if (w.output != output) continue;\n        if (w.tag != window.tag or w.floating != window.floating or !w.is_visible_in(output)) continue;"
     },

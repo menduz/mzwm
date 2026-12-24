@@ -68,7 +68,7 @@ pub fn build(b: *std.Build) void {
     const overlay_enabled = bar_enabled and (b.option(bool, "overlay", "if enable the overlay of the Super key (needs libghostty-vt)") orelse false);
     // The sound of a new notification: a player and a sound file, for
     // example paplay and message.oga of sound-theme-freedesktop. Empty: no
-    // sound. Refer to src/kwm/notify.zig.
+    // sound. Refer to src/wm/notify.zig.
     const notify_sound_player = b.option([]const u8, "notify-sound-player", "the program that plays the sound of a notification") orelse "";
     const notify_sound_file = b.option([]const u8, "notify-sound-file", "the sound of a notification") orelse "";
 
@@ -198,31 +198,46 @@ pub fn build(b: *std.Build) void {
         }
     });
 
-    const kwm_mod = b.createModule(.{
+    // The modules of src/ (refer to the README):
+    // - lib (src/lib/): the logic without Wayland objects. It has no
+    //   imports: a file of lib cannot use a Wayland object, the
+    //   configuration, a system call or a build option, and the compiler
+    //   refuses one. The playground compiles the same files to WebAssembly.
+    // - wm (src/wm/): the client of river, with the Wayland objects, the
+    //   bar and the tray; it applies the rules of lib.
+    // - config (src/config/): the configuration file; it names the types of
+    //   wm and of lib.
+    const lib_mod = b.createModule(.{
         .target = target,
         .optimize = optimize,
-        .root_source_file = b.path("src/kwm.zig"),
+        .root_source_file = b.path("src/lib/root.zig"),
+    });
+    const wm_mod = b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .root_source_file = b.path("src/wm/root.zig"),
         .imports = &.{
             .{ .name = "wayland", .module = wayland_mod },
             .{ .name = "xkbcommon", .module = xkbcommon_mod },
             .{ .name = "mvzr", .module = mvzr_mod },
 
             .{ .name = "posix", .module = posix_mod },
+            .{ .name = "lib", .module = lib_mod },
         },
     });
 
-    config_mod.addImport("kwm", kwm_mod);
-    kwm_mod.addImport("config", config_mod);
+    config_mod.addImport("wm", wm_mod);
+    wm_mod.addImport("config", config_mod);
     if (bar_enabled) blk: {
         const pixman_mod = (b.lazyDependency("pixman", .{}) orelse break :blk).module("pixman");
         const fcft_mod = (b.lazyDependency("fcft", .{}) orelse break :blk).module("fcft");
-        kwm_mod.addImport("pixman", pixman_mod);
-        kwm_mod.addImport("fcft", fcft_mod);
+        wm_mod.addImport("pixman", pixman_mod);
+        wm_mod.addImport("fcft", fcft_mod);
     }
     // In the module, thus the tests of vt.zig also link it.
     if (overlay_enabled) {
-        kwm_mod.link_libc = true;
-        kwm_mod.linkSystemLibrary("libghostty-vt", .{});
+        wm_mod.link_libc = true;
+        wm_mod.linkSystemLibrary("libghostty-vt", .{});
     }
 
     // Here we define an executable. An executable needs to have a root module
@@ -261,7 +276,7 @@ pub fn build(b: *std.Build) void {
 
                 .{ .name = "flags", .module = flags_mod },
                 .{ .name = "config", .module = config_mod },
-                .{ .name = "kwm", .module = kwm_mod },
+                .{ .name = "wm", .module = wm_mod },
             },
 
             .link_libc = true,
@@ -292,7 +307,7 @@ pub fn build(b: *std.Build) void {
     kwm_options.addOption([]const u8, "version", full_version);
     kwm_options.addOption([]const u8, "notify_sound_player", notify_sound_player);
     kwm_options.addOption([]const u8, "notify_sound_file", notify_sound_file);
-    kwm_mod.addOptions("build_options", kwm_options);
+    wm_mod.addOptions("build_options", kwm_options);
 
     const root_options = b.addOptions();
     root_options.addOption([]const u8, "version", full_version);
@@ -338,18 +353,37 @@ pub fn build(b: *std.Build) void {
     // command itself, like this: `zig build run -- arg1 arg2 etc`
     run_cmd.addPassthruArgs();
 
-    // The playground: the Zig of kwm in a browser (src/playground/). The
-    // files of src/kwm/ without Wayland objects compile to WebAssembly;
-    // `zig build playground` writes playground/kwm-wasm.js (the wasm as
-    // base64 in a script, so the page works from file://). A debug build:
-    // it compiles in a second without LLVM, and a panic has its message.
+    // The playground: the Zig of kwm in a browser. The module playground
+    // (src/playground/: the scene, the pointer and the page state) and lib
+    // compile to WebAssembly with the root src/wasm/root.zig (the functions
+    // of the page); `zig build playground` writes playground/kwm-wasm.js
+    // (the wasm as base64 in a script, so the page works from file://). A
+    // debug build: it compiles in a second without LLVM, and a panic has
+    // its message. The same two modules also compile to the native tests.
     const playground_optimize = b.option(std.builtin.OptimizeMode, "playground-optimize", "the optimize mode of the wasm of the playground (debug: a fast build)") orelse .debug;
+    const wasm_target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
+    const lib_wasm_mod = b.createModule(.{
+        .target = wasm_target,
+        .optimize = playground_optimize,
+        .root_source_file = b.path("src/lib/root.zig"),
+    });
+    const playground_wasm_mod = b.createModule(.{
+        .target = wasm_target,
+        .optimize = playground_optimize,
+        .root_source_file = b.path("src/playground/root.zig"),
+        .imports = &.{
+            .{ .name = "lib", .module = lib_wasm_mod },
+        },
+    });
     const playground_wasm = b.addExecutable(.{
         .name = "kwm-playground",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/playground_wasm.zig"),
-            .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding }),
+            .root_source_file = b.path("src/wasm/root.zig"),
+            .target = wasm_target,
             .optimize = playground_optimize,
+            .imports = &.{
+                .{ .name = "playground", .module = playground_wasm_mod },
+            },
         }),
     });
     playground_wasm.entry = .disabled;
@@ -357,7 +391,7 @@ pub fn build(b: *std.Build) void {
     const embed = b.addExecutable(.{
         .name = "embed-wasm",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/playground/embed.zig"),
+            .root_source_file = b.path("src/wasm/embed.zig"),
             .target = target,
             .optimize = .ReleaseSafe,
         }),
@@ -377,20 +411,30 @@ pub fn build(b: *std.Build) void {
     for ([_][]const u8{ "index.html", "playground.js", "playground.css", "README.md", "gen-assets.py", "gen-assets.sh" }) |f| {
         playground_install.dependOn(&b.addInstallFileWithDir(b.path(b.fmt("playground/{s}", .{f})), .prefix, b.fmt("share/kwm/playground/{s}", .{f})).step);
     }
-    const playground_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/playground.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
+    const playground_mod = b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .root_source_file = b.path("src/playground/root.zig"),
+        .imports = &.{
+            .{ .name = "lib", .module = lib_mod },
+        },
     });
+    const playground_tests = b.addTest(.{ .root_module = playground_mod });
     const run_playground_tests = b.addRunArtifact(playground_tests);
 
     const config_tests = b.addTest(.{ .root_module = config_mod });
     const run_config_tests = b.addRunArtifact(config_tests);
 
-    const kwm_tests = b.addTest(.{ .root_module = kwm_mod });
-    const run_kwm_tests = b.addRunArtifact(kwm_tests);
+    // The tests of lib need no system library: `zig build test-lib` runs
+    // only them, in a moment.
+    const lib_tests = b.addTest(.{ .root_module = lib_mod });
+    const run_lib_tests = b.addRunArtifact(lib_tests);
+    const test_lib_step = b.step("test-lib", "Run the tests of lib and of the playground (no Wayland, no system library)");
+    test_lib_step.dependOn(&run_lib_tests.step);
+    test_lib_step.dependOn(&run_playground_tests.step);
+
+    const wm_tests = b.addTest(.{ .root_module = wm_mod });
+    const run_wm_tests = b.addRunArtifact(wm_tests);
 
     // Creates an executable that will run `test` blocks from the executable's
     // root module. Note that test executables only test one module at a time,
@@ -407,7 +451,8 @@ pub fn build(b: *std.Build) void {
     // make the two of them run in parallel.
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&run_config_tests.step);
-    test_step.dependOn(&run_kwm_tests.step);
+    test_step.dependOn(&run_lib_tests.step);
+    test_step.dependOn(&run_wm_tests.step);
     test_step.dependOn(&run_exe_tests.step);
     test_step.dependOn(&run_playground_tests.step);
 

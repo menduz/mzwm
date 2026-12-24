@@ -2,10 +2,10 @@
 # toggle-theme of nix-config changes it: kwm reads the theme at its start
 # (ReadOne), and reads the new colors at SettingChanged. test-portal.py is
 # the portal. Run it with the environment of `kwm-test-theme` in tests.nix.
-# Refer to src/kwm/settings_portal.zig.
+# Refer to src/wm/settings_portal.zig.
 #
 # kwm also fills the desktop with the desktop color of the theme
-# (background_gtk_color). Refer to src/kwm/desktop.zig.
+# (background_gtk_color). Refer to src/lib/theme/desktop.zig.
 #
 # Usage: kwm-test-theme
 set -euo pipefail

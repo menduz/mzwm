@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the decisions of the notifications of kwm (src/kwm/notify_*.zig) that
+"""Read the decisions of the notifications of kwm (src/lib/notify/queue.zig, src/wm/notify/) that
 Model.v names, and write Kwm.v: the policy of kwm. Each decision must have
 the shape below; any other shape stops the gate, so a change of kwm is
 reviewed against Model.v. Findings.v shows that this policy is the repaired
@@ -32,9 +32,9 @@ def body(source, signature):
     return [r for r in rows if r and not r.startswith('//')]
 
 
-queue = read('src/kwm/notify_queue.zig')
-bus = read('src/kwm/notify_bus.zig')
-view = read('src/kwm/notify_view.zig')
+queue = read('src/lib/notify/queue.zig')
+bus = read('src/wm/notify/bus.zig')
+view = read('src/wm/notify/view.zig')
 
 # D-1: an unknown replaces_id moves the counter and removes the history entry.
 notify = body(queue, 'pub fn notify(self: *Queue, req: Request, now: i64, wall: i64) !u32 {')

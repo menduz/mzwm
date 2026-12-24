@@ -1,0 +1,583 @@
+//! The drawing of the tab bar of a host window: the tag of the sandbox, the
+//! tabs, and the close button of the active tab. title_bar.zig draws it in
+//! the title bar of the active tab, and bar.zig in the bar for a host window
+//! without title bar; the playground (src/playground/) draws it in a
+//! browser. tab_bar.zig gives the places and the pixels; this file puts them
+//! on a canvas, and keeps the places for the pointer. Refer to host.zig for
+//! the host windows.
+//!
+//! The canvas is `anytype`: pixman_canvas.zig in kwm (a buffer with pixman
+//! and fcft), and canvas.zig of the playground. It has the functions:
+//!
+//!     fill(x, y, w, h, rgba) void       a rectangle in a color 0xRRGGBBAA
+//!     text(str, x, y, rgba) i32         a text with its top at y; its width
+//!     text_width(str) i32
+//!     font_height() i32
+//!     icon(app_id, x, y, size, rgba) bool   the icon of a program; false: none
+//!     push_clip(x, y, w, h) void        the next draws stay in the rectangle
+//!     pop_clip() void
+//!
+//! The coordinates are physical pixels of the canvas. The rows of the state
+//! (tab_bar.Rows) give the places: with `side = .bottom` the bar hangs below
+//! the page, upside down (the playground, for the row of a pane at its
+//! bottom). This file has no Wayland objects: `zig build test` runs its tests
+//! with a canvas of characters, and the wasm of the playground has it.
+
+const std = @import("std");
+const mem = std.mem;
+const testing = std.testing;
+const log = std.log.scoped(.tab_row);
+
+const decoration = @import("../decoration.zig");
+const tab_bar = @import("tab_bar.zig");
+const sandbox = @import("../sandbox.zig");
+const palette = @import("../theme/palette.zig");
+
+
+/// What the pointer is on.
+pub const Hover = union(enum) {
+    none,
+    tag,
+    tab: usize,
+    /// The close button of the active tab.
+    close,
+};
+
+
+/// The sandbox of the tag. Refer to title_bar.zig.
+pub const Sandbox = struct {
+    name: []const u8,
+    color: u32,
+    warning: bool = false,
+};
+
+
+/// A tab: the values of its window.
+pub const Tab = struct {
+    title: []const u8,
+    /// The app_id of the window, for its icon. null: no icon.
+    app_id: ?[]const u8 = null,
+};
+
+
+/// The values of a tab bar.
+pub const State = struct {
+    tabs: []const Tab,
+    active: usize,
+    sandbox: ?Sandbox,
+    focused: bool,
+    colors: palette.TitleColors,
+    bevel: palette.Bevel,
+    hover: Hover,
+    /// The pointer button is down on the close button of the active tab.
+    pressed: bool,
+    /// The tabs show the icons of their programs (`title_bar_icon`).
+    icons: bool,
+    /// The scale of the output, in 120ths.
+    scale: u32,
+    /// The left end and the right end of the tab bar in the canvas, in
+    /// physical pixels.
+    x0: i32,
+    x1: i32,
+    rows: tab_bar.Rows,
+};
+
+
+/// The places of the last draw, in physical pixels of the canvas, for the
+/// pointer.
+pub const Layout = struct {
+    places: std.ArrayListUnmanaged(tab_bar.Place) = .empty,
+    /// For each tab, true when its label is cut with an ellipsis.
+    cut: std.ArrayListUnmanaged(bool) = .empty,
+    rows: tab_bar.Rows = .{ .top = 0, .band_top = 0, .edge = 0, .bottom = 0 },
+    grow: i32 = 0,
+    gap: i32 = 0,
+    active: usize = 0,
+    tag: ?decoration.Rect = null,
+    close: ?decoration.Rect = null,
+
+    pub fn deinit(self: *Layout, gpa: mem.Allocator) void {
+        self.places.deinit(gpa);
+        self.cut.deinit(gpa);
+    }
+
+    /// The tab at (`x`, `y`) of the canvas. null: no tab there.
+    pub fn tab_at(self: *const Layout, x: i32, y: i32) ?usize {
+        const index = tab_bar.tab_at(self.places.items, self.active, self.grow, x) orelse return null;
+        const rect = tab_bar.tab_rect(self.places.items[index], index == self.active, self.grow, self.rows);
+        return if (rect.contains(x, y)) index else null;
+    }
+
+    /// What the pointer at (`x`, `y`) of the canvas is on.
+    pub fn hover_at(self: *const Layout, x: i32, y: i32) Hover {
+        if (self.close) |r| if (r.contains(x, y)) return .close;
+        if (self.tag) |r| if (r.contains(x, y)) return .tag;
+        if (self.tab_at(x, y)) |i| return .{ .tab = i };
+        return .none;
+    }
+
+    /// The gap of a drop at `x` of the canvas. Refer to tab_bar.drop_index.
+    pub fn drop_index(self: *const Layout, x: i32) usize {
+        return tab_bar.drop_index(self.places.items, x);
+    }
+
+    /// The mark of a drop at the gap `index`: a line of 2 logical pixels
+    /// between the tabs, from one unit above the active tab to the bottom
+    /// (on the bottom side, from the page edge to one unit below the active
+    /// tab), in physical pixels of the canvas. null: no tabs.
+    pub fn drop_mark(self: *const Layout, index: usize, unit: i32) ?decoration.Rect {
+        if (self.places.items.len == 0) return null;
+        const x = tab_bar.drop_mark_x(self.places.items, index, self.gap);
+        return self.rows.at_side(.{ .x = x - unit, .y = self.rows.top - unit, .width = 2 * unit, .height = self.rows.bottom - self.rows.top + unit });
+    }
+};
+
+
+/// The part of a tab in the colors of the bevel.
+fn part_color(part: tab_bar.Part, face: u32, bevel: palette.Bevel) u32 {
+    return switch (part) {
+        .face => face,
+        .highlight => bevel.highlight,
+        .shadow => bevel.shadow,
+        .frame => bevel.frame,
+    };
+}
+
+
+/// The width of a text on the canvas, for tab_bar.fit.
+fn Measure(comptime Canvas: type) type {
+    return struct {
+        canvas: Canvas,
+
+        /// The width of `text`, with an ellipsis after it when `ellipsis`.
+        fn width(self: @This(), text: []const u8, ellipsis: bool) i32 {
+            var buf: [4096]u8 = undefined;
+            const s = if (!ellipsis) text else std.fmt.bufPrint(&buf, "{s}…", .{text}) catch text;
+            return self.canvas.text_width(s);
+        }
+    };
+}
+
+
+inline fn l2p(v: i32, scale: u32) i32 {
+    return @intCast(@divFloor(v * @as(i32, @intCast(scale)), 120));
+}
+
+
+/// Draw the tab bar of `state` on `canvas`, with memory of `gpa` for the
+/// places, and keep its places in `layout`. The caller fills the background
+/// (the caption) and the top edge of the page.
+pub fn draw(canvas: anytype, gpa: mem.Allocator, state: State, layout: *Layout) !void {
+    const scale = state.scale;
+    const unit: i32 = @intCast(@max(1, scale / 120));
+    const rows = state.rows;
+
+    layout.places.clearRetainingCapacity();
+    layout.cut.clearRetainingCapacity();
+    layout.rows = rows;
+    layout.grow = l2p(tab_bar.grow, scale);
+    layout.gap = l2p(tab_bar.gap, scale);
+    layout.active = state.active;
+    layout.tag = null;
+    layout.close = null;
+
+    // The clip: the tab bar between x0 and x1, all the rows of the canvas
+    // down to the bottom of the active tab (the tag is centered on the
+    // caption, above the top of the tabs).
+    canvas.push_clip(state.x0, 0, @max(0, state.x1 - state.x0), rows.bottom);
+    defer canvas.pop_clip();
+
+    // The tag of the sandbox, with the same margin on its four sides.
+    var x = state.x0;
+    if (state.sandbox) |s| {
+        var bg = sandbox.name_color(s.color, state.focused, s.warning);
+        if (state.hover == .tag) bg = tab_bar.lighter(bg, tab_bar.hover_percent);
+        const text_w = canvas.text_width(s.name);
+        const pad = @divFloor(canvas.font_height(), 3);
+        const m = l2p(tab_bar.tag_margin, scale);
+        const rect = rows.at_side(tab_bar.tag_rect(x + m, rows.edge, m, text_w, pad, canvas.font_height()));
+        canvas.fill(rect.x, rect.y, rect.width, rect.height, bg);
+        _ = canvas.text(s.name, rect.x + pad, rect.y + @divFloor(rect.height - canvas.font_height(), 2), sandbox.text_color(bg));
+        layout.tag = rect;
+        x = rect.x + rect.width + m;
+    } else {
+        x += l2p(decoration.button_margin, scale);
+    }
+
+    // The places of the tabs.
+    const n = state.tabs.len;
+    if (n == 0) return;
+    const pad = l2p(tab_bar.padding, scale);
+    const icon_size: i32 = if (state.icons) l2p(decoration.icon_size, scale) else 0;
+    const icon_gap = l2p(tab_bar.icon_gap, scale);
+    const close = tab_bar.close_room(pad, unit, l2p(tab_bar.close_margin, scale));
+    const measure: Measure(@TypeOf(canvas)) = .{ .canvas = canvas };
+
+    const naturals = try gpa.alloc(i32, n);
+    defer gpa.free(naturals);
+    const widths = try gpa.alloc(i32, n);
+    defer gpa.free(widths);
+    for (state.tabs, naturals) |tab, *natural| {
+        const icon: i32 = if (icon_size > 0 and tab.app_id != null) icon_size + icon_gap else 0;
+        natural.* = tab_bar.natural_width(
+            measure.width(tab.title, false),
+            icon, pad, close, l2p(tab_bar.min_width, scale), l2p(tab_bar.max_width, scale),
+        );
+    }
+    tab_bar.fit_widths(naturals, widths, tab_bar.tabs_room(x, state.x1, layout.grow), layout.gap, l2p(tab_bar.min_width, scale));
+    try layout.places.resize(gpa, n);
+    try layout.cut.resize(gpa, n);
+    @memset(layout.cut.items, false);
+    tab_bar.place_tabs(widths, layout.places.items, x, layout.gap, layout.grow);
+    for (layout.places.items, state.tabs, 0..) |place, tab, i| {
+        log.debug("tab {} ({s}) at {}-{}{s}", .{
+            i, tab.app_id orelse "", place.x, place.x + place.width,
+            if (i == layout.active) " active" else "",
+        });
+    }
+
+    // The inactive tabs, then the active one above them.
+    const active = layout.active;
+    for (0..n) |i| {
+        if (i != active) draw_tab(canvas, state, layout, i, pad, icon_size, icon_gap, close, measure);
+    }
+    if (active < n) draw_tab(canvas, state, layout, active, pad, icon_size, icon_gap, close, measure);
+}
+
+
+fn draw_tab(
+    canvas: anytype,
+    state: State,
+    layout: *Layout,
+    index: usize,
+    pad: i32,
+    icon_size: i32,
+    icon_gap: i32,
+    close: i32,
+    measure: Measure(@TypeOf(canvas)),
+) void {
+    const scale = state.scale;
+    const unit: i32 = @intCast(@max(1, scale / 120));
+    const tab = state.tabs[index];
+    const active = index == layout.active;
+    const hovered = switch (state.hover) {
+        .tab => |i| i == index,
+        else => false,
+    };
+    const place = layout.places.items[index];
+    const rows = layout.rows;
+    const rect = tab_bar.tab_rect(place, active, layout.grow, rows);
+
+    var face = state.bevel.face;
+    if (hovered and !active) face = tab_bar.lighter(face, tab_bar.hover_percent);
+    // The edges end at the edge of the page; the face and the left edge of
+    // the active tab go through it. On the bottom side the page edge is in
+    // the first rows of the active tab, and its bevel below them.
+    const edges_h = if (active) rows.edge - rows.top else rect.height;
+    const bevel_y = if (rows.side == .bottom) rect.y + rect.height - edges_h else rect.y;
+    for (tab_bar.bevel_fills(rect.width, edges_h, unit, rows.side)) |f| {
+        canvas.fill(rect.x + f.x, bevel_y + f.y, f.width, f.height, part_color(f.part, face, state.bevel));
+    }
+    if (active) {
+        for (tab_bar.page_edge_fills(rect.x, rect.width, rows, unit)) |f| {
+            canvas.fill(f.x, f.y, f.width, f.height, part_color(f.part, face, state.bevel));
+        }
+    }
+
+    // The icon and the title, centered on the inactive tabs.
+    const band_h = rows.edge - rows.band_top;
+    const band = rows.at_side(.{ .x = 0, .y = rows.band_top, .width = 0, .height = band_h });
+    const fg = state.colors.button_text;
+    var cx = place.x + pad;
+    var icon: i32 = 0;
+    if (icon_size > 0) if (tab.app_id) |app_id| {
+        if (canvas.icon(app_id, cx, band.y + @divFloor(band_h - icon_size, 2), icon_size, fg)) {
+            icon = icon_size + icon_gap;
+            cx += icon;
+        }
+    };
+    const title = tab.title;
+    const room = tab_bar.text_room(place.width, pad, icon, close);
+    const kept = tab_bar.fit(measure, title, room, Measure(@TypeOf(canvas)).width);
+    layout.cut.items[index] = kept < title.len;
+    if (kept > 0 or title.len == 0) {
+        var buf: [4096]u8 = undefined;
+        const label = if (kept == title.len) title else std.fmt.bufPrint(&buf, "{s}…", .{title[0..kept]}) catch title[0..kept];
+        _ = canvas.text(label, cx, band.y + @divFloor(band_h - canvas.font_height(), 2), fg);
+    }
+
+    // The close button of the active tab: a toolbar button, flat until the
+    // pointer is on it, pressed while the button is down.
+    if (!active) return;
+    const button = tab_bar.close_rect(place, unit, l2p(tab_bar.close_margin, scale), rows);
+    layout.close = button;
+    const raised = state.pressed or state.hover == .close;
+    if (raised) {
+        const tl = if (state.pressed) state.bevel.shadow else state.bevel.highlight;
+        const br = if (state.pressed) state.bevel.highlight else state.bevel.shadow;
+        canvas.fill(button.x, button.y, button.width, unit, tl);
+        canvas.fill(button.x, button.y, unit, button.height, tl);
+        canvas.fill(button.x, button.y + button.height - unit, button.width, unit, br);
+        canvas.fill(button.x + button.width - unit, button.y, unit, button.height, br);
+    }
+    const shift: i32 = if (state.pressed) unit else 0;
+    for (0..decoration.button_height) |by| {
+        for (0..decoration.button_width) |bx| {
+            if (decoration.button_pixel(false, bx, by) != .glyph) continue;
+            canvas.fill(
+                button.x + @as(i32, @intCast(bx)) * unit + shift,
+                button.y + @as(i32, @intCast(by)) * unit + shift,
+                unit, unit, fg,
+            );
+        }
+    }
+}
+
+
+// The tests: a canvas of characters, with a font of 6 x 12 pixels.
+
+const TestCanvas = struct {
+    const width = 200;
+    const height = 23;
+    grid: [height][width]u8 = undefined,
+    clip: ?decoration.Rect = null,
+    texts: std.ArrayListUnmanaged([]const u8) = .empty,
+
+    fn init() TestCanvas {
+        var c: TestCanvas = .{};
+        for (&c.grid) |*row| @memset(row, '.');
+        return c;
+    }
+
+    fn deinit(self: *TestCanvas) void {
+        for (self.texts.items) |s| testing.allocator.free(s);
+        self.texts.deinit(testing.allocator);
+    }
+
+    /// A character for a color: the face F, the highlight W, the shadow S,
+    /// the frame K, the tag T, the glyph of the close button X, else ?.
+    fn char_of(rgba: u32) u8 {
+        return switch (rgba) {
+            0xc0c0c0ff => 'F',
+            0xffffffff => 'W',
+            0x808080ff => 'S',
+            0x000000ff => 'K',
+            0x008080ff => 'T',
+            0x000000fe => 'X',
+            else => '?',
+        };
+    }
+
+    pub fn fill(self: *TestCanvas, x: i32, y: i32, w: i32, h: i32, rgba: u32) void {
+        if (w <= 0 or h <= 0) return;
+        var row = y;
+        while (row < y + h) : (row += 1) {
+            var col = x;
+            while (col < x + w) : (col += 1) {
+                if (col < 0 or row < 0 or col >= width or row >= height) continue;
+                if (self.clip) |c| if (!c.contains(col, row)) continue;
+                self.grid[@intCast(row)][@intCast(col)] = char_of(rgba);
+            }
+        }
+    }
+
+    pub fn text(self: *TestCanvas, str: []const u8, x: i32, y: i32, rgba: u32) i32 {
+        _ = x;
+        _ = y;
+        _ = rgba;
+        // A copy: the label with the ellipsis is in a buffer of the caller.
+        const copy = testing.allocator.dupe(u8, str) catch return 0;
+        self.texts.append(testing.allocator, copy) catch testing.allocator.free(copy);
+        return self.text_width(str);
+    }
+
+    pub fn text_width(_: *TestCanvas, str: []const u8) i32 {
+        const n: i32 = @intCast(std.unicode.utf8CountCodepoints(str) catch str.len);
+        return 6 * n;
+    }
+
+    pub fn font_height(_: *TestCanvas) i32 {
+        return 12;
+    }
+
+    pub fn icon(_: *TestCanvas, app_id: []const u8, _: i32, _: i32, _: i32, _: u32) bool {
+        return mem.eql(u8, app_id, "with-icon");
+    }
+
+    pub fn push_clip(self: *TestCanvas, x: i32, y: i32, w: i32, h: i32) void {
+        self.clip = .{ .x = x, .y = y, .width = w, .height = h };
+    }
+
+    pub fn pop_clip(self: *TestCanvas) void {
+        self.clip = null;
+    }
+};
+
+const test_state: State = .{
+    .tabs = &.{ .{ .title = "one", .app_id = null }, .{ .title = "two", .app_id = "with-icon" } },
+    .active = 1,
+    .sandbox = .{ .name = "code", .color = 0x008080ff },
+    .focused = true,
+    .colors = .{ .start = 0x0a246aff, .end = 0xa6caf0ff, .text = 0xffffffff, .button_text = 0x000000fe },
+    .bevel = .{ .face = 0xc0c0c0ff, .highlight = 0xffffffff, .shadow = 0x808080ff, .frame = 0x000000ff, .outline = 0 },
+    .hover = .none,
+    .pressed = false,
+    .icons = true,
+    .scale = 120,
+    .x0 = 0,
+    .x1 = TestCanvas.width,
+    // The rows of a title bar of 23 pixels: the active tab from the row 3,
+    // the inactive tabs from the row 4 to the page edge at the row 22.
+    .rows = .{ .top = 3, .band_top = 4, .edge = 22, .bottom = 23 },
+};
+
+test "draw: the tag with its margin, then the tabs; the active tab is wider and goes through the page edge" {
+    var canvas = TestCanvas.init();
+    defer canvas.deinit();
+    var layout: Layout = .{};
+    defer layout.deinit(testing.allocator);
+    try draw(&canvas, testing.allocator, test_state, &layout);
+
+    // The tag: 4 characters of 6 pixels and a padding of 4 (12 / 3) on each
+    // side, 4 from the left end and 4 from the top; 14 rows (22 - 2 * 4).
+    try testing.expectEqual(decoration.Rect{ .x = 4, .y = 4, .width = 32, .height = 14 }, layout.tag.?);
+    try testing.expectEqualStrings("code", canvas.texts.items[0]);
+    // The tabs start after the tag and its margin, grow (2) further.
+    try testing.expectEqual(@as(usize, 2), layout.places.items.len);
+    try testing.expectEqual(@as(i32, 4 + 32 + 4 + 2), layout.places.items[0].x);
+    // The natural width of "one": padding 6, 18 of text, and the room of
+    // the close button (6 + 16 + 3).
+    try testing.expectEqual(@as(i32, 6 + 18 + 25), layout.places.items[0].width);
+    // "two" has an icon: 16 and a gap of 3 more.
+    try testing.expectEqual(@as(i32, 6 + 19 + 18 + 25), layout.places.items[1].width);
+
+    // The inactive tab stands on the page edge: its top row is the
+    // highlight at the row 4, cut corners at its ends.
+    const p0 = layout.places.items[0];
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[4][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[4][@intCast(p0.x + 2)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[10][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'F'), canvas.grid[10][@intCast(p0.x + 5)]);
+    // Nothing of the inactive tab in the row 3 or on the page edge.
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[3][@intCast(p0.x + 5)]);
+    // The active tab: one row higher, 2 wider on each side (over the right
+    // end of the inactive tab), its face through the page edge (row 22).
+    const p1 = layout.places.items[1];
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[3][@intCast(p1.x)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[10][@intCast(p1.x - 2)]);
+    try testing.expectEqual(@as(u8, 'F'), canvas.grid[22][@intCast(p1.x + 5)]);
+    // Its shadow and frame columns stop above the page edge.
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[21][@intCast(p1.x + p1.width + 2 - 2)]);
+    try testing.expectEqual(@as(u8, 'K'), canvas.grid[21][@intCast(p1.x + p1.width + 2 - 1)]);
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[22][@intCast(p1.x + p1.width + 2 - 1)]);
+    // The close button of the active tab, 3 from its right end, centered
+    // on the inactive tabs: its glyph in the button text color.
+    const close = layout.close.?;
+    try testing.expectEqual(decoration.Rect{ .x = p1.x + p1.width - 3 - 16, .y = 4 + 2, .width = 16, .height = 14 }, close);
+    try testing.expectEqual(@as(u8, 'X'), canvas.grid[@intCast(close.y + 3)][@intCast(close.x + 4)]);
+    // Flat: no edge around the button.
+    try testing.expectEqual(@as(u8, 'F'), canvas.grid[@intCast(close.y)][@intCast(close.x + 5)]);
+    // The titles.
+    try testing.expectEqualStrings("one", canvas.texts.items[1]);
+    try testing.expectEqualStrings("two", canvas.texts.items[2]);
+}
+
+test "draw: the hover and the pressed close button" {
+    var canvas = TestCanvas.init();
+    defer canvas.deinit();
+    var layout: Layout = .{};
+    defer layout.deinit(testing.allocator);
+    var state = test_state;
+    state.hover = .close;
+    try draw(&canvas, testing.allocator, state, &layout);
+    const close = layout.close.?;
+    // Raised: the highlight at the top and the left, the shadow at the
+    // bottom and the right.
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[@intCast(close.y)][@intCast(close.x + 5)]);
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[@intCast(close.y + close.height - 1)][@intCast(close.x + 5)]);
+    try testing.expectEqual(Hover.close, layout.hover_at(close.x + 1, close.y + 1));
+
+    state.pressed = true;
+    try draw(&canvas, testing.allocator, state, &layout);
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[@intCast(close.y)][@intCast(close.x + 5)]);
+    // The glyph moves one pixel down and right.
+    try testing.expectEqual(@as(u8, 'X'), canvas.grid[@intCast(close.y + 4)][@intCast(close.x + 5)]);
+    try testing.expectEqual(Hover.tag, layout.hover_at(5, 5));
+    try testing.expectEqual(Hover{ .tab = 0 }, layout.hover_at(layout.places.items[0].x + 1, 10));
+    try testing.expectEqual(Hover.none, layout.hover_at(layout.places.items[0].x + 1, 3));
+}
+
+test "draw: the tabs below the page are the mirror image, the shadow and the frame at their bottom" {
+    var canvas = TestCanvas.init();
+    defer canvas.deinit();
+    var layout: Layout = .{};
+    defer layout.deinit(testing.allocator);
+    var state = test_state;
+    state.rows.side = .bottom;
+    try draw(&canvas, testing.allocator, state, &layout);
+
+    // The tag: 4 from the top and the bottom of the caption, which is now
+    // the rows 1 to 22.
+    try testing.expectEqual(decoration.Rect{ .x = 4, .y = 5, .width = 32, .height = 14 }, layout.tag.?);
+    // The inactive tab hangs from the page edge: the rows 1 to 18. Its left
+    // column is the highlight down to the corner, its two last rows the
+    // shadow and the frame, the corners cut.
+    const p0 = layout.places.items[0];
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[1][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[16][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[17][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[17][@intCast(p0.x + 1)]);
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[17][@intCast(p0.x + 5)]);
+    try testing.expectEqual(@as(u8, 'K'), canvas.grid[18][@intCast(p0.x + 5)]);
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[19][@intCast(p0.x + 5)]);
+    // Nothing of the inactive tab on the page edge (the row 0).
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[0][@intCast(p0.x + 5)]);
+    // The active tab: the rows 0 to 19, its left edge and its face through
+    // the page edge, its frame row at the bottom.
+    const p1 = layout.places.items[1];
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[0][@intCast(p1.x - 2)]);
+    try testing.expectEqual(@as(u8, 'F'), canvas.grid[0][@intCast(p1.x + 5)]);
+    try testing.expectEqual(@as(u8, 'K'), canvas.grid[19][@intCast(p1.x + 5)]);
+    // Its shadow and frame columns start below the page edge.
+    try testing.expectEqual(@as(u8, '.'), canvas.grid[0][@intCast(p1.x + p1.width + 1)]);
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[1][@intCast(p1.x + p1.width)]);
+    try testing.expectEqual(@as(u8, 'K'), canvas.grid[1][@intCast(p1.x + p1.width + 1)]);
+    // The close button, centered on the inactive tabs (the rows 1 to 18).
+    const close = layout.close.?;
+    try testing.expectEqual(decoration.Rect{ .x = p1.x + p1.width - 3 - 16, .y = 3, .width = 16, .height = 14 }, close);
+    try testing.expectEqual(@as(u8, 'X'), canvas.grid[@intCast(close.y + 3)][@intCast(close.x + 4)]);
+    // The pointer finds the tabs at their new places.
+    try testing.expectEqual(Hover{ .tab = 0 }, layout.hover_at(p0.x + 1, 10));
+    try testing.expectEqual(Hover.none, layout.hover_at(p0.x + 1, 20));
+    try testing.expectEqual(Hover{ .tab = 1 }, layout.hover_at(p1.x + 1, 19));
+    try testing.expectEqual(Hover.tag, layout.hover_at(5, 6));
+    // The mark of a drop: from the page edge to one row below the active tab.
+    try testing.expectEqual(decoration.Rect{ .x = p1.x - 1, .y = 0, .width = 2, .height = 21 }, layout.drop_mark(1, 1).?);
+}
+
+test "draw: a long title is cut with an ellipsis, and the tabs share a narrow bar" {
+    var canvas = TestCanvas.init();
+    defer canvas.deinit();
+    var layout: Layout = .{};
+    defer layout.deinit(testing.allocator);
+    var state = test_state;
+    state.sandbox = null;
+    state.tabs = &.{ .{ .title = "a very long title of a window" }, .{ .title = "short" } };
+    state.active = 0;
+    try draw(&canvas, testing.allocator, state, &layout);
+    // Without a tag, the tabs start after the margin of the close button
+    // (2) and grow (2).
+    try testing.expectEqual(@as(i32, 4), layout.places.items[0].x);
+    try testing.expectEqual(@as(?decoration.Rect, null), layout.tag);
+    // The room: 200 - 4 - 2 (grow at the right) = 194; "short" is 6 + 30 +
+    // 25 = 61, the long title gets the rest.
+    try testing.expectEqual(@as(i32, 61), layout.places.items[1].width);
+    try testing.expectEqual(@as(i32, 194 - 61), layout.places.items[0].width);
+    // The inactive tab comes first, then the active one; its label ends
+    // with the ellipsis.
+    try testing.expectEqualStrings("short", canvas.texts.items[0]);
+    try testing.expect(mem.endsWith(u8, canvas.texts.items[1], "…"));
+    try testing.expectEqualSlices(bool, &.{ true, false }, layout.cut.items);
+    try testing.expectEqual(@as(usize, 1), layout.drop_index(layout.places.items[1].x + 20));
+    try testing.expectEqual(@as(usize, 2), layout.drop_index(layout.places.items[1].x + 40));
+}

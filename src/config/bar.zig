@@ -3,7 +3,7 @@ const Self = @This();
 const std = @import("std");
 const mem = std.mem;
 
-const kwm = @import("kwm");
+const kwm = @import("wm");
 
 const meta = @import("meta.zig");
 pub const widget = @import("widget.zig");
@@ -45,7 +45,7 @@ scheme: Scheme,
 /// `scheme` and `tags.empty_fg`, and follow each change of the theme.
 /// `override_colors` apply after them. A color that the file does not give
 /// comes from the configuration. null: use only the configuration. Refer to
-/// src/kwm/bar_colors.zig.
+/// src/wm/bar_colors.zig.
 gtk_colors: ?GtkColors = null,
 
 tags: ?struct {
@@ -57,7 +57,7 @@ tags: ?struct {
     /// `cycle_layouts`, also a click on a selected tag. A click on a line of
     /// the menu selects the layout. A left or right click on the shown tag
     /// only shows the menu. false: a square, no menu, and the clicks of
-    /// `click`. Refer to src/kwm/tag_mark.zig and src/kwm/tag_menu.zig.
+    /// `click`. Refer to src/lib/bar/tag_mark.zig and src/lib/bar/tag_menu.zig.
     layout: bool = true,
     click: meta.enum_struct(
         kwm.Button,
@@ -103,18 +103,18 @@ title: ?struct {
     /// without a border: the colors of the focused window on the focused
     /// output, and of a window without focus on the other outputs. The
     /// gradient ends where the widgets start. These colors replace the
-    /// colors of the scheme. Refer to src/kwm/bar_colors.zig.
+    /// colors of the scheme. Refer to src/wm/bar_colors.zig.
     caption: bool = false,
     /// Show the title only when the focused window has no title bar of kwm:
     /// a window with client side decorations, a maximized or fullscreen
     /// window, or a tiled window that fills the output (one window with
-    /// smart_gaps, monocle). Refer to src/kwm/decoration.zig.
+    /// smart_gaps, monocle). Refer to src/lib/decoration.zig.
     only_without_title_bar: bool = true,
     /// The icon of the program before the title, as on a button of the task
     /// bar of Windows 2000, 16 logical pixels as in a title bar (refer to
     /// `title_bar_icon`): the icon of the desktop entry of the app_id, in
     /// the icon theme of the desktop (the GSettings key icon-theme, with the
-    /// tray), else in hicolor. Refer to src/kwm/icons.zig.
+    /// tray), else in hicolor. Refer to src/wm/icons.zig.
     icon: bool = true,
     click: meta.enum_struct(
         kwm.Button,
@@ -148,7 +148,7 @@ widget_colors: struct {
     /// without the flashing.
     accent: u32 = 0xf29718ff,
     /// The text of a widget with the class "badge", on the fill of its
-    /// color. Refer to src/kwm/widget_class.zig.
+    /// color. Refer to src/lib/widgets/class.zig.
     badge_text: u32 = 0xffffffff,
 } = .{},
 
@@ -169,7 +169,7 @@ tray: ?struct {
     show_passive: bool = false,
     /// Show only the items with a symbolic icon and the items with the
     /// status "NeedsAttention". While the pointer is on the tray, the bar
-    /// shows all items. Refer to src/kwm/tray_collapse.zig.
+    /// shows all items. Refer to src/lib/tray/collapse.zig.
     collapse: bool = false,
     /// The color saturation of the icons. 1: the colors of the icon.
     /// 0: grayscale. 0.1: 90% grayscale and 10% color.
@@ -178,7 +178,7 @@ tray: ?struct {
     /// menu item to its standard input, with the row options of rofi, and
     /// reads the index of the chosen row from its standard output. kwm
     /// replaces {title} with the name of the item, and {x}, {y} and {right}
-    /// with the place of the icon. Refer to src/kwm/tray_menu.zig.
+    /// with the place of the icon. Refer to src/wm/tray/menu.zig.
     menu_command: []const []const u8 = &.{ "rofi", "-dmenu", "-i", "-no-custom", "-format", "i", "-p", "{title}" },
 } = null,
 

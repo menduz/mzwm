@@ -4,7 +4,7 @@
 # title bars, in the order of the stack. A click on a title bar or the focus
 # keys open a window; the pointer over a title bar does not. Alt+Return swaps
 # the open window and the main window. Run it with the environment of
-# `kwm-test-deck` in tests.nix. Refer to src/kwm/layout/accordion.zig.
+# `kwm-test-deck` in tests.nix. Refer to src/lib/layout/accordion.zig.
 #
 # Without a GTK theme, the caption of the focused window is a gradient from
 # #000080, and the caption of another window is #808080. The windows of

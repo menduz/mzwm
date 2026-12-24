@@ -13,7 +13,7 @@ const wp = wayland.client.wp;
 const river = wayland.client.river;
 const zwlr = wayland.client.zwlr;
 
-const kwm = @import("kwm");
+const kwm = @import("wm");
 const flags = @import("flags");
 const Config = @import("config");
 
@@ -187,11 +187,11 @@ fn registry_listener(registry: *wl.Registry, event: wl.Registry.Event, globals: 
                 globals.rwm_layer_shell = registry.bind(global.name, river.LayerShellV1, 1) catch return;
             } else if (mem.orderZ(u8, global.interface, zwlr.LayerShellV1.interface.name) == .eq) {
                 // The tooltip of the bar is a layer surface. Refer to
-                // src/kwm/tooltip.zig.
+                // src/wm/tooltip.zig.
                 globals.zwlr_layer_shell = registry.bind(global.name, zwlr.LayerShellV1, @min(global.version, 4)) catch return;
             } else if (mem.orderZ(u8, global.interface, river.WindowSecurityContextV1.interface.name) == .eq) {
                 // The security contexts of the windows. Refer to
-                // src/kwm/sandbox.zig.
+                // src/lib/sandbox.zig.
                 globals.rwm_security_context = registry.bind(global.name, river.WindowSecurityContextV1, 1) catch return;
             } else if (comptime build_options.kwim_enabled) {
                 if (mem.orderZ(u8, global.interface, river.InputManagerV1.interface.name) == .eq) {
@@ -211,7 +211,7 @@ fn registry_listener(registry: *wl.Registry, event: wl.Registry.Event, globals: 
 /// `kwm bindings`: the key bindings of the default mode, in columns for the
 /// width of the terminal. With `filter` ("Super+Shift"), only the bindings
 /// with all these modifiers. The overlay of kwm runs this command in a
-/// pseudo terminal. Refer to src/kwm/bindings_list.zig.
+/// pseudo terminal. Refer to src/wm/bindings_list.zig.
 fn print_bindings(init: process.Init, config_path: []const u8, filter: []const u8, log_level: ?[]const u8) !void {
     // The standard error is the pseudo terminal of the overlay. Show only
     // errors there, if the user does not give a log level.

@@ -1,6 +1,6 @@
 # The visibility of a window, in Rocq
 
-A model of `is_visible_in` and `shows_in_host` of `src/kwm/window.zig` with
+A model of `is_visible_in` and `shows_in_host` of `src/wm/window.zig` with
 the rules that put a window in a host window (`tabs.hosted`) and the two
 rules of FEATURES.md HW1 and HW11 that the Zig does not have yet: a sticky
 window is never in a host window, and a swallowed window leaves its host

@@ -50,14 +50,15 @@ change of a feature, is:
    of a claim: its text says which.
 3. **Validate in the playground.** Make the look and the pointer work in
    the playground before the Wayland files: the drawing in a file of
-   `src/kwm/` without Wayland objects (the playground compiles it to
-   WebAssembly: `zig build playground`), the scene and the pointer in
+   `src/lib/` (the module without Wayland objects; the playground compiles
+   it to WebAssembly: `zig build playground`), the scene and the pointer in
    `src/playground/`, a URL state (`#hover`, `#drag`, `#preset`) for each
    new state, and a screenshot against the reference image; the marker
    adds `playground`. A feature without a look (a queue, a rule of the
    tags) skips this step, and its text says so.
-4. **Then Zig.** Put the rule in a file without Wayland objects, with
-   tests (`nix build path:.`), then apply it in the Wayland files; add
+4. **Then Zig.** Put the rule in a file of `src/lib/` (a file without
+   Wayland objects: the compiler refuses one there), with tests (`nix
+   build path:.`), then apply it in the Wayland files of `src/wm/`; add
    the headless test `nix/test-<name>.sh` and its check in
    `nix/tests.nix`. The playground has no copy of a function of kwm: it draws
    with the same files. Run `./gate check` again: the anchors of the
@@ -1080,7 +1081,7 @@ and 12), or the tooltip colors and `active_color_1` of `TH2`.
 
 doc/dunst.md is the full specification: the behavior of dunst 1.13.2 with
 the values that nix-config gave it, and its defects repaired. The values
-are constants in `src/kwm/notify_constants.zig`; kwm has no settings for
+are constants in `src/lib/notify/constants.zig`; kwm has no settings for
 the notifications.
 
 **NT1. The server.** On the connection of `FD5`, kwm asks for
@@ -1247,7 +1248,7 @@ proofs/dunst-queue has the model.
 ## 22. Verification and tests (VF)
 
 **VF1. Pure modules.** The rules of this document live in files without
-Wayland objects (`tabs.zig`, `drag.zig`, `notify_queue.zig`, …), with
+Wayland objects (`tabs.zig`, `drag.zig`, `notify/queue.zig`, …), with
 tests that `zig build test` runs; the files with Wayland objects
 (`window.zig`, `seat.zig`, `context.zig`, `bar.zig`) only apply them.
 
@@ -1272,9 +1273,9 @@ and the end of the operation when its window closes. `proofs/dunst-queue/`
 proves the queues of `NT5` to `NT12` and the defects of `NT24`.
 `./gate check` binds each model to the lines of the code.
 
-**VF4. The playground.** `zig build playground` compiles the files of
-`src/kwm/` without Wayland objects (palette, border_strips, decoration,
-title_row, tab_bar, tab_row, tag_mark, themerc, notify_*) and
+**VF4. The playground.** `zig build playground` compiles `src/lib/` (the
+module of kwm without Wayland objects: palette, border_strips, decoration,
+title_row, tab_bar, tab_row, tag_mark, themerc, notify) and
 `src/playground/` to WebAssembly, and `playground/index.html` shows the
 pixels: the look of `DC2`, `DC3`, `DC8`, `BR4`, `HW7`, `HW12`, `HW14` to
 `HW20`, `NT15`, `NT16` and `NT20` comes from the same Zig that kwm runs,

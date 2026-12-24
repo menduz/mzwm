@@ -5,7 +5,7 @@
 # left or right click on the selected tag only shows the menu, and a quick
 # second press of Super+1 on tag 1 does not change the layout. Run it with
 # the environment of `kwm-test-layout-menu` in tests.nix. Refer to
-# src/kwm/tag_mark.zig and src/kwm/tag_menu.zig.
+# src/lib/bar/tag_mark.zig and src/lib/bar/tag_menu.zig.
 #
 # Usage: kwm-test-layout-menu
 #

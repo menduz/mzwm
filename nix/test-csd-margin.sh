@@ -3,7 +3,7 @@
 # Without the outline, the window takes the pixel of the outline: the margin
 # is 1 pixel. With the outline, the margin is 2 pixels. Run it with the
 # environment of `kwm-test-csd-margin` in tests.nix. Refer to
-# src/kwm/decoration.zig.
+# src/lib/decoration.zig.
 #
 # A window of test-client.py without --decoration has no xdg-decoration,
 # thus it draws its own frame. With --decoration, kwm gives it server side

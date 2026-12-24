@@ -1,7 +1,7 @@
 # Tests the notifications of kwm: the server on the session bus, the
 # drawing, the pointer, the pause, the history and the control methods. Run
 # it with the environment of `kwm-test-notify` in tests.nix. Refer to
-# src/kwm/notify.zig and doc/dunst.md.
+# src/wm/notify.zig and doc/dunst.md.
 #
 # test-notify.py is the client. The output is 1280x720 and the bar of
 # config.def.zon is 20 pixels high: a notification is 420 pixels wide, 4

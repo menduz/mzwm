@@ -31,7 +31,7 @@ the gate.
 | `Findings.v` | the traces of D-1 to D-7 with the shipped policy, the repaired policy, the edges, and that kwm has the repaired policy |
 
 `bind_kwm.py` reads the same decisions in the notifications of kwm
-(`src/kwm/notify_queue.zig`, `notify_bus.zig`, `notify_view.zig`, the root
+(`src/lib/notify/queue.zig`, `notify/bus.zig`, `notify/view.zig`, the root
 `kwm`) and writes `Kwm.v`; the claim C17 shows that it is the repaired
 policy, so the claims of the repairs hold for kwm too. A change of these
 files of kwm turns the gate red until `./gate drift` is read and recorded.

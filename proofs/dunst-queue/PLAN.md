@@ -11,8 +11,8 @@ The queues of dunst 1.13.2 (src/queues.c), the reference of doc/dunst.md section
 - Trigger: Notify with a replaces_id that no queue has: a closed notification, or an ID that dunst did not give yet (here 3 before the IDs 2 and 3).
 - Consequence: dunst inserts it with that ID and does not move its counter: a later notification gets the same ID. A CloseNotification of that ID then closes only the first of two displayed ones; or, with one displayed and one waiting, takes both out of the queues and puts only one in the history: the other is lost without NotificationClosed.
 - Evidence: model (`Findings.unknown_id_collides`), code `src/queues.c:27`, `src/queues.c:161`, `src/queues.c:356`
-- Repair: After an unknown replaces_id, set the counter to max(counter, replaces_id) and remove a history entry with that ID (kwm: notify_queue.zig).
-- Test that must fail first: unknown replaces_id: the next new ID is above it, and close keeps one notification per ID (zig test of notify_queue.zig)
+- Repair: After an unknown replaces_id, set the counter to max(counter, replaces_id) and remove a history entry with that ID (kwm: notify/queue.zig).
+- Test that must fail first: unknown replaces_id: the next new ID is above it, and close keeps one notification per ID (zig test of notify/queue.zig)
 - Then holds: C01 `Claims.ids_unique`, When an unknown replaces_id moves the counter past it and removes its history entry, no two notifications in the three lists have the same ID, and no ID is above the counter, after any sequence of events.
 
 ### F03 · P2 · A reload clears the pause and multiplies the scripts
@@ -89,7 +89,7 @@ The queues of dunst 1.13.2 (src/queues.c), the reference of doc/dunst.md section
 | C14 | The edges of the shipped decisions: critical before normal before low, then the older ID, never a tie; a notification expires one unit after its timeout (also a timeout of 1), never with timeout 0; the pause level is at most 100; a reload adds no script to a notification without one; with nothing waiting, action 0 is accepted. | `Findings.edges` | `src/queues.c:129`, `src/notification.c:212`, `src/rules.c:38`, `src/dbus.c:287`, `src/dbus.c:1220`, `src/dunst.h:21` |
 | C15 | A timestamp difference that fits in an int keeps its value, and the repaired comparison returns -1, 0 or 1. | `Order.compare_values` | `src/notification.c:233` |
 | C16 | The shipped traces of F01, F03, F04 and F06 break the invariants of C01, C02 and C03, so the claims are about these defects. | `Findings.shipped_breaks_invariants` | `src/queues.c:161`, `src/notification.c:126`, `src/queues.c:687`, `src/notification.c:804` |
-| C17 | The policy of the notifications of kwm, read from its source, is the repaired policy: the claims C01-C03 and C07-C09 hold for kwm. | `Findings.kwm_is_repaired` | `src/kwm/notify_queue.zig:368`, `src/kwm/notify_queue.zig:339`, `src/kwm/notify_queue.zig:587`, `src/kwm/notify_queue.zig:665`, `src/kwm/notify_bus.zig:371`, `src/kwm/notify_view.zig:648` |
+| C17 | The policy of the notifications of kwm, read from its source, is the repaired policy: the claims C01-C03 and C07-C09 hold for kwm. | `Findings.kwm_is_repaired` | `src/lib/notify/queue.zig:368`, `src/lib/notify/queue.zig:339`, `src/lib/notify/queue.zig:587`, `src/lib/notify/queue.zig:665`, `src/wm/notify/bus.zig:371`, `src/wm/notify/view.zig:648` |
 
 ## Not covered
 

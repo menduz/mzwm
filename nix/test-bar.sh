@@ -2,7 +2,7 @@
 # river: kwm draws the dynamic component of the bar at once. A manage
 # sequence arranges all windows, thus a widget that changes each second must
 # not cause one. Run it with the environment of `kwm-test-bar` in tests.nix.
-# Refer to src/kwm/bar_update.zig.
+# Refer to src/lib/bar/update.zig.
 #
 # Usage: kwm-test-bar
 set -euo pipefail

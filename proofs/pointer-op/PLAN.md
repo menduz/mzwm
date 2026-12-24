@@ -10,24 +10,24 @@ The interactive pointer operation of a seat of kwm (seat.zig: op_start, op_end, 
 
 | Claim | Says | Theorem | Code |
 | --- | --- | --- | --- |
-| C01 | With the repaired policy and the invariant, op_delta acts on the window of the operation or changes nothing: it never finds a window without an operation (DR7). | `Claims.delta_safe` | `src/kwm/seat.zig:1093` |
-| C02 | At the start, no window owns an operation: the invariant holds (DR7). | `Claims.start_state_inv` | `src/kwm/seat.zig:233` |
-| C03 | The start of an operation gives the window the operation and the ownership together: the invariant holds (DR7). | `Claims.start_inv` | `src/kwm/seat.zig:233`, `src/kwm/window.zig:1950` |
-| C04 | With the repaired policy, the release queues the .stop of the window of the operation and keeps the invariant (DR7). | `Claims.release_inv` | `src/kwm/seat.zig:1211` |
-| C05 | With the repaired policy, the close of any window keeps the invariant: the owner goes with its operation (DR7). | `Claims.close_inv` | `src/kwm/window.zig:290` |
-| C06 | A change of the focus keeps the invariant (DR7). | `Claims.refocus_inv` | `src/kwm/seat.zig:1093` |
-| C07 | The manage sequence that ends an operation keeps the invariant (DR7). | `Claims.manage_inv` | `src/kwm/seat.zig:254`, `src/kwm/seat.zig:278` |
-| C08 | With the repaired policy, the close of the window of the operation cancels it: no window owns it, and the next manage sequence ends it with river (DR7). | `Claims.close_cancels` | `src/kwm/window.zig:290`, `src/kwm/seat.zig:278`, `src/kwm/seat.zig:271` |
-| C09 | A change of the focus during the operation does not change its window (DR7). | `Claims.refocus_keeps_owner` | `src/kwm/seat.zig:1093` |
-| C10 | A second operation does not start while one runs (DR7). | `Claims.start_busy` | `src/kwm/seat.zig:233` |
-| C11 | With the repaired policy, the release and the next manage sequence end the operation: river stops it, no window owns it, and the window has no operation (DR7). | `Claims.release_ends` | `src/kwm/seat.zig:1211`, `src/kwm/seat.zig:254` |
-| C12 | The code acts on the window of the operation of the seat in op_delta and op_release, and the close of a window cancels its operation: the repaired policy (F01, F02, DR7). | `Findings.shipped_policy` | `src/kwm/seat.zig:1093`, `src/kwm/seat.zig:271`, `src/kwm/window.zig:290` |
-| C13 | F01: with the policy of the code, a press on the tab of a window, the close of that window and a pointer motion give op_delta to a window without an operation: the panic (DR7, HW9). | `Findings.crash_after_close` | `src/kwm/seat.zig:1093`, `src/kwm/window.zig:290` |
-| C14 | With the repaired policy, the same trace changes nothing at the motion, no window owns the operation, and the next manage sequence ends it (DR7). | `Findings.repaired_after_close` | `src/kwm/seat.zig:1093`, `src/kwm/window.zig:290` |
-| C15 | F02: with the policy of the code, a change of the focus during the operation and a pointer motion give op_delta to a window without an operation: the panic (DR7). | `Findings.crash_after_refocus` | `src/kwm/seat.zig:1093` |
-| C16 | With the repaired policy, a change of the focus during the operation leaves the next op_delta on the window of the operation (DR7). | `Findings.repaired_after_refocus` | `src/kwm/seat.zig:1093` |
-| C17 | F02: with the policy of the code, a release while another window has the focus gives no .stop, and river keeps the operation after the manage sequence (DR7). | `Findings.release_misses` | `src/kwm/seat.zig:1211` |
-| C18 | With the repaired policy, after the release and the manage sequence no operation runs, and a new one can start (DR7). | `Findings.release_then_start` | `src/kwm/seat.zig:233`, `src/kwm/seat.zig:254`, `src/kwm/seat.zig:1211` |
+| C01 | With the repaired policy and the invariant, op_delta acts on the window of the operation or changes nothing: it never finds a window without an operation (DR7). | `Claims.delta_safe` | `src/wm/seat.zig:1093` |
+| C02 | At the start, no window owns an operation: the invariant holds (DR7). | `Claims.start_state_inv` | `src/wm/seat.zig:233` |
+| C03 | The start of an operation gives the window the operation and the ownership together: the invariant holds (DR7). | `Claims.start_inv` | `src/wm/seat.zig:233`, `src/wm/window.zig:1950` |
+| C04 | With the repaired policy, the release queues the .stop of the window of the operation and keeps the invariant (DR7). | `Claims.release_inv` | `src/wm/seat.zig:1211` |
+| C05 | With the repaired policy, the close of any window keeps the invariant: the owner goes with its operation (DR7). | `Claims.close_inv` | `src/wm/window.zig:290` |
+| C06 | A change of the focus keeps the invariant (DR7). | `Claims.refocus_inv` | `src/wm/seat.zig:1093` |
+| C07 | The manage sequence that ends an operation keeps the invariant (DR7). | `Claims.manage_inv` | `src/wm/seat.zig:254`, `src/wm/seat.zig:278` |
+| C08 | With the repaired policy, the close of the window of the operation cancels it: no window owns it, and the next manage sequence ends it with river (DR7). | `Claims.close_cancels` | `src/wm/window.zig:290`, `src/wm/seat.zig:278`, `src/wm/seat.zig:271` |
+| C09 | A change of the focus during the operation does not change its window (DR7). | `Claims.refocus_keeps_owner` | `src/wm/seat.zig:1093` |
+| C10 | A second operation does not start while one runs (DR7). | `Claims.start_busy` | `src/wm/seat.zig:233` |
+| C11 | With the repaired policy, the release and the next manage sequence end the operation: river stops it, no window owns it, and the window has no operation (DR7). | `Claims.release_ends` | `src/wm/seat.zig:1211`, `src/wm/seat.zig:254` |
+| C12 | The code acts on the window of the operation of the seat in op_delta and op_release, and the close of a window cancels its operation: the repaired policy (F01, F02, DR7). | `Findings.shipped_policy` | `src/wm/seat.zig:1093`, `src/wm/seat.zig:271`, `src/wm/window.zig:290` |
+| C13 | F01: with the policy of the code, a press on the tab of a window, the close of that window and a pointer motion give op_delta to a window without an operation: the panic (DR7, HW9). | `Findings.crash_after_close` | `src/wm/seat.zig:1093`, `src/wm/window.zig:290` |
+| C14 | With the repaired policy, the same trace changes nothing at the motion, no window owns the operation, and the next manage sequence ends it (DR7). | `Findings.repaired_after_close` | `src/wm/seat.zig:1093`, `src/wm/window.zig:290` |
+| C15 | F02: with the policy of the code, a change of the focus during the operation and a pointer motion give op_delta to a window without an operation: the panic (DR7). | `Findings.crash_after_refocus` | `src/wm/seat.zig:1093` |
+| C16 | With the repaired policy, a change of the focus during the operation leaves the next op_delta on the window of the operation (DR7). | `Findings.repaired_after_refocus` | `src/wm/seat.zig:1093` |
+| C17 | F02: with the policy of the code, a release while another window has the focus gives no .stop, and river keeps the operation after the manage sequence (DR7). | `Findings.release_misses` | `src/wm/seat.zig:1211` |
+| C18 | With the repaired policy, after the release and the manage sequence no operation runs, and a new one can start (DR7). | `Findings.release_then_start` | `src/wm/seat.zig:233`, `src/wm/seat.zig:254`, `src/wm/seat.zig:1211` |
 
 ## Repaired
 

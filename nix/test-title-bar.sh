@@ -1,7 +1,7 @@
 # Tests the title bar of kwm: kwm always tries server side decorations, and a
 # window with them that is not maximized gets a title bar with a close button.
 # Run it with the environment of `kwm-test-title-bar` in tests.nix. Refer to
-# src/kwm/decoration.zig and src/kwm/title_bar.zig.
+# src/lib/decoration.zig and src/wm/decoration/title_bar.zig.
 #
 # Without a GTK theme, the title bar has the colors of Windows Standard: the
 # caption of the focused window starts with #000080, and the caption of
@@ -140,7 +140,7 @@ close a
 # A window that does not close, as a program that hangs. A click on the close
 # button asks the client to close. A click 2 seconds after the request runs
 # kill_prompt: "Cancel" keeps the window, "Kill it" kills the client. Refer to
-# src/kwm/force_close.zig.
+# src/lib/window/force_close.zig.
 open g --decoration
 # Map g before h so the test clicks h's focused caption even when the two
 # client processes would otherwise connect in the opposite order.

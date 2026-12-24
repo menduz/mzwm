@@ -17,9 +17,9 @@ const mem = std.mem;
 const testing = std.testing;
 const Allocator = mem.Allocator;
 
-const tab_bar = @import("../kwm/tab_bar.zig");
-const tabs_zig = @import("../kwm/tabs.zig");
-const border_resize = @import("../kwm/border_resize.zig");
+const tab_bar = @import("lib").tabs.tab_bar;
+const tabs_zig = @import("lib").tabs;
+const border_resize = @import("lib").window.border_resize;
 
 const scene_zig = @import("scene.zig");
 const split_tree = @import("split_tree.zig");

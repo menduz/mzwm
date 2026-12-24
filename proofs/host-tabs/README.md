@@ -1,7 +1,7 @@
 # The tabs of the host windows, in Rocq
 
-A model of `src/kwm/tabs.zig` (the rules of the tabs of a host window) and
-of their application in `src/kwm/host.zig`: which windows share a host
+A model of `src/lib/tabs.zig` (the rules of the tabs of a host window) and
+of their application in `src/wm/host.zig`: which windows share a host
 window, which tab is active after a new tab, a close, a drag along the tab
 bar and a drop, and that a window is in at most one host window. `PLAN.md`
 has the findings and the claims.

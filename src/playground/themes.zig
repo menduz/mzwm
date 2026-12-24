@@ -11,7 +11,7 @@ const mem = std.mem;
 const testing = std.testing;
 const Allocator = mem.Allocator;
 
-const themerc = @import("../kwm/themerc.zig");
+const themerc = @import("lib").theme.themerc;
 
 
 /// The colors of a theme, by key, as 0xRRGGBBAA (theme.Colors in kwm).

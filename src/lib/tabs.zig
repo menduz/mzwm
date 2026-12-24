@@ -1,0 +1,268 @@
+//! The tabs of the host windows, without Wayland objects: which windows share
+//! a host window, which tab is active, and what a new tab, a close, a drag
+//! and a drop change. host.zig keeps a `Tabs(*Window)` for each host window
+//! of kwm and applies the rules below; proofs/host-tabs/ is a model of this
+//! file. `zig build test` runs the tests below and those of tabs/.
+//!
+//! A host window is the window of a cgroup: the windows of one sandbox on
+//! the same tags of an output share it, as the tabs of a browser; only the
+//! active tab shows, in the place of the host window. A host window is tiled
+//! or floating with all its tabs (a floating window keeps the tab bar and
+//! its drops). A window with its own decorations and a window with a
+//! sandbox warning are not in a host window (a fullscreen tab stays one:
+//! river shows it above everything). A new window joins the host window of
+//! its sandbox that had the focus last, with its floating state; a window
+//! that the user takes out of a host window (a drag, tab_detach, or a change
+//! of its floating state) gets a host window of its own, and joins another
+//! one only by a drop on its tab bar, or with tab_attach.
+
+const std = @import("std");
+const testing = std.testing;
+const mem = std.mem;
+
+/// The geometry and the pixels of the tab bar, and its row of tabs.
+pub const tab_bar = @import("tabs/tab_bar.zig");
+pub const tab_row = @import("tabs/tab_row.zig");
+
+
+/// The values of a window that decide if it is in a host window.
+pub const Candidate = struct {
+    /// Server side decorations: kwm draws its title bar.
+    ssd: bool,
+    /// The window is in a sandbox (not on the host), and the cgroup and the
+    /// security context agree.
+    sandbox: bool,
+    warning: bool,
+};
+
+
+/// True when the window is in a host window: as a tab of the host window of
+/// its sandbox, or alone in a host window of its own. Tiled or floating.
+pub fn hosted(c: Candidate) bool {
+    return c.ssd and c.sandbox and !c.warning;
+}
+
+
+/// True when a tab can go from the host window with the key `from` into
+/// the host window with the key `to`: the same cgroup.
+pub fn can_merge(from: []const u8, to: []const u8) bool {
+    return mem.eql(u8, from, to);
+}
+
+
+/// The active tab after the removal of the tab `index` from a host window
+/// of `len` tabs (before the removal), with the active tab `active`: the
+/// tab before the removed one keeps its index, the next tab takes the place
+/// of the removed active tab, and the last tab stays last. null: the host
+/// window is empty.
+pub fn active_after_removal(active: usize, index: usize, len: usize) ?usize {
+    std.debug.assert(index < len and active < len);
+    if (len == 1) return null;
+    if (active < index) return active;
+    if (active == index) return @min(index, len - 2);
+    return active - 1;
+}
+
+
+/// The index of the tab `from` after a drop at the gap `to` (0 to `len`:
+/// before the tab `to`, or after the last tab) in the same host window.
+/// null: the tab stays where it is (the gap before or after it).
+pub fn moved_index(from: usize, to: usize, len: usize) ?usize {
+    std.debug.assert(from < len and to <= len);
+    if (to == from or to == from + 1) return null;
+    return if (to > from) to - 1 else to;
+}
+
+
+/// The tabs of a host window: the items in the order of the tabs, and the
+/// active tab. `T` is the window.
+pub fn Tabs(comptime T: type) type {
+    return struct {
+        const Self = @This();
+
+        items: std.ArrayListUnmanaged(T) = .empty,
+        active: usize = 0,
+
+        pub fn deinit(self: *Self, gpa: mem.Allocator) void {
+            self.items.deinit(gpa);
+        }
+
+        pub fn len(self: *const Self) usize {
+            return self.items.items.len;
+        }
+
+        pub fn index_of(self: *const Self, item: T) ?usize {
+            for (self.items.items, 0..) |t, i| if (t == item) return i;
+            return null;
+        }
+
+        /// The active tab. null: no tabs.
+        pub fn active_item(self: *const Self) ?T {
+            if (self.items.items.len == 0) return null;
+            return self.items.items[self.active];
+        }
+
+        /// A new tab at `index` (at most `len`). It becomes the active tab:
+        /// a new window gets the focus, and a dropped tab shows.
+        pub fn insert(self: *Self, gpa: mem.Allocator, item: T, index: usize) !void {
+            try self.items.insert(gpa, @min(index, self.items.items.len), item);
+            self.active = @min(index, self.items.items.len - 1);
+        }
+
+        /// The tab after the active one. Refer to `active_after_removal`.
+        pub fn remove(self: *Self, index: usize) T {
+            const next = active_after_removal(self.active, index, self.items.items.len);
+            const item = self.items.orderedRemove(index);
+            self.active = next orelse 0;
+            return item;
+        }
+
+        /// The tab `from` goes to the gap `to`, and it becomes the active
+        /// tab. Returns its index. Refer to `moved_index`.
+        pub fn move(self: *Self, from: usize, to: usize) usize {
+            const index = moved_index(from, to, self.items.items.len) orelse {
+                self.active = from;
+                return from;
+            };
+            const item = self.items.orderedRemove(from);
+            self.items.insertAssumeCapacity(index, item);
+            self.active = index;
+            return index;
+        }
+
+        pub fn activate(self: *Self, index: usize) void {
+            std.debug.assert(index < self.items.items.len);
+            self.active = index;
+        }
+
+        /// The index of the tab `steps` after the active one, around the
+        /// end. 0 steps: the active tab.
+        pub fn step(self: *const Self, steps: i32) usize {
+            const n: i32 = @intCast(self.items.items.len);
+            std.debug.assert(n > 0);
+            return @intCast(@mod(@as(i32, @intCast(self.active)) + steps, n));
+        }
+    };
+}
+
+
+test "hosted: a window of a sandbox with server side decorations" {
+    const window: Candidate = .{ .ssd = true, .sandbox = true, .warning = false };
+    try testing.expect(hosted(window));
+    var w = window;
+    w.ssd = false;
+    try testing.expect(!hosted(w));
+    w = window;
+    w.sandbox = false;
+    try testing.expect(!hosted(w));
+    w = window;
+    w.warning = true;
+    try testing.expect(!hosted(w));
+}
+
+test "can_merge: the same cgroup only" {
+    try testing.expect(can_merge("code", "code"));
+    try testing.expect(!can_merge("code", "web"));
+    try testing.expect(!can_merge("code", ""));
+}
+
+test "active_after_removal: the tabs around the removed one" {
+    // The active tab before the removed tab keeps its index.
+    try testing.expectEqual(@as(?usize, 0), active_after_removal(0, 2, 3));
+    // The removed tab was active: the next tab takes its place.
+    try testing.expectEqual(@as(?usize, 1), active_after_removal(1, 1, 3));
+    // The removed tab was the active last tab: the new last tab.
+    try testing.expectEqual(@as(?usize, 1), active_after_removal(2, 2, 3));
+    // The active tab after the removed tab moves one up.
+    try testing.expectEqual(@as(?usize, 1), active_after_removal(2, 0, 3));
+    // The only tab: the host window goes.
+    try testing.expectEqual(@as(?usize, null), active_after_removal(0, 0, 1));
+}
+
+test "moved_index: a drop before or after the tab leaves it in place" {
+    try testing.expectEqual(@as(?usize, null), moved_index(1, 1, 3));
+    try testing.expectEqual(@as(?usize, null), moved_index(1, 2, 3));
+    try testing.expectEqual(@as(?usize, 0), moved_index(1, 0, 3));
+    try testing.expectEqual(@as(?usize, 2), moved_index(0, 3, 3));
+    try testing.expectEqual(@as(?usize, 1), moved_index(0, 2, 3));
+    try testing.expectEqual(@as(?usize, 0), moved_index(2, 0, 3));
+}
+
+test "Tabs: a new tab is active, a close gives the next tab" {
+    var tabs: Tabs(u32) = .{};
+    defer tabs.deinit(testing.allocator);
+    try tabs.insert(testing.allocator, 10, 0);
+    try tabs.insert(testing.allocator, 20, 1);
+    try tabs.insert(testing.allocator, 30, 2);
+    try testing.expectEqualSlices(u32, &.{ 10, 20, 30 }, tabs.items.items);
+    try testing.expectEqual(@as(usize, 2), tabs.active);
+    try testing.expectEqual(@as(?u32, 30), tabs.active_item());
+    try testing.expectEqual(@as(?usize, 1), tabs.index_of(20));
+    try testing.expectEqual(@as(?usize, null), tabs.index_of(40));
+
+    // A new tab after the active one, as a new window of the sandbox.
+    tabs.activate(0);
+    try tabs.insert(testing.allocator, 15, tabs.active + 1);
+    try testing.expectEqualSlices(u32, &.{ 10, 15, 20, 30 }, tabs.items.items);
+    try testing.expectEqual(@as(?u32, 15), tabs.active_item());
+
+    // The active tab closes: the next one shows.
+    try testing.expectEqual(@as(u32, 15), tabs.remove(1));
+    try testing.expectEqual(@as(?u32, 20), tabs.active_item());
+    // A tab before the active one closes: the active tab stays.
+    try testing.expectEqual(@as(u32, 10), tabs.remove(0));
+    try testing.expectEqual(@as(?u32, 20), tabs.active_item());
+    // The last active tab closes: the new last tab.
+    tabs.activate(1);
+    try testing.expectEqual(@as(u32, 30), tabs.remove(1));
+    try testing.expectEqual(@as(?u32, 20), tabs.active_item());
+    try testing.expectEqual(@as(u32, 20), tabs.remove(0));
+    try testing.expectEqual(@as(?u32, null), tabs.active_item());
+    try testing.expectEqual(@as(usize, 0), tabs.len());
+}
+
+test "Tabs: an index past the end inserts at the end" {
+    var tabs: Tabs(u32) = .{};
+    defer tabs.deinit(testing.allocator);
+    try tabs.insert(testing.allocator, 1, 99);
+    try tabs.insert(testing.allocator, 2, 99);
+    try testing.expectEqualSlices(u32, &.{ 1, 2 }, tabs.items.items);
+    try testing.expectEqual(@as(usize, 1), tabs.active);
+}
+
+test "Tabs: a move keeps the moved tab active" {
+    var tabs: Tabs(u32) = .{};
+    defer tabs.deinit(testing.allocator);
+    for ([_]u32{ 1, 2, 3, 4 }, 0..) |item, i| try tabs.insert(testing.allocator, item, i);
+    // The tab 0 to the gap after the last tab.
+    try testing.expectEqual(@as(usize, 3), tabs.move(0, 4));
+    try testing.expectEqualSlices(u32, &.{ 2, 3, 4, 1 }, tabs.items.items);
+    try testing.expectEqual(@as(?u32, 1), tabs.active_item());
+    // The tab 2 to the first gap.
+    try testing.expectEqual(@as(usize, 0), tabs.move(2, 0));
+    try testing.expectEqualSlices(u32, &.{ 4, 2, 3, 1 }, tabs.items.items);
+    try testing.expectEqual(@as(?u32, 4), tabs.active_item());
+    // The gap after the tab: no move, the tab is active.
+    try testing.expectEqual(@as(usize, 1), tabs.move(1, 2));
+    try testing.expectEqualSlices(u32, &.{ 4, 2, 3, 1 }, tabs.items.items);
+    try testing.expectEqual(@as(?u32, 2), tabs.active_item());
+}
+
+test "Tabs: the steps around the end" {
+    var tabs: Tabs(u32) = .{};
+    defer tabs.deinit(testing.allocator);
+    for ([_]u32{ 1, 2, 3 }, 0..) |item, i| try tabs.insert(testing.allocator, item, i);
+    tabs.activate(2);
+    try testing.expectEqual(@as(usize, 0), tabs.step(1));
+    try testing.expectEqual(@as(usize, 1), tabs.step(-1));
+    try testing.expectEqual(@as(usize, 2), tabs.step(0));
+    try testing.expectEqual(@as(usize, 2), tabs.step(3));
+    tabs.activate(0);
+    try testing.expectEqual(@as(usize, 2), tabs.step(-1));
+}
+
+
+test {
+    _ = tab_bar;
+    _ = tab_row;
+}

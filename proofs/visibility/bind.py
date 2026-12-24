@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The two decisions of the code, as Shipped.v.
 
-- tabs.hosted (src/kwm/tabs.zig): does a sticky window stay out of a host
+- tabs.hosted (src/lib/tabs.zig): does a sticky window stay out of a host
   window? The return line decides.
-- Window.swallow (src/kwm/window.zig): does the swallowed window leave its
+- Window.swallow (src/wm/window.zig): does the swallowed window leave its
   host window? A body that names no host window does not.
 
 Any other shape stops the gate: review Model.v against the code, then
@@ -16,7 +16,7 @@ from pathlib import Path
 
 root = Path(os.environ["PROOF_ROOT_KWM"])
 
-tabs = (root / "src/kwm/tabs.zig").read_text()
+tabs = (root / "src/lib/tabs.zig").read_text()
 body = re.search(r"pub fn hosted\(c: Candidate\) bool \{\n(.*?)\n\}\n", tabs, re.S)
 if not body:
     sys.exit("tabs.zig: hosted not found: review Model.v against tabs.zig, then update bind.py")
@@ -30,7 +30,7 @@ elif returns == [WITH_STICKY]:
 else:
     sys.exit(f"tabs.zig: hosted is outside the translated grammar ({returns}): review Model.v, then update bind.py")
 
-window = (root / "src/kwm/window.zig").read_text()
+window = (root / "src/wm/window.zig").read_text()
 body = re.search(r"\nfn swallow\(self: \*Self, window: \*Self\) void \{\n(.*?)\n\}\n", window, re.S)
 if not body:
     sys.exit("window.zig: swallow not found: review Model.v against window.zig, then update bind.py")

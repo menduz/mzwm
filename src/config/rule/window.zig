@@ -6,7 +6,7 @@ const log = std.log.scoped(.window_rule);
 
 const mvzr = @import("mvzr");
 
-const kwm = @import("kwm");
+const kwm = @import("wm");
 
 const Pattern = @import("pattern.zig");
 

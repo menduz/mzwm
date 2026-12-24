@@ -21,7 +21,7 @@ pub const Meter = clickable(struct {
 /// Vertical bars side by side, one for each value, as high as a tray icon,
 /// with a border in the inactive color of the symbolic icons. The CPU bar
 /// has a column for each core, without borders: one pixel each, or more
-/// if the bar is wider. The tooltip has a line for each bar. Refer to src/kwm/gauge.zig.
+/// if the bar is wider. The tooltip has a line for each bar. Refer to src/lib/widgets/gauge.zig.
 pub const Gauge = clickable(struct {
     /// The values of the bars, from left to right. At most 4.
     bars: []const enum { memory, cpu } = &.{ .memory, .cpu },
@@ -68,7 +68,7 @@ pub const Clock = clickable(struct {
 pub const Disk = clickable(struct {
     /// A path in the file system to read. null: all the mounted file systems
     /// on a block device or in a ZFS pool, but not the boot partition. Refer
-    /// to src/kwm/widgets/storage.zig.
+    /// to src/lib/widgets/storage.zig.
     path: ?[:0]const u8 = null,
     /// Show the widget when this percentage of a disk is used, or more.
     show: u8 = 0,
@@ -113,7 +113,7 @@ pub const Script = clickable(struct {
     /// .json: the line is an object with "text", "tooltip" and "class", as
     /// waybar reads it. The classes "warning" and "critical" select colors,
     /// "blink" flashes, and "badge" fills the widget with the color (refer
-    /// to src/kwm/widget_class.zig).
+    /// to src/lib/widgets/class.zig).
     /// A tooltip line that starts with ^#RRGGBBAA has that color.
     /// "tooltip_on_click" is a list with a shell command for each line of
     /// the tooltip. A click on the line runs the command.

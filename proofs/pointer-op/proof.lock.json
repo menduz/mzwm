@@ -1,12 +1,12 @@
 {
-  "because": "The repair of F01 and F02 landed in seat.zig and window.zig (pointer_op.zig: the seat owns the operation; op_delta and op_release act on its window; destroy cancels it, and the manage sequence sends op_end): Shipped = Policy true true, so shipped_policy now states shipped = repaired; the anchor S06 (op_cancel) and two source mutants added; F01 and F02 repaired, F01 with the headless step of nix/test-tabs.sh.",
+  "because": "src/ layout: the files of kwm moved into src/lib/ (the logic without Wayland objects, a Zig module with no imports) and src/wm/ (the client of river); the anchored functions are unchanged. seat.zig and window.zig are src/wm/seat.zig and src/wm/window.zig, same text.",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
     "kwm": "69c0c303a4ba3a140fbb4741d679bf9d9e697a52"
   },
   "files": {
-    "kwm/src/kwm/seat.zig": "df92253eb9eaa37c19bbc02426a2aba0717ee26f2fec2b8f0befe2d7ebb7a7e5",
-    "kwm/src/kwm/window.zig": "cd250376e79634eb04d82720d86a75440646f0c5abc151498873cc25f881244a"
+    "kwm/src/wm/seat.zig": "02cf51de124b7a5aa9edb1adbfc2c6593918ff76d1f68e5b2a1f0b604a9d25eb",
+    "kwm/src/wm/window.zig": "97bb288d799555ac90e074e4ee0a7249c4b98b26900eb8d79addf77d89d9e775"
   },
   "claims": {
     "C01": {

@@ -117,6 +117,40 @@ zig build -Doptimize=ReleaseSafe
 - `-Dbar`: enable or disable the status bar (defaults to `true`)
 - `-Dkwim`: if to call [kwim] automatically (defaults to `true`)
 
+### Source layout
+
+`src/` has one directory for each Zig module of `build.zig`:
+
+- `lib/`: the logic of kwm without Wayland objects: the rules of the
+  windows, the layouts and the focus, the drawing of the decorations and
+  of the notifications, the colors of the themes, and the parsing of the
+  files that kwm reads. The module has no imports, so a file in it cannot
+  use a Wayland object, the configuration, a system call or a build
+  option: the compiler refuses one. `root.zig` lists its files; a
+  directory (`notify/`) has a file of the same name beside it
+  (`notify.zig`) that exports its files. Every file has tests
+  (`playground/test.sh` runs them in a second, without the environment of
+  kwm).
+- `wm/`: the window manager: the client of river (`root.zig` is the main
+  loop, `context.zig` the state, `seat.zig`, `window.zig`, `output.zig`),
+  the layouts, the bindings, the bar with its widgets and its tray, the
+  tooltips and the overlay, the notifications on D-Bus (`notify/`), and
+  the decorations that kwm draws around the windows (`decoration/`,
+  `render/`). It applies the rules of `lib` and imports it as `lib`.
+- `config/`: the configuration file (`config.zig`), with the types of `wm`
+  and `lib`.
+- `playground/`: the look of kwm in a browser, drawn by `lib`: the scene,
+  the pointer and the controls of the page. It compiles to the native
+  tests and to WebAssembly.
+- `wasm/`: the WebAssembly of the playground: the functions that the page
+  calls (`root.zig`) and the tool that writes `playground/kwm-wasm.js`
+  (`embed.zig`).
+- `main.zig` (the executable), `flags.zig`, `posix.zig` and
+  `preprocess_config.zig` (the build tool of `config.zon`).
+
+A rule of kwm goes in `lib`, with its tests, before the Wayland files of
+`wm` apply it: see "How to change kwm" in [FEATURES.md](./FEATURES.md).
+
 ## Installation
 
 <a href="https://repology.org/project/kwm-window-manager/versions">
