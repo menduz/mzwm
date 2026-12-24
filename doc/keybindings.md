@@ -27,7 +27,7 @@ configuration file.
 | Mod1-Mod4-Down | Take the tab out of its host window |
 | Mod1-Mod4-Up | Put the window into the next host window of its sandbox |
 | Mod4-space | Switch to the previous layout |
-| Mod4-f | Toggle floating on the window |
+| Mod4-Shift-space | Toggle floating on the window |
 | Mod4-Ctrl-s | Toggle sticky on the window |
 | Mod4-a | Toggle swallow on the window |
 | Mod1-Mod4-f | Switch to the floating layout |
