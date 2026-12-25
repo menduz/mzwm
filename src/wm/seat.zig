@@ -29,6 +29,7 @@ const floating_zig = @import("lib").window.floating;
 const refocus_zig = @import("lib").focus.refocus;
 const decoration_zig = @import("lib").decoration;
 const drag_zig = @import("lib").window.drag;
+const split_tree = @import("lib").tabs.split_tree;
 const pointer_op = @import("lib").window.pointer_op;
 const hover_focus = @import("lib").focus.hover;
 const SandboxLabel = if (build_options.bar_enabled) @import("decoration/sandbox_label.zig") else void;
@@ -86,6 +87,10 @@ decoration_resize: ?struct {
     window: *Window,
     direction: Window.ResizeDirection,
 } = null,
+/// A press on the band between two panes of a host window: the next manage
+/// sequence starts a drag of the ratio of the split (HW15). Refer to
+/// host.zig.
+decoration_band: ?struct { window: *Window, band: Window.Host.Tree.Band } = null,
 /// A press on the tab of a window that does not move (fullscreen,
 /// maximized): the next manage sequence shows the window. Refer to HW9 of
 /// FEATURES.md.
@@ -294,6 +299,13 @@ pub fn manage(self: *Self) void {
         self.decoration_move = null;
         self.window_interaction(move.window);
         move.window.prepare_move(.{ .start = .{ .seat = self, .from_bar = move.from_bar, .tab = move.tab } });
+    }
+
+    // A press on the band between two panes changes the ratio of the split.
+    if (self.decoration_band) |band| {
+        self.decoration_band = null;
+        self.window_interaction(band.window);
+        band.window.prepare_band(.{ .start = .{ .seat = self, .band = band.band } });
     }
 
     // A press on the border of a window resizes it.
@@ -1117,15 +1129,19 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                         // or down: it floats, or, out of a floating host
                         // window, it gets a host window of its own and moves.
                         // A press on the tag or on the empty part of the tab
-                        // bar of a floating host window moves it with all its
-                        // tabs. Refer to host.zig.
-                        const tabbed = op_data.tab and (if (window.host) |host| host.tabs.len() > 1 else false);
+                        // bar, or the pointer binding, moves the host window
+                        // with all its tabs: a tiled one floats with all of
+                        // them (HW21 of FEATURES.md). Only a press on a tab,
+                        // or a drag of the title in the bar, moves the window
+                        // alone. Refer to host.zig.
+                        const tabbed = op_data.tab and (if (window.host) |host| (if (host.pane_of(window)) |pane| pane.tabs.len() > 1 else false) else false);
+                        const whole_host = !op_data.tab and !op_data.from_bar;
                         if (op_data.tiled) {
                             if (tabbed) window.drag_tab(op_data.pointer_x + data.dx);
                             if (!drag_zig.floats(if (tabbed) 0 else data.dx, data.dy, ctx.cfg.drag.float_distance)) return;
                             op_data.tiled = false;
                             if (!op_data.detach) {
-                                window.float_from_drag(op_data.start_width, op_data.start_height);
+                                window.float_from_drag(op_data.start_width, op_data.start_height, whole_host);
                             }
                         } else if (tabbed) {
                             window.drag_tab(op_data.pointer_x + data.dx);
@@ -1159,12 +1175,26 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                             window,
                             op_data.pointer_x + data.dx,
                             op_data.pointer_y + data.dy,
+                            op_data.from_pane,
                         );
                     }
                 },
                 .column_resize => |op_data| {
                     if (op_data.seat == seat) {
                         window.set_column_mfact(op_data.layout, op_data.plan.mfact(op_data.start_mfact, data.dx, data.dy));
+                    }
+                },
+                .pane_ratio => |op_data| {
+                    // The band follows the pointer: the share of the first
+                    // side of the split, within the limits (HW15). Refer to
+                    // split_tree.ratio_at.
+                    if (op_data.seat == seat) {
+                        const output = window.output orelse return;
+                        const along = op_data.layout == .horizontal;
+                        const pointer = if (along) op_data.pointer_x + data.dx - output.exclusive_x() else op_data.pointer_y + data.dy - output.exclusive_y();
+                        const pos = pointer - (if (along) op_data.box.x else op_data.box.y);
+                        const size = if (along) op_data.box.w else op_data.box.h;
+                        op_data.host.set_ratio(op_data.split_id, split_tree.ratio_at(pos, size, split_tree.split_width, split_tree.min_size));
                     }
                 },
                 .resize => |op_data| {
@@ -1219,11 +1249,16 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                         if (data.seat == seat) {
                             window.prepare_move(.stop);
                             // A floating window at an edge of the output
-                            // becomes tiled.
+                            // becomes tiled, and one on the tab bar of a host
+                            // window of its sandbox becomes a tab of it: the
+                            // host window with all its tabs when the move was
+                            // of the host window (HW21, HW22).
                             if (!data.tiled) ctx.drop_window(
                                 window,
                                 data.pointer_x + data.dx,
                                 data.pointer_y + data.dy,
+                                !data.tab and !data.from_bar,
+                                data.from_pane,
                             );
                         }
                     },
@@ -1231,7 +1266,12 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                         if (data.seat == seat) {
                             window.prepare_resize(.stop);
                         }
-                    }
+                    },
+                    .pane_ratio => |data| {
+                        if (data.seat == seat) {
+                            window.prepare_band(.stop);
+                        }
+                    },
                 }
             } else {
                 log.debug("<{*}> op release without an operation", .{ seat });
@@ -1450,6 +1490,12 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
             var it = ctx.windows.safeIterator(.forward);
             while (it.next()) |window| {
                 if (!window.owns_decoration(surface)) continue;
+                // The band between two panes of a host window (HW15).
+                if (window.host) |host| if (host.band_at(surface)) |band| {
+                    seat.decoration_band = .{ .window = window, .band = band };
+                    ctx.manage_dirty(@src());
+                    break;
+                };
                 // Refer to border_resize.zig.
                 if (window.border_edges(surface, seat.pointer_surface_x, seat.pointer_surface_y)) |edges| {
                     if (window.border_resize_edges(edges)) |direction| {
@@ -1569,6 +1615,10 @@ fn border_under_pointer(self: *const Self) ?Window.ResizeDirection {
     const surface = self.pointer_surface orelse return null;
     var it = ctx.windows.safeIterator(.forward);
     while (it.next()) |window| {
+        // The band between two panes: a sizing pointer across it (HW15).
+        if (window.host) |host| if (host.band_at(surface)) |band| {
+            return if (band.layout == .horizontal) .{ .horizontal = .forward, .vertical = null } else .{ .horizontal = null, .vertical = .forward };
+        };
         const edges = window.border_edges(surface, self.pointer_surface_x, self.pointer_surface_y) orelse continue;
         return window.border_resize_edges(edges);
     }

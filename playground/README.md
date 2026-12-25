@@ -27,8 +27,9 @@ needs the build and a reload.
   `scene.zig` (the windows and the notifications, and their JSON),
   `draw.zig` (the screen: the values of the scene to the files above, as
   window.zig, bar.zig and notify/view.zig do in kwm), `pointer.zig` (the
-  hover, the clicks, the drags and the drops), `split_tree.zig` (the panes,
-  a proposal: `HW14` to `HW20` of FEATURES.md), `state.zig` (the controls
+  hover, the clicks, the drags and the drops; the panes of a host window
+  come from `lib/tabs/split_tree.zig`, `HW14` to `HW20` of FEATURES.md),
+  `state.zig` (the controls
   of the page; the page builds its form from it), `themes.zig`, `font.zig`
   and `canvas.zig`. `zig build test` runs their tests, with a font of
   blocks (`playground/test.sh` runs only them and those of `src/lib/`,
@@ -42,15 +43,18 @@ needs the build and a reload.
   it; drag a tab into a row of tabs of its cgroup to merge (a red frame:
   another cgroup, refused), onto an edge of a pane of its cgroup to split
   the pane (`HW18`), elsewhere for a new host window (a double click too);
-  drag a window by its caption or its tag (dropped on the row of a host
-  window of its cgroup, a window of one tab becomes a tab there, `HW10`);
+  drag a window by its caption or its tag, with all its tabs (dropped on
+  the row of a host window of its cgroup, its tabs go there, in their order,
+  the active one active, `HW10`, `HW21`, `HW22`; a window with panes does
+  not merge);
   drag the band between two panes to resize them, and the border of a
   window (an edge, or the two edges of a corner) to resize the window
   (`DR5`; the page has no layout: every window with a border resizes as
   a floating one, not below 200 × 100). The pointer on a tag
   shows a tooltip (in kwm: the capabilities and `sandbox ps`). `#hover=tag:0`,
-  `#hover=tab:0:1` (the window 0, its tab 1; a pane: `0.2`) and
-  `#drag=0:1@640,300` (the pointer at the logical place 640, 300) show
+  `#hover=tab:0:1` (the window 0, its tab 1; a pane: `0.2`),
+  `#drag=0:1@640,300` (the pointer at the logical place 640, 300) and
+  `#move=0@640,300` (the window 0 held by its tag there) show
   these states without a pointer, for a screenshot; `#preset=splits` loads
   a scene (`#preset=splits&split_tabs=bottom`: the rows of the panes below
   the top row at their bottom, upside down).

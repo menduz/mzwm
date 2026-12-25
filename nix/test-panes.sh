@@ -1,0 +1,303 @@
+# Tests the panes of a host window of kwm (FEATURES.md HW14 to HW20): a tab
+# dropped near an edge of the client of a pane splits the pane, the band
+# between the panes resizes them, a tab dropped near the center of a pane
+# joins its tabs, and a pane goes with its last tab. Refer to
+# src/lib/tabs/split_tree.zig and src/wm/host.zig. Run it with the
+# environment of `kwm-test-panes` in tests.nix, with a river that has
+# river_window_security_context_v1 (as test-tabs.sh):
+#
+#   nix build path:.#checks.x86_64-linux.panes --override-input river git+file://$PWD/../river
+#
+# Usage: kwm-test-panes
+#
+# With TEST_SCREENSHOT_DIR, the test writes panes.png (two panes side by
+# side) there, and the log of kwm (river.log).
+set -euo pipefail
+
+TEST_NAME=panes
+
+hooks=$(mktemp -d)
+mkdir -p "$hooks/proc"
+cat >"$hooks/sandboxes.json" <<'JSON'
+{"host": {"color": "#808080"}, "environments": {"work": {"color": "#008080"}}}
+JSON
+export KWM_TEST_SANDBOX_PROC=$hooks/proc
+export KWM_TEST_SANDBOX_CONFIG=$hooks/sandboxes.json
+
+# config.def.zon with a binding that maximizes.
+TEST_KWM_CONFIG=$(python3 - "$TEST_DEFAULT_CONFIG" <<'PY'
+import sys
+text = open(sys.argv[1]).read()
+line = '            .{ .keysym = "m", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .toggle_maximize } } },\n'
+marker = "        .key = .{\n"
+assert text.count(marker) == 1
+print(text.replace(marker, marker + line), end="")
+PY
+)
+
+# shellcheck source=test-lib.sh
+source "$TEST_LIB"
+trap 'rm -rf "$hooks"; cleanup' EXIT
+
+if ! python3 "$TEST_SECURITY_CONTEXT" --has-global river_window_security_context_v1; then
+  echo "skip: river has no river_window_security_context_v1: no sandbox, thus no host window"
+  exit 0
+fi
+
+python3 "$TEST_SECURITY_CONTEXT" "$work/work.sock" work "$work/work.ready" &
+pids+=("$!")
+for _ in $(seq 50); do
+  [ -s "$work/work.ready" ] && break
+  sleep 0.1
+done
+if [ ! -s "$work/work.ready" ]; then
+  echo "kwm-test-$TEST_NAME: test-security-context.py did not start" >&2
+  exit 1
+fi
+
+in_sandbox() {
+  TEST_CGROUP_DIR=$hooks/proc TEST_SANDBOX=work WAYLAND_DISPLAY=$work/work.sock open "$@" --decoration
+}
+
+field() {
+  sed -E "s/.* $2=([^ ]+).*/\1/" "$work/$1.state"
+}
+
+expect_log() {
+  for _ in $(seq 50); do
+    if grep -qE "$1" "$work/river.log"; then
+      echo "ok: $2"
+      return
+    fi
+    sleep 0.1
+  done
+  echo "FAIL: $2 (no '$1' in the log)"
+  failed=1
+}
+
+log_count() {
+  grep -cE "$1" "$work/river.log" || true
+}
+
+expect_log_count() {
+  for _ in $(seq 50); do
+    if [ "$(log_count "$1")" -ge "$2" ]; then
+      echo "ok: $3"
+      return
+    fi
+    sleep 0.1
+  done
+  echo "FAIL: $3 ($(log_count "$1") of $2 lines '$1' in the log)"
+  failed=1
+}
+
+# pane_place <app id>: "x y w h" of the pane that shows the window with
+# that app id, from the last "pane N (app) at (x, y) wxh" line of the log;
+# in the exclusive area of the output.
+pane_place() {
+  grep -E "pane [0-9]+ \($1\) at \(-?[0-9]+, -?[0-9]+\) [0-9]+x[0-9]+" "$work/river.log" | tail -1 \
+    | sed -E 's/.* at \((-?[0-9]+), (-?[0-9]+)\) ([0-9]+)x([0-9]+).*/\1 \2 \3 \4/'
+}
+
+# band_place: "x y w h" of the last band of the log.
+band_place() {
+  grep -E "band of split [0-9]+ \([a-z]+\) at" "$work/river.log" | tail -1 \
+    | sed -E 's/.* at \((-?[0-9]+), (-?[0-9]+)\) ([0-9]+)x([0-9]+).*/\1 \2 \3 \4/'
+}
+
+# tab_place <app id>: "x0 x1" of the tab of the window in its tab bar.
+tab_place() {
+  grep -E "tab [0-9]+ \($1\) at [0-9]+-[0-9]+" "$work/river.log" | tail -1 | sed -E 's/.* at ([0-9]+)-([0-9]+).*/\1 \2/'
+}
+
+# window_place <app id>: "x y" of the place where the window renders.
+window_place() {
+  local ptr
+  ptr=$(grep -E "<window@[^>]+> app_id: $1\$" "$work/river.log" | tail -1 | sed -E 's/.*(<window@[^>]+>).*/\1/')
+  [ -n "$ptr" ] || { echo "kwm-test-$TEST_NAME: no window with the app id $1 in the log" >&2; exit 1; }
+  grep -F "$ptr rendering to" "$work/river.log" | tail -1 | sed -E 's/.*\(x: (-?[0-9]+), y: (-?[0-9]+)\).*/\1 \2/'
+}
+
+chord() {
+  local code
+  for code in "$@"; do input "key $code down"; done
+  for ((i = $#; i >= 1; i--)); do input "key ${!i} up"; done
+}
+SUPER=125
+M=50
+bar_height=23
+
+# A tiled window on the host first: alone on the tag, a host window fills
+# the output and has no title bar (its tabs are in the bar, HW12); with it,
+# the host window of the sandbox shares the output and has a tab bar.
+open plain --decoration
+expect_state plain "width=.*activated=1|activated=1.*width=" "a tiled window on the host, with the focus"
+in_sandbox w1
+expect_state w1 "width=.*activated=1|activated=1.*width=" "the first window of the sandbox shows"
+in_sandbox w2
+expect_state w2 "activated=1" "the second window joins the host window as the active tab"
+expect_state w1 "activated=0" "the first tab is hidden"
+host_width=$(field w2 width)
+host_height=$(field w2 height)
+start_input
+
+# A drag of the tab of w2 out of the tab bar, and a drop near the right
+# edge of the client of w1 (the pane of the host window, HW18): w2 gets a
+# new pane at the right, w1 keeps the left.
+read -r win_x win_y <<<"$(window_place w2)"
+read -r t0 t1 <<<"$(tab_place w2)"
+echo "press on the tab of w2 at $((win_x + (t0 + t1) / 2)), $((bar_height + win_y + 12))"
+input "move $((win_x + (t0 + t1) / 2)) $((bar_height + win_y + 12))"
+input "press"
+input "move $((win_x + (t0 + t1) / 2 + 10)) $((bar_height + win_y + 120))"
+expect_state w2 "tiled=0" "the tab floats out of the tab bar"
+# The other tab shows in the host window, without the focus: the pointer
+# holds w2.
+sleep 0.5
+read -r p1x p1y <<<"$(window_place w1)"
+input "move $((p1x + host_width * 9 / 10)) $((bar_height + p1y + host_height / 2))"
+sleep 0.3
+input "release"
+expect_log "splits: pane [0-9]+ at the right with 1 tabs, 2 panes" "the drop at the right edge of the pane splits it"
+expect_state w2 "tiled=1.*activated=1|activated=1.*tiled=1" "the dropped window is the active tab of the new pane, tiled, with the focus"
+expect_log "pane [0-9]+ \(w1\) at" "w1 has a pane"
+expect_log "pane [0-9]+ \(w2\) at" "w2 has a pane"
+for _ in $(seq 50); do
+  [ "$(field w1 width)" != "$host_width" ] && [ "$(field w2 width)" != "$host_width" ] && break
+  sleep 0.1
+done
+read -r a_x a_y a_w a_h <<<"$(pane_place w1)"
+read -r b_x b_y b_w b_h <<<"$(pane_place w2)"
+echo "the panes: w1 at $a_x, $a_y ${a_w}x$a_h; w2 at $b_x, $b_y ${b_w}x$b_h (the host window ${host_width}x$host_height)"
+if [ "$((a_w + 4 + b_w))" = "$host_width" ] && [ "$b_x" = "$((a_x + a_w + 4))" ] && [ "$a_y" = "$b_y" ]; then
+  echo "ok: the panes divide the width of the host window with a band of 4 between them"
+else
+  echo "FAIL: the panes divide the width of the host window with a band of 4 (w1 ${a_w}, w2 ${b_w}, host ${host_width})"
+  failed=1
+fi
+if [ "$(field w1 width)" = "$a_w" ] && [ "$(field w2 width)" = "$b_w" ]; then
+  echo "ok: each window has the width of its pane"
+else
+  echo "FAIL: each window has the width of its pane (w1 $(field w1 width) for $a_w, w2 $(field w2 width) for $b_w)"
+  failed=1
+fi
+expect_log "band of split [0-9]+ \(horizontal\) at \($((a_x + a_w)), $a_y\) 4x$a_h" "the band is between the panes, as tall as them"
+sleep 1
+grim "$work/panes.png"
+if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
+  cp "$work/panes.png" "$TEST_SCREENSHOT_DIR/"
+fi
+
+# A drag of the band to the left by 60 px: the left pane is 60 narrower,
+# the right one wider (HW15).
+read -r band_x band_y band_w band_h <<<"$(band_place)"
+input "move $((band_x + 2)) $((bar_height + band_y + band_h / 2))"
+input "press"
+input "move $((band_x + 2 - 30)) $((bar_height + band_y + band_h / 2))"
+input "move $((band_x + 2 - 60)) $((bar_height + band_y + band_h / 2))"
+input "release"
+for _ in $(seq 50); do
+  [ "$(field w1 width)" = "$((a_w - 60))" ] && break
+  sleep 0.1
+done
+if [ "$(field w1 width)" = "$((a_w - 60))" ] && [ "$(field w2 width)" = "$((b_w + 60))" ]; then
+  echo "ok: the drag of the band moved 60 px from the left pane to the right one"
+else
+  echo "FAIL: the drag of the band moved 60 px (w1 $(field w1 width) for $((a_w - 60)), w2 $(field w2 width) for $((b_w + 60)))"
+  failed=1
+fi
+
+# A new window joins the focused pane (the one of w2) as a tab; its tab
+# dragged out and dropped near the center of the pane of w1 joins the tabs
+# of that pane (HW18).
+in_sandbox w3
+expect_state w3 "activated=1" "a new window joins the focused pane as the active tab"
+expect_state w2 "activated=0" "w2 is a hidden tab of its pane"
+expect_log "pane [0-9]+ \(w3\) at" "w3 shows in the pane of w2"
+read -r w3_x w3_y <<<"$(window_place w3)"
+read -r t0 t1 <<<"$(tab_place w3)"
+input "move $((w3_x + (t0 + t1) / 2)) $((bar_height + w3_y + 12))"
+input "press"
+input "move $((w3_x + (t0 + t1) / 2 - 10)) $((bar_height + w3_y + 120))"
+expect_state w3 "tiled=0" "the tab of w3 floats out of its row"
+sleep 0.5
+read -r a_x a_y a_w a_h <<<"$(pane_place w1)"
+input "move $((a_x + a_w / 2)) $((bar_height + a_y + a_h / 2))"
+sleep 0.3
+input "release"
+expect_log "drop .*: the tabs of pane" "the drop at the center of the pane of w1 joins its tabs"
+expect_state w3 "tiled=1.*activated=1|activated=1.*tiled=1" "w3 is the active tab of the pane of w1, with the focus"
+expect_state w1 "activated=0" "w1 is a hidden tab of its pane now"
+if [ "$(field w3 width)" = "$(field w1 width)" ]; then
+  echo "ok: w3 has the width of the pane of w1"
+else
+  echo "FAIL: w3 has the width of the pane of w1 ($(field w3 width), $(field w1 width))"
+  failed=1
+fi
+
+# The last tab of a pane goes: the pane goes, and the sibling takes the
+# place (HW19). w2 is alone in the right pane.
+close w2
+expect_log "pane [0-9]+ goes, 1 panes" "the pane of w2 goes with its last tab"
+for _ in $(seq 50); do
+  [ "$(field w3 width)" = "$host_width" ] && break
+  sleep 0.1
+done
+if [ "$(field w3 width)" = "$host_width" ]; then
+  echo "ok: the pane of w3 and w1 has the whole place of the host window again"
+else
+  echo "FAIL: the pane of w3 and w1 has the whole place ($(field w3 width) for $host_width)"
+  failed=1
+fi
+
+# A maximized host window with panes (HW20): a new window joins the pane,
+# its tab dragged out and dropped at the left edge of the pane makes a
+# pane at the left; then the host window maximized with Super+M is so with
+# both panes: they divide the usable area of the output, and the bar shows
+# the title, not the tabs.
+in_sandbox w4
+expect_state w4 "activated=1" "a new window joins the pane as the active tab"
+read -r w4_x w4_y <<<"$(window_place w4)"
+read -r t0 t1 <<<"$(tab_place w4)"
+input "move $((w4_x + (t0 + t1) / 2)) $((bar_height + w4_y + 12))"
+input "press"
+input "move $((w4_x + (t0 + t1) / 2 + 10)) $((bar_height + w4_y + 120))"
+expect_state w4 "tiled=0" "the tab of w4 floats out of its row"
+sleep 0.5
+read -r a_x a_y a_w a_h <<<"$(pane_place w3)"
+input "move $((a_x + a_w / 10)) $((bar_height + a_y + a_h / 2))"
+sleep 0.3
+input "release"
+expect_log "splits: pane [0-9]+ at the left with 1 tabs, 2 panes" "the drop at the left edge of the pane splits it"
+expect_state w4 "tiled=1.*activated=1|activated=1.*tiled=1" "w4 is the active tab of the new pane at the left, with the focus"
+sleep 0.5
+bar_tabs=$(log_count "tabs of .* in the bar")
+chord $SUPER $M
+expect_state w4 "maximized=1" "the host window is maximized"
+sleep 1
+if [ "$(log_count "tabs of .* in the bar")" -eq "$bar_tabs" ]; then
+  echo "ok: the bar shows the title of the maximized host window with panes, not its tabs"
+else
+  echo "FAIL: the bar shows the tabs of the maximized host window with panes"
+  failed=1
+fi
+read -r a_x a_y a_w a_h <<<"$(pane_place w4)"
+read -r b_x b_y b_w b_h <<<"$(pane_place w3)"
+if [ "$a_x" -lt "$b_x" ] && [ "$((a_w + 4 + b_w))" -gt "$host_width" ]; then
+  echo "ok: the panes divide the usable area of the output of the maximized host window (w4 ${a_w}, w3 ${b_w})"
+else
+  echo "FAIL: the panes divide the usable area of the output (w4 at $a_x ${a_w}, w3 at $b_x ${b_w}, the tiled host window was $host_width)"
+  failed=1
+fi
+chord $SUPER $M
+expect_state w4 "maximized=0" "the host window is tiled again"
+
+if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
+  cp "$work/river.log" "$TEST_SCREENSHOT_DIR/river.log"
+fi
+if [ "$failed" -ne 0 ]; then
+  echo "kwm-test-$TEST_NAME: FAILED" >&2
+  grep -E "host|pane|band|tab|rendering|drop|split|floating" "$work/river.log" | grep -vE "append key binding" | tail -80 >&2
+  exit 1
+fi
+echo "kwm-test-$TEST_NAME: passed"

@@ -73,8 +73,15 @@ sticky
   there (Mod1-Mod4-Left/Right/Up/Down from the keyboard). A window keeps a
   host window when its tags or its output change: the host window of its
   sandbox there, else one of its own. A maximized host window has no title
-  bar: the bar shows its tabs. `tabs.enabled` in the configuration;
-  `proofs/host-tabs/` has the Rocq model of the rules
+  bar: the bar shows its tabs. A drag by the tag or by the empty part of
+  the tab bar moves the host window with all its tabs, and a drop of it on
+  the tab bar of a host window of the same sandbox merges them. A host
+  window holds a tree of panes, as the split tree of Ghostty: a tab dropped
+  near an edge of the client of a pane splits the pane, near its center it
+  joins the tabs of the pane; each pane shows the active tab of its tabs
+  with a row of tabs, and the band between two panes resizes them.
+  `tabs.enabled` in the configuration; `proofs/host-tabs/` and
+  `proofs/host-panes/` have the Rocq models of the rules
 
 - **Autostart:** run commands on startup
 

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Run proofgate on this proof. The root "kwm" of proof.json is the repository.
+#
+#   ./gate check | record --because "..." | drift | mutants --auto | report --write
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+exec python3 "${PROOFGATE:-$HOME/.claude/skills/rocq-verify/proofgate.py}" -C "$here" "$@"

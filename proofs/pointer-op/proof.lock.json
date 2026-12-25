@@ -1,12 +1,12 @@
 {
-  "because": "src/ layout: the files of kwm moved into src/lib/ (the logic without Wayland objects, a Zig module with no imports) and src/wm/ (the client of river); the anchored functions are unchanged. seat.zig and window.zig are src/wm/seat.zig and src/wm/window.zig, same text.",
+  "because": "window.zig: row_inset in the place of client_area for the panes; the anchored lines are unchanged",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "69c0c303a4ba3a140fbb4741d679bf9d9e697a52"
+    "kwm": "f6b78fe9055cdb0e029ee5b0df454ccec3b93d5e"
   },
   "files": {
-    "kwm/src/wm/seat.zig": "02cf51de124b7a5aa9edb1adbfc2c6593918ff76d1f68e5b2a1f0b604a9d25eb",
-    "kwm/src/wm/window.zig": "97bb288d799555ac90e074e4ee0a7249c4b98b26900eb8d79addf77d89d9e775"
+    "kwm/src/wm/seat.zig": "64f2b5377b82884ca58f3a0d8c7444d9e8bd0a28f4596a4d378fe83484986b78",
+    "kwm/src/wm/window.zig": "083524c39a0f3e05e09132c43981c8991cf268005669223887ce9f44a8367c20"
   },
   "claims": {
     "C01": {

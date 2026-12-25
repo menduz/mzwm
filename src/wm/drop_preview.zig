@@ -31,6 +31,8 @@ const Surface = struct {
     right: SolidColorComponent = undefined,
     /// The area that the surface shows. null: the surface has no buffer.
     shown: ?drag.Area = null,
+    /// The overlay of a drop on a pane, in the accent color.
+    accent: bool = false,
 };
 
 var surface: ?Surface = null;
@@ -84,7 +86,16 @@ pub fn deinit() void {
 /// the place draws the placeholder again.
 pub fn render() void {
     const area = ctx.drop_placeholder;
-    const colors = ctx.cfg.drag.preview orelse return;
+    const preview = ctx.cfg.drag.preview orelse return;
+    // A drop on a pane of a host window (HW18): the overlay has the accent
+    // color of the theme, as the drop overlay of Ghostty, half transparent,
+    // with an outline of the same color.
+    const accent = ctx.cfg.bar.widget_colors.accent;
+    const colors: @TypeOf(preview) = if (ctx.pane_drop != null) .{
+        .fill = (accent & 0xffffff00) | 0x80,
+        .outline = accent,
+        .outline_width = preview.outline_width,
+    } else preview;
     if (surface == null) {
         if (area == null) return;
         init() catch |err| {
@@ -93,13 +104,14 @@ pub fn render() void {
         };
     }
     const s = &surface.?;
-    if (std.meta.eql(area, s.shown)) {
+    if (std.meta.eql(area, s.shown) and s.accent == (ctx.pane_drop != null)) {
         // A window that kwm lifts goes above the placeholder: the
         // placeholder goes back to the top.
         if (area != null) s.shell_surface.place(.top);
         return;
     }
     s.shown = area;
+    s.accent = ctx.pane_drop != null;
 
     const a = area orelse {
         log.debug("hide", .{});

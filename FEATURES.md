@@ -24,8 +24,6 @@ How to read it:
   hold), `[playground]` (the playground shows it), or a list of them. The
   marker goes when the Zig lands; `./features-check` accepts only these
   words.
-- A feature that only the playground proposes (the panes of a host
-  window) is not in this document.
 
 ## How to change kwm
 
@@ -42,7 +40,8 @@ change of a feature, is:
 2. **Verify it.** Give the feature a Rocq model before the code exists:
    a new `proofs/<name>/` (the skill `rocq-verify` makes one), or new
    claims in the model of its section (`proofs/host-tabs/` for HW,
-   `proofs/dunst-queue/` for NT). The `says` of each claim ends with the
+   `proofs/host-panes/` for the panes of HW, `proofs/dunst-queue/` for
+   NT). The `says` of each claim ends with the
    IDs of the features that it proves, for example `(HW5)`; `./gate
    check` must be green and `./gate mutants` must reject each mutant;
    the marker becomes `[verified]`. A feature that is only drawing or
@@ -990,7 +989,7 @@ there focuses it; the close button of the active tab closes it.
 window: each window has the title bar of `DC2`, and the bar has no
 minimum of 23 px.
 
-**HW14. Panes.** [playground] A host window holds a tree of panes, as the
+**HW14. Panes.** A host window holds a tree of panes, as the
 split tree of Ghostty: a node is a pane (its tabs and its active tab) or
 a split of two nodes, side by side or one above the other, with the share
 `ratio` of the first node. A host window starts with one pane; `HW2` to
@@ -998,7 +997,7 @@ a split of two nodes, side by side or one above the other, with the share
 its active tab, and the rules of the tabs (`HW4`, `HW5`, `HW8`, `HW9`)
 apply to the tabs of each pane.
 
-**HW15. The places of the panes.** [playground] The panes divide the
+**HW15. The places of the panes.** The panes divide the
 place of the host window: the first node of a split gets round(ratio ×
 (size − 4)) px, and a band of 4 px between the two sides is an etched
 line (one pixel of shadow, then one of highlight) with one pixel of the
@@ -1007,43 +1006,77 @@ through the title bar with the same look; each side keeps at least 40
 px. The pointer on a band is a sizing pointer, and a drag of the band
 changes the ratio within these limits.
 
-**HW16. The rows of tabs of the panes.** [playground] The title bar of
+**HW16. The rows of tabs of the panes.** The title bar of
 the host window holds a row for each pane of the top row of the tree, over
 the width of the pane, with the tag of the sandbox in the first row; the
 bands go up through the title bar (`HW15`). A pane below the top row has
 its row inside its place, at its top; with `split_tabs = bottom` of the
-playground, at its bottom, below the client, upside down: the bottom edge
-of the page (the shadow) in its first row, the caption below it, the tabs
-hanging from the edge with the shadow and the frame at their bottom, and
-the active tab one pixel lower than the others. A row shows the tabs of
-its pane, also one tab (`HW7`). Every pane keeps its row, with or without
-the focus.
+playground only, at its bottom, below the client, upside down: the bottom
+edge of the page (the shadow) in its first row, the caption below it, the
+tabs hanging from the edge with the shadow and the frame at their bottom,
+and the active tab one pixel lower than the others. A row shows the tabs
+of its pane, also one tab (`HW7`). Every pane keeps its row, with or
+without the focus. The row of a pane is the title bar of its active tab:
+a press on a tab of it moves or takes out that tab (`HW9`).
 
-**HW17. The focus of the panes.** [playground] One pane of a host window
+**HW17. The focus of the panes.** One pane of a host window
 has the focus; the focused window of kwm is the active tab of that pane,
 and the focus of a tab (`FO`) focuses its pane. The row of the focused
 pane has the active colors of `DC3`, the other rows the inactive colors.
-A key binding that moves the focus between the panes is not defined yet.
+The active tab of another pane shows in its pane, without the focus:
+the layouts and the focus stack skip it (`HW2`), and a click on it focuses
+it (`FO`). The keyboard of the tabs (`HW6`) acts on the focused pane:
+`tab_focus` goes around its tabs, and `tab_detach` needs two tabs or more
+in the host window. A key binding that moves the focus between the panes
+is not defined yet.
 
-**HW18. A drop on a pane.** [playground] A moved window that `HW10`
-allows, over the client of a pane: nearer than 30 % of the width or the
+**HW18. A drop on a pane.** A tab taken out by a drag (`HW9`, also the
+lone tab of a host window) that `HW10` allows, over the client of a pane
+of a host window that can take it: nearer than 30 % of the width or the
 height to an edge, an overlay shows half of the pane at the nearest edge
-(the accent color, as the drop overlay of Ghostty), and the drop splits
-the pane there: the window gets that half as a new pane with one tab, the
-pane keeps the rest. Nearer to the center, the overlay covers the pane,
-and the drop makes the window a tab of that pane, active and focused. On
-its own pane, a drop at an edge splits it the same way, and a drop at the
-center gives the window a host window of its own (`HW9`). A new pane is
-never maximized (`WS8`).
+(the accent color of `widget_colors`, as the drop overlay of Ghostty), and
+the drop splits the pane there: the window gets that half as a new pane
+with one tab, the pane keeps the rest. Nearer to the center, the overlay
+covers the pane, and the drop makes the window a tab of that pane, active
+and focused. On its own pane (the pane that a tab left by the drag, `HW9`),
+a drop at an edge splits it the same way, and a drop at the center gives
+the window a host window of its own. A window moved by its title bar or
+by the pointer binding has no target on a pane: only on a tab bar
+(`HW10`). A new pane is never maximized (`WS8`), and the drop makes the
+window tiled or floating as the host window (`HW10`).
 
-**HW19. A pane goes.** [playground] When the last tab of a pane goes (a
+**HW19. A pane goes.** When the last tab of a pane goes (a
 close, a tab taken out), the pane goes, and its sibling takes the place of
-their split. When the last pane goes, the host window goes (`HW5`).
+their split; when it was the focused pane, the first pane of the sibling
+gets the focus. When the last pane goes, the host window goes (`HW5`).
 
-**HW20. A maximized host window with panes.** [playground] A maximized
+**HW20. A maximized host window with panes.** A maximized
 host window with one pane shows its tabs in the bar (`HW12`); with more
 panes, the rows stay inside the panes and the bar shows the title
-(`BR8`).
+(`BR8`). A maximized host window, or one that fills the output, is so with
+all its panes, and has one border around its place (`HW15`).
+
+**HW21. A move of the host window.** A press on the tag or on the
+empty part of the tab bar, or the pointer binding that moves a window
+(`BD3`), moves the host window with all its tabs, as `DR1` moves a window:
+a tiled host window floats with all its tabs when the pointer goes farther
+than `drag.float_distance`, at the size it had, and a floating host window
+released at an edge of the output (`DR2`) is tiled with all its tabs; the
+tabs keep their host window, and the active tab stays active. Only a press
+on a tab moves the tab alone (`HW9`), and a drag of the title in the bar
+(`BR8`, `DR1`) moves the window alone. A press on the tag or on the empty
+part of the row of any pane (`HW16`) moves the host window with all its
+panes. This refines `HW11`: a window that changes its floating state with
+its host window keeps it.
+
+**HW22. A host window merges.** A host window that the pointer
+moves (`HW21`) and releases on the tab bar of a host window that can take
+it (`HW10`): all its tabs go into that host window at the gap of the drop,
+in their order, the active tab stays active and gets the focus, the tabs
+take the tags and the floating state of that host window, and the moved
+host window goes. A host window of one tab merges as the drop of its
+window (`HW10`). A host window with panes (`HW14`) has no target on a tab
+bar: `DR2` applies. This refines `HW10`.
 
 ## 19. Present a window (PR)
 
@@ -1259,15 +1292,22 @@ deck, csd-margin, tooltip, layout-menu, flex, overlay, sandbox-verify,
 notify, pinned, tabs. The tests of the sandboxes use a fake sandbox
 (`KWM_TEST_SANDBOX_PROC`, `KWM_TEST_SANDBOX_CONFIG`).
 
-**VF3. The Rocq models.** `proofs/host-tabs/` proves 26 claims on `HW2`
+**VF3. The Rocq models.** `proofs/host-tabs/` proves 41 claims on `HW2`
 to `HW5`, `HW9` and the gaps of `HW10` (the merge rule, the active tab
 after a close, a new tab and a drop, one host window per window, the join
-with the tags of the window). `proofs/visibility/` models the visibility
+with the tags of the window), and on `HW21` and `HW22` (a host window
+moved by the pointer floats, is tiled and merges with all its tabs).
+`proofs/host-panes/` proves 24 claims on `HW14`, `HW15`, `HW17`, `HW18`
+and `HW19` (a split adds the pane next to the pane that splits and keeps
+the tabs, a removal takes only that pane and its sibling stays, the focus
+of a tab focuses its pane, the places partition a split, the ratio keeps
+the minimum of each side, a drop goes to the nearest edge or the center);
+the rows and the bands (`HW16`, `HW20`) have Zig tests and the headless
+test `nix/test-panes.sh`. `proofs/visibility/` models the visibility
 of a window (`TG2`, `TG10`, `WS10`, `HW1`, `HW2`): a sticky or a swallowed
 window is in no host window, and the active tab of a host window on shown
 tags shows (`HW11`); the Zig does not have these two rules yet, and the
-model holds them as open findings. The panes `HW14` to `HW20` wait for
-their claims. `proofs/pointer-op/` models the pointer operation of the
+model holds them as open findings. `proofs/pointer-op/` models the pointer operation of the
 seat (`DR7`, `HW9`): the window that an event of the operation acts on,
 and the end of the operation when its window closes. `proofs/dunst-queue/`
 proves the queues of `NT5` to `NT12` and the defects of `NT24`.

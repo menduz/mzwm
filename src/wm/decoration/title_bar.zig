@@ -10,7 +10,9 @@
 //! The title bar of a host window (host.zig) is a tab bar: the tag of the
 //! sandbox first, then a tab for each window of the sandbox in the host
 //! window, and the close button in the active tab. tab_bar.zig gives the
-//! places, and tab_row.zig draws them. title_row.zig draws the title bar of
+//! places, and tab_row.zig draws them. With panes, the title bar of the
+//! active tab of a pane is the row of that pane, with the tag only in the
+//! first row (HW16). title_row.zig draws the title bar of
 //! a window on the canvas of pixman_canvas.zig; the playground draws the
 //! same with the same files.
 //!
@@ -70,6 +72,12 @@ pub const State = struct {
     /// The host window of the window: the title bar is a tab bar. null: the
     /// title bar of a window.
     host: ?*Host = null,
+    /// The pane of the window: the tab bar is the row of that pane (HW16).
+    /// null with a host window: its first pane.
+    pane: ?*Host.Pane = null,
+    /// The row shows the tag of the sandbox: the first row of the host
+    /// window (HW16).
+    tag: bool = true,
 };
 
 
@@ -216,8 +224,11 @@ fn text_hash(state: State) u64 {
         hasher.update(s.name);
     }
     if (state.host) |host| {
-        hasher.update(std.mem.asBytes(&host.tabs.active));
-        for (host.windows()) |window| {
+        const pane = state.pane orelse host.tree.pane;
+        hasher.update(std.mem.asBytes(&pane.tabs.active));
+        hasher.update(std.mem.asBytes(&pane.id));
+        hasher.update(&.{ if (state.tag) 1 else 0 });
+        for (Host.windows_of(pane)) |window| {
             hasher.update(&.{ 0 });
             hasher.update(window.title orelse "");
             hasher.update(&.{ 0 });
@@ -284,12 +295,13 @@ fn draw(self: *Self, bar: *Bar, state: State) !void {
 /// close button of the active tab. Refer to tab_row.zig.
 fn draw_tabs(self: *Self, canvas: *PixmanCanvas, scale: u32, state: State, host: *Host, w: i32, caption: i32, h: i32) !void {
     const band_top = utils.logical2physics(i32, tab_bar.tab_top, scale);
-    const tabs = try host.tabs_of(ctx.gpa);
+    const pane = state.pane orelse host.tree.pane;
+    const tabs = try Host.tabs_of(pane, ctx.gpa);
     defer ctx.gpa.free(tabs);
     try tab_row.draw(canvas, ctx.gpa, .{
         .tabs = tabs,
-        .active = host.tabs.active,
-        .sandbox = state.sandbox,
+        .active = pane.tabs.active,
+        .sandbox = if (state.tag) state.sandbox else null,
         .focused = state.focused,
         .colors = state.colors,
         .bevel = state.bevel,
@@ -371,9 +383,10 @@ pub fn tab_window_at(surface: *wl.Surface, x: i32, y: i32) ?*Window {
     const self = found.title_bar;
     if (!self.is_tabs()) return null;
     const host = found.window.host orelse return null;
+    const pane = host.pane_of(found.window) orelse return null;
     const p = self.physical(x, y);
     const index = self.tabs.tab_at(p.x, p.y) orelse return null;
-    const windows = host.windows();
+    const windows = Host.windows_of(pane);
     return if (index < windows.len) windows[index] else null;
 }
 

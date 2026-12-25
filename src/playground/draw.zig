@@ -32,7 +32,7 @@ const notify_progress = @import("lib").notify.progress;
 const notify_text = @import("lib").notify.text;
 
 const scene_zig = @import("scene.zig");
-const split_tree = @import("split_tree.zig");
+const split_tree = @import("lib").tabs.split_tree;
 const state_zig = @import("state.zig");
 const themes_zig = @import("themes.zig");
 const font_zig = @import("font.zig");
@@ -40,6 +40,7 @@ const canvas_zig = @import("canvas.zig");
 const pointer_zig = @import("pointer.zig");
 
 const Scene = scene_zig.Scene;
+const Tree = scene_zig.Tree;
 const Window = scene_zig.Window;
 const Pane = scene_zig.Pane;
 const Config = state_zig.Config;
@@ -259,7 +260,7 @@ const Slot = struct {
 
 const Layout = struct {
     panes: []Slot,
-    bands: []split_tree.Band,
+    bands: []Tree.Band,
 };
 
 /// The places of the panes of a window in its client area `r` (logical
@@ -271,9 +272,9 @@ const Layout = struct {
 /// top).
 fn window_layout(ctx: *Ctx, win: *Window, r: LRect, title: bool) !Layout {
     const split = win.tree.* == .split;
-    var slots: std.ArrayListUnmanaged(split_tree.Slot) = .empty;
-    var bands: std.ArrayListUnmanaged(split_tree.Band) = .empty;
-    try split_tree.slots(win.tree, .{ .x = r.x, .y = r.y, .w = r.w, .h = r.h }, if (split) split_tree.split_width else 0, &slots, &bands, ctx.frame);
+    var slots: std.ArrayListUnmanaged(Tree.Slot) = .empty;
+    var bands: std.ArrayListUnmanaged(Tree.Band) = .empty;
+    try Tree.slots(win.tree, .{ .x = r.x, .y = r.y, .w = r.w, .h = r.h }, if (split) split_tree.split_width else 0, &slots, &bands, ctx.frame);
     const th = title_height(ctx.cfg, win);
     const below: Row = if (ctx.cfg.split_tabs == .bottom and has_tab_bar(ctx.cfg, win)) .bottom else .top;
     const panes = try ctx.frame.alloc(Slot, slots.items.len);
@@ -350,7 +351,7 @@ fn draw_window(ctx: *Ctx, win: *Window, index: usize) !void {
     const bg = map.get("active_color_2") orelse 0xd4d0c8ff;
     const fg = notify_colors.contrast(bg);
     for (lay.panes, 0..) |q, k| {
-        const t = q.pane.active_tab();
+        const t = q.pane.active_tab() orelse scene_zig.Tab{};
         const cl = q.client;
         const which = if (lay.panes.len > 1) ctx.print(" › pane {d}", .{k}) else "";
         c.begin_surface(ctx.print("{s}{s} › client", .{ name, which }), ctx.l2p(cl.x), ctx.l2p(cl.y), ctx.l2p(cl.w), ctx.l2p(cl.h), .{ .kind = .client, .win = win.id, .pane = q.pane.id });
@@ -377,7 +378,7 @@ fn draw_window(ctx: *Ctx, win: *Window, index: usize) !void {
 /// through the title bar (`top`) with the same look (draw_title_bar leaves
 /// the columns between its rows to it). A drag of the band changes the
 /// ratio of the split; the pointer on it is a sizing pointer.
-fn draw_band(ctx: *Ctx, win: *Window, band: split_tree.Band, r: LRect, top: i32, name: []const u8, bv: palette.Bevel) void {
+fn draw_band(ctx: *Ctx, win: *Window, band: Tree.Band, r: LRect, top: i32, name: []const u8, bv: palette.Bevel) void {
     const c = ctx.c;
     const p = ctx.unit();
     const through: i32 = if (band.layout == .horizontal and band.rect.y == r.y) top else 0;
@@ -481,8 +482,9 @@ fn draw_row(
     const caption_y: i32 = if (side == .bottom) h - caption else 0;
     const line_y: i32 = if (side == .bottom) 0 else caption;
     // The caption: fill_caption draws from the row 0 of its canvas; a
-    // surface puts it at the bottom.
-    c.begin_surface("caption", 0, caption_y, w, caption, .{ .kind = .titlebar, .win = win.id, .pane = pane.id });
+    // surface puts it at its rows of the row (a surface is at a place of
+    // the screen).
+    c.begin_surface("caption", abs_x, abs_y + caption_y, w, caption, .{ .kind = .titlebar, .win = win.id, .pane = pane.id });
     title_row.fill_caption(c, 0, w, caption, colors);
     c.end_surface();
     // The line between the caption and the client: the face for a title
@@ -509,7 +511,7 @@ fn draw_row(
 /// title_row.zig, and the regions of its parts.
 fn draw_title(ctx: *Ctx, win: *Window, index: usize, pane: *Pane, w: i32, caption: i32, sb: ?SandboxInfo, focused: bool, colors: palette.TitleColors, bv: palette.Bevel) void {
     const c = ctx.c;
-    const tab = pane.active_tab();
+    const tab = pane.active_tab() orelse scene_zig.Tab{};
     const id = ctx.print("w{d}", .{index});
     const icon = ctx.cfg.title_bar_icon and tab.app != null;
     const tag: ?tab_row.Sandbox = if (sb) |s| .{ .name = label_text(ctx, s), .color = s.color, .warning = s.warning } else null;
@@ -565,10 +567,10 @@ fn draw_tabs(
     rows: tab_bar.Rows,
 ) void {
     const c = ctx.c;
-    const items = pane.tabs.items;
+    const items = pane.tabs.items.items;
     const tabs = ctx.frame.alloc(tab_row.Tab, items.len) catch return;
     for (items, tabs) |t, *tab| tab.* = .{ .title = t.title, .app_id = t.app };
-    const active = @min(pane.active, items.len - 1);
+    const active = @min(pane.tabs.active, items.len - 1);
     const pressed = if (ctx.ps.held) |held| held.win == win.id and held.pane == pane.id and held.tab == active and held.over else false;
     const hover = row_hover(ctx, win, pane);
     const tag: ?tab_row.Sandbox = if (sb) |s| .{ .name = label_text(ctx, s), .color = s.color, .warning = s.warning } else null;
@@ -795,7 +797,7 @@ fn draw_bar_tabs(ctx: *Ctx, win: *Window, start: i32, end: i32, h: i32) void {
     bv.outline = 0;
     const width = end - start;
     const unit = ctx.unit();
-    const pane = &win.tree.pane;
+    const pane = win.tree.pane;
     c.push_clip(start, 0, width, h);
     defer c.pop_clip();
     var col: i32 = 0;
@@ -1147,9 +1149,9 @@ pub fn tooltip_lines(ctx: *Ctx, h: pointer_zig.Hover) !?[]const []const u8 {
             if (!h.truncated) return null;
             const pane = Scene.find_pane(win.tree, h.pane) orelse return null;
             const i = h.tab orelse return null;
-            if (i >= pane.tabs.items.len) return null;
+            if (i >= pane.tabs.len()) return null;
             const line = try ctx.frame.alloc([]const u8, 1);
-            line[0] = pane.tabs.items[i].title;
+            line[0] = pane.tabs.items.items[i].title;
             return line;
         },
         .close => return null,
@@ -1162,7 +1164,7 @@ fn plural(n: usize) []const u8 {
 
 fn count_apps(a: Allocator, node: *const scene_zig.Node, apps: *std.StringArrayHashMapUnmanaged(usize), tabs: *usize) !void {
     switch (node.*) {
-        .pane => |p| for (p.tabs.items) |t| {
+        .pane => |p| for (p.tabs.items.items) |t| {
             tabs.* += 1;
             const slot = try apps.getOrPut(a, t.app orelse "?");
             if (!slot.found_existing) slot.value_ptr.* = 0;
@@ -1209,8 +1211,8 @@ fn draw_tab_drag(ctx: *Ctx) !void {
     const pointer = ctx.ps.pointer.?;
     const win = ctx.sc.window_by_id(d.src.win) orelse return;
     const pane = Scene.find_pane(win.tree, d.src.pane) orelse return;
-    if (d.src.tab >= pane.tabs.items.len) return;
-    const tab = pane.tabs.items[d.src.tab];
+    if (d.src.tab >= pane.tabs.len()) return;
+    const tab = pane.tabs.items.items[d.src.tab];
     const sb = sandbox_of(cfg, win);
     const map = if (sb != null) ctx.sb else ctx.host;
     const bv = bevel_of(cfg, map, true);

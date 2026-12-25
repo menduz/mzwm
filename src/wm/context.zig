@@ -85,7 +85,11 @@ drop_placeholder: ?drag_zig.Area = null,
 /// The tab bar of a host window under the pointer that moves a window, for
 /// a drop of the window as a tab (`update_drop_preview`). Refer to
 /// host.zig.
-tab_drop: ?struct { host: *Host, index: usize } = null,
+tab_drop: ?struct { host: *Host, pane: *Host.Pane, index: usize } = null,
+/// The pane of a host window under the pointer that moves a window, for a
+/// drop that splits the pane or joins its tabs (HW18, `update_drop_preview`).
+/// The pane is named by its id: it can go during the drag.
+pane_drop: ?struct { host: *Host, pane_id: u32, direction: Host.Direction } = null,
 /// The host windows: the windows of a cgroup with tabs. Refer to host.zig.
 hosts: std.ArrayListUnmanaged(*Host) = .empty,
 
@@ -982,28 +986,64 @@ fn place_in_layout(self: *Self, window: *Window, target: DropTarget) ?i32 {
 /// The pointer releases a moved window at (`x`, `y`), in the coordinates of
 /// the compositor. A floating window at an edge of its output becomes tiled:
 /// a master window at the edge of the master area, else the first window of
-/// the stack. Refer to drag.zig.
-pub fn drop_window(self: *Self, window: *Window, x: i32, y: i32) void {
+/// the stack. With `whole_host`, the move was of the host window of the
+/// window (its tag, the empty part of its tab bar, or the pointer binding):
+/// the host window with all its tabs is tiled, or merges (HW21, HW22 of
+/// FEATURES.md). `from_pane` is the pane that a tab left by the drag (0:
+/// not a drag of a tab): such a tab can go into a pane, and a drop at the
+/// center of that pane gives the window a host window of its own (HW18).
+/// Refer to drag.zig and host.zig.
+pub fn drop_window(self: *Self, window: *Window, x: i32, y: i32, whole_host: bool, from_pane: u32) void {
     self.clear_drop_preview();
+    const host: ?*Host = if (whole_host) window.host else null;
 
     // On the tab bar of a host window of the same cgroup: the window
-    // becomes a tab of it, tiled or floating as that host window. Refer to
+    // becomes a tab of it, tiled or floating as that host window; a host
+    // window of one pane merges into it with all its tabs. Refer to
     // host.zig.
     if (Host.drop_target(window, x, y)) |target| {
-        log.debug("drop {*}: tab {} of {*}", .{ window, target.index, target.host });
         const floating = if (target.host.active_window()) |active| active.floating else false;
-        window.toggle_floating(floating);
-        target.host.add(window, target.index);
+        if (host) |h| {
+            if (h.tree.* != .pane) return;
+            for (Host.windows_of(h.tree.pane), 0..) |w, i| log.debug("drop {*}: tab {} of {*}", .{ w, target.index + i, target.host });
+            h.set_floating(floating);
+            h.merge_into(target.host, target.pane, target.index);
+        } else {
+            log.debug("drop {*}: tab {} of {*}", .{ window, target.index, target.host });
+            window.toggle_floating(floating);
+            target.host.add_to(target.pane, window, target.index);
+        }
         self.focus(window, true);
         self.manage_dirty(@src());
         return;
     }
 
+    // A tab taken out by the drag (`from_pane`), on the client of a pane of
+    // such a host window (HW18): at an edge, the window gets a new pane
+    // there; at the center, it joins the tabs of the pane. A new pane is
+    // never maximized. A window moved by its title bar or by the pointer
+    // binding has no target on a pane.
+    if (from_pane != 0) if (Host.pane_drop_target(window, x, y, from_pane)) |target| {
+        const floating = if (target.host.active_window()) |active| active.floating else false;
+        window.toggle_floating(floating);
+        window.toggle_maximize(false);
+        if (target.direction == .center) {
+            log.debug("drop {*}: the tabs of pane {} of {*}", .{ window, target.pane.id, target.host });
+            target.host.add_to(target.pane, window, target.pane.tabs.len());
+        } else {
+            log.debug("drop {*}: a pane at the {s} of pane {} of {*}", .{ window, @tagName(target.direction), target.pane.id, target.host });
+            target.host.split_pane(target.pane, target.direction, &.{window}, 0);
+        }
+        self.focus(window, true);
+        self.manage_dirty(@src());
+        return;
+    };
+
     const target = self.drop_target(window, x, y) orelse return;
     log.debug("drop {*}: {s}", .{ window, @tagName(target.place) });
 
     _ = self.place_in_layout(window, target);
-    window.toggle_floating(false);
+    if (host) |h| h.set_floating(false) else window.toggle_floating(false);
     self.focus(window, true);
     self.manage_dirty(@src());
 }
@@ -1012,24 +1052,50 @@ pub fn drop_window(self: *Self, window: *Window, x: i32, y: i32) void {
 /// The pointer moves the floating window `window` to (`x`, `y`). At a drop
 /// target, the layout shows the drop (refer to `begin_drop_preview`). On
 /// the tab bar of a host window of the same cgroup, a mark shows the gap of
-/// the tab.
-pub fn update_drop_preview(self: *Self, window: *Window, x: i32, y: i32) void {
+/// the tab; on the client of a pane, an overlay shows the part of the pane
+/// that the window gets (HW18). `from_pane`: refer to `drop_window`.
+pub fn update_drop_preview(self: *Self, window: *Window, x: i32, y: i32, from_pane: u32) void {
     if (self.cfg.drag.preview == null) return;
-    if (Host.drop_target(window, x, y)) |tab| {
+    // A moved host window with panes has no place on a tab bar or in a pane
+    // (HW22): a tab taken out of such a host window is in a host window of
+    // its own while the pointer moves it.
+    const one_pane = if (window.host) |h| h.tree.* == .pane else true;
+    if (one_pane) if (Host.drop_target(window, x, y)) |tab| {
         if (self.tab_drop) |current| {
-            if (current.host == tab.host and current.index == tab.index) return;
+            if (current.host == tab.host and current.pane == tab.pane and current.index == tab.index) return;
         }
         if (self.drop_preview != null) {
             self.drop_preview = null;
             self.drop_placeholder = null;
         }
-        self.tab_drop = .{ .host = tab.host, .index = tab.index };
-        self.drop_placeholder = tab.host.active_window().?.tab_drop_mark(tab.index);
+        self.pane_drop = null;
+        self.tab_drop = .{ .host = tab.host, .pane = tab.pane, .index = tab.index };
+        self.drop_placeholder = tab.pane.active_tab().?.tab_drop_mark(tab.index);
         self.manage_dirty(@src());
         return;
-    }
+    };
     if (self.tab_drop != null) {
         self.tab_drop = null;
+        self.drop_placeholder = null;
+        self.manage_dirty(@src());
+    }
+    // A pane of a host window, for a tab taken out by the drag (HW18): the
+    // overlay shows the part of the pane that the window gets.
+    if (from_pane != 0) if (Host.pane_drop_target(window, x, y, from_pane)) |pane| {
+        if (self.pane_drop) |current| {
+            if (current.host == pane.host and current.pane_id == pane.pane.id and current.direction == pane.direction) return;
+        }
+        if (self.drop_preview != null) {
+            self.drop_preview = null;
+            self.drop_placeholder = null;
+        }
+        self.pane_drop = .{ .host = pane.host, .pane_id = pane.pane.id, .direction = pane.direction };
+        self.drop_placeholder = .{ .x = pane.part.x, .y = pane.part.y, .width = pane.part.w, .height = pane.part.h };
+        self.manage_dirty(@src());
+        return;
+    };
+    if (self.pane_drop != null) {
+        self.pane_drop = null;
         self.drop_placeholder = null;
         self.manage_dirty(@src());
     }
@@ -1047,8 +1113,9 @@ pub fn update_drop_preview(self: *Self, window: *Window, x: i32, y: i32) void {
 
 
 pub fn clear_drop_preview(self: *Self) void {
-    if (self.tab_drop != null) {
+    if (self.tab_drop != null or self.pane_drop != null) {
         self.tab_drop = null;
+        self.pane_drop = null;
         self.drop_placeholder = null;
         self.manage_dirty(@src());
     }
@@ -1599,7 +1666,15 @@ fn prepare_render_windows(self: *Self) void {
     var it = self.windows.safeIterator(.forward);
     while (it.next()) |window| {
         if (!window.is_visible()) {
-            window.hide();
+            // The active tab of another pane of a host window shows in its
+            // pane, without the focus; the window of the host window in
+            // the layout draws the border (HW14, HW17).
+            if (window.shows_as_pane()) {
+                window.border_focused = false;
+                window.set_border(0, window.border_color(self.cfg.border.color.unfocus));
+            } else {
+                window.hide();
+            }
         } else {
             window.border_focused = !self.focus_exclusive() and window == focused;
             window.set_border(
@@ -1708,6 +1783,10 @@ fn rwm_listener(rwm: *river.WindowManagerV1, event: river.WindowManagerV1.Event,
                     output.manage();
                 }
             }
+
+            // The panes of the host windows divide their places (HW15).
+            // Refer to host.zig.
+            for (context.hosts.items) |host| host.layout_panes();
 
             {
                 var it = context.windows.safeIterator(.forward);

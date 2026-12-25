@@ -32,9 +32,10 @@ const decoration_zig = @import("lib").decoration;
 const drag_zig = @import("lib").window.drag;
 const border_resize = @import("lib").window.border_resize;
 const force_close = @import("lib").window.force_close;
-const Host = @import("host.zig");
+pub const Host = @import("host.zig");
 const tabs_zig = @import("lib").tabs;
 const tab_bar = @import("lib").tabs.tab_bar;
+const split_tree = @import("lib").tabs.split_tree;
 
 pub const Decoration = enum {
     csd,
@@ -71,6 +72,16 @@ const ResizeState = union(enum) {
     start: Data,
     stop,
 };
+/// A drag of the band between two panes of the host window of the window
+/// (HW15). Refer to host.zig.
+pub const BandState = union(enum) {
+    start: struct {
+        seat: *Seat,
+        band: Host.Tree.Band,
+    },
+    stop,
+};
+
 const Event = union(enum) {
     init,
     fullscreen: ?*Output,
@@ -78,6 +89,7 @@ const Event = union(enum) {
     maximize: bool,
     move: MoveState,
     resize: ResizeState,
+    band: BandState,
 };
 
 const ctx = Context.get();
@@ -165,6 +177,15 @@ sandbox_has_label: bool = false,
 /// in a host window (not tiled, its own decorations, no sandbox, or a
 /// sandbox warning). Refer to host.zig.
 host: ?*Host = null,
+/// The place of the pane of the window in its host window, in the
+/// exclusive area of the output, when the host window has panes (HW15):
+/// the window shows there, outside the layout, and the geometry of the
+/// window stays the place of the host window. null: the window shows at
+/// its geometry. Refer to host.layout_panes.
+pane_rect: ?Host.Rect = null,
+/// The pane of the window is in the top row of its host window: its row of
+/// tabs is in the title bar of the host window (HW16).
+pane_top: bool = true,
 /// The label of `sandbox.label`. Refer to sandbox_label.zig.
 /// The title bar of a window with server side decorations. Refer to
 /// title_bar.zig.
@@ -233,6 +254,12 @@ operator: union(enum) {
         full: bool = false,
         /// The press was on a tab of the tab bar.
         tab: bool = false,
+        /// The press was on the title of the window in the bar.
+        from_bar: bool = false,
+        /// The pane that the window leaves by the drag (the press on its
+        /// tab): a drop at the center of that pane gives the window a host
+        /// window of its own (HW18). 0: none.
+        from_pane: u32 = 0,
         seat: *Seat,
     },
     resize: struct {
@@ -249,6 +276,19 @@ operator: union(enum) {
         layout: Layout.Type,
         plan: border_resize.Plan,
         start_mfact: f32,
+        seat: *Seat,
+    },
+    /// A drag of the band between two panes: the share of the first side
+    /// of the split follows the pointer (HW15). Refer to host.zig.
+    pane_ratio: struct {
+        host: *Host,
+        split_id: u32,
+        /// The place of the split, in the exclusive area of the output.
+        box: Host.Rect,
+        layout: split_tree.Layout,
+        /// The pointer at the start, in the coordinates of the compositor.
+        pointer_x: i32,
+        pointer_y: i32,
         seat: *Seat,
     },
 } = .none,
@@ -640,6 +680,16 @@ pub fn prepare_move(self: *Self, state: MoveState) void {
 }
 
 
+pub fn prepare_band(self: *Self, state: BandState) void {
+    switch (state) {
+        .start => |data| log.debug("<{*}> prepare to start a drag of a band, seat: {*}", .{ self, data.seat }),
+        .stop => log.debug("<{*}> prepare to stop the drag of a band", .{ self }),
+    }
+
+    self.append_event(.{ .band = state });
+}
+
+
 pub fn prepare_resize(self: *Self, state: ResizeState) void {
     switch (state) {
         .start => |data| log.debug("<{*}> prepare to start resizing, seat: {*}", .{ self, data.seat }),
@@ -754,20 +804,77 @@ pub fn owns_decoration(self: *const Self, surface: *wl.Surface) bool {
             if (strip.wl_surface == surface) return true;
         }
     }
+    // The bands between the panes of the host window are decorations of
+    // its window in the layout. Refer to host.zig.
+    if (self.host) |host| if (host.band_owner == self and host.owns_band(surface)) return true;
     return false;
 }
 
 
-/// True when the window has a title bar. Refer to decoration.zig.
-pub fn has_title_bar(self: *const Self) bool {
+/// True when the window, or its host window, has a title bar: not
+/// maximized, not filling the output (DC1). The bar shows the title of a
+/// window without one (BR8). Refer to decoration.zig.
+pub fn host_title_bar(self: *const Self) bool {
     if (comptime !build_options.bar_enabled) return false;
     if (!ctx.cfg.title_bar) return false;
     return decoration_zig.has_title_bar(.{
         .ssd = !self.uses_csd(),
-        .maximized = self.maximize,
+        .maximized = self.host_maximized(),
         .fills_output = self.fills_output(),
         .fullscreen = self.fullscreen != .none,
     });
+}
+
+
+/// True when the window has a title bar of its own: the title bar of its
+/// host window (or of the window alone), or the row of its pane in a host
+/// window with panes, also when that host window is maximized or fills the
+/// output (HW16, HW20).
+pub fn has_title_bar(self: *const Self) bool {
+    if (self.host_title_bar()) return true;
+    if (comptime !build_options.bar_enabled) return false;
+    const host = self.host orelse return false;
+    return split_tree.pane_has_row(ctx.cfg.title_bar, !self.uses_csd(), self.fullscreen != .none, host.pane_count());
+}
+
+
+/// True when the window is maximized, or the window of its host window in
+/// the layout is: a maximized host window is maximized with all its panes.
+fn host_maximized(self: *const Self) bool {
+    if (self.maximize) return true;
+    const host = self.host orelse return false;
+    const active = host.active_window() orelse return false;
+    return active.maximize;
+}
+
+
+/// True when the window shows in a pane of its host window with panes
+/// (HW15): its place is `pane_rect`, not its geometry.
+pub fn in_pane(self: *const Self) bool {
+    return self.pane_rect != null;
+}
+
+
+/// The place where the window shows, in the exclusive area of the output:
+/// its pane within its host window (HW15), else its geometry.
+pub fn shown(self: *const Self) drag_zig.Area {
+    if (self.pane_rect) |r| return .{ .x = r.x, .y = r.y, .width = r.w, .height = r.h };
+    return .{ .x = self.x, .y = self.y, .width = self.width, .height = self.height };
+}
+
+
+/// The height of the row of tabs (or of the title bar) inside the place
+/// where the window shows; 0: above it, or none. Refer to `title_inset`.
+pub fn row_inset(self: *const Self) i32 {
+    return self.title_inset();
+}
+
+
+/// The height of the title bar above the place of the host window of the
+/// window: the title bar of a floating host window, with the rows of its
+/// top row (HW16). 0: the title bar is inside the place, or there is none.
+pub fn title_above_host(self: *const Self) i32 {
+    return if (self.host_title_bar() and !self.managed_by_layout()) self.title_height() else 0;
 }
 
 
@@ -778,17 +885,22 @@ pub fn title_height(self: *const Self) i32 {
 }
 
 
-/// The height of the title bar in the place of a tiled window. The window
-/// gets the rest of its place.
+/// The height of the title bar in the place of a tiled window, or of the
+/// row of a pane inside its place (a pane below the top row, or a pane of
+/// a maximized host window: HW16, HW20). The window gets the rest of its
+/// place.
 fn title_inset(self: *const Self) i32 {
-    return if (self.has_title_bar() and self.managed_by_layout()) self.title_height() else 0;
+    if (!self.has_title_bar()) return 0;
+    return if (split_tree.row_inside(self.managed_by_layout(), self.pane_top, self.host_maximized())) self.title_height() else 0;
 }
 
 
 /// The height of the title bar above a floating window. A floating window
-/// keeps its own size, and the title bar goes above it.
+/// keeps its own size, and the title bar goes above it; so do the rows of
+/// the top row of its panes.
 fn title_above(self: *const Self) i32 {
-    return if (self.has_title_bar() and !self.managed_by_layout()) self.title_height() else 0;
+    if (!self.has_title_bar()) return 0;
+    return if (split_tree.row_inside(self.managed_by_layout(), self.pane_top, self.host_maximized())) 0 else self.title_height();
 }
 
 
@@ -798,10 +910,11 @@ fn title_above(self: *const Self) i32 {
 pub fn title_bar_area(self: *const Self) ?drag_zig.Area {
     if (!self.has_title_bar()) return null;
     const output = self.output orelse return null;
+    const shown_ = self.shown();
     return .{
-        .x = output.exclusive_x() + self.x,
-        .y = output.exclusive_y() + self.y - self.title_above(),
-        .width = self.width,
+        .x = output.exclusive_x() + shown_.x,
+        .y = output.exclusive_y() + shown_.y - self.title_above(),
+        .width = shown_.width,
         .height = self.title_height(),
     };
 }
@@ -929,7 +1042,7 @@ fn sync_maximized(self: *Self) void {
 /// The space around a maximized window. A client with its own decorations
 /// draws no frame when it is maximized, so with the raised style it fills
 /// the output.
-fn maximize_border(self: *const Self) i32 {
+pub fn maximize_border(self: *const Self) i32 {
     if (ctx.cfg.border.style == .raised and self.uses_csd()) return 0;
     return ctx.cfg.border.width;
 }
@@ -942,6 +1055,18 @@ fn maximize_border(self: *const Self) i32 {
 /// only the outline. Else it has no border.
 fn render_raised_border(self: *Self) void {
     const border = ctx.cfg.border.width;
+
+    // A host window with panes has one border, around its place: its window
+    // in the layout draws it, at an offset from its pane; the active tabs
+    // of the other panes draw none (HW15).
+    const frame = self.host_frame();
+    if (self.in_pane() and frame == null) {
+        if (self.raised_border) |*raised| {
+            raised.deinit();
+            self.raised_border = null;
+        }
+        return;
+    }
 
     // The flat style: river draws the border around the window only. The
     // border of a window with a title bar goes around the title bar too, thus
@@ -962,6 +1087,10 @@ fn render_raised_border(self: *Self) void {
                 return;
             };
         }
+        if (frame) |f| {
+            self.raised_border.?.render_flat(f.width, f.height, border, f.top, self.border_color(if (self.border_focused) ctx.cfg.border.color.focus else ctx.cfg.border.color.unfocus), f.dx, f.dy);
+            return;
+        }
         self.raised_border.?.render_flat(
             self.width,
             // A collapsed window of the deck: around the title bar only.
@@ -969,6 +1098,8 @@ fn render_raised_border(self: *Self) void {
             border,
             self.title_height(),
             self.border_color(if (self.border_focused) ctx.cfg.border.color.focus else ctx.cfg.border.color.unfocus),
+            0,
+            0,
         );
         return;
     }
@@ -1012,7 +1143,16 @@ fn render_raised_border(self: *Self) void {
                 0,
                 true,
                 .{ .face = 0, .highlight = 0, .shadow = 0, .frame = 0, .outline = bevel.outline },
+                0,
+                0,
             );
+        }
+        return;
+    }
+
+    if (frame) |f| {
+        if (self.raised_border) |*raised| {
+            raised.render(f.width, f.height, border, f.top, self.shows_outline(), self.border_bevel(), f.dx, f.dy);
         }
         return;
     }
@@ -1038,8 +1178,30 @@ fn render_raised_border(self: *Self) void {
             top,
             self.shows_outline(),
             self.border_bevel(),
+            0,
+            0,
         );
     }
+}
+
+
+/// The border of a host window with panes, drawn by its window in the
+/// layout around the place of the host window (HW15): the size of the
+/// place without the title bar above it (`top`), and the offset of the
+/// place from the pane where the window shows. null: the window is not
+/// that window, or its host window has one pane.
+fn host_frame(self: *const Self) ?split_tree.HostFrame {
+    const host = self.host orelse return null;
+    if (!self.in_pane() or host.active_window() != self) return null;
+    const p = host.place() orelse return null;
+    const s = self.shown();
+    return split_tree.host_frame(
+        p,
+        .{ .x = s.x, .y = s.y, .w = s.width, .h = s.height },
+        self.title_above_host(),
+        if (self.has_title_bar()) self.title_height() else 0,
+        self.title_inset(),
+    );
 }
 
 
@@ -1063,7 +1225,7 @@ fn shows_outline(self: *const Self) bool {
 
 /// The colors of the raised border. The window of a sandbox uses the GTK
 /// theme of the sandbox, and has an outline in the color of the sandbox.
-fn border_bevel(self: *const Self) config.Bevel {
+pub fn border_bevel(self: *const Self) config.Bevel {
     if (self.sandbox_name == null) return theme.bevel(self.border_focused);
 
     var bevel = theme.bevel_of(self.sandbox_theme(), self.border_focused);
@@ -1273,7 +1435,7 @@ fn render_title_bar(self: *Self) void {
     };
 
     const output = self.output orelse return self.remove_title_bar();
-    if (!self.has_title_bar() or self.width <= 0) return self.remove_title_bar();
+    if (!self.has_title_bar() or self.shown().width <= 0) return self.remove_title_bar();
 
     if (self.title_bar == null) {
         self.title_bar = @as(TitleBar, undefined);
@@ -1287,8 +1449,9 @@ fn render_title_bar(self: *Self) void {
     const theme_name = self.title_theme();
     var bevel = theme.bevel_of(theme_name, true);
     bevel.outline = 0;
+    const pane: ?*Host.Pane = if (self.host) |host| host.pane_of(self) else null;
     self.title_bar.?.render(&output.bar, .{
-        .width = self.width,
+        .width = self.shown().width,
         .focused = self.border_focused,
         .title = self.title orelse "",
         .app_id = self.app_id,
@@ -1296,6 +1459,8 @@ fn render_title_bar(self: *Self) void {
         .colors = theme.title_colors_of(theme_name, self.border_focused),
         .bevel = bevel,
         .host = self.host,
+        .pane = pane,
+        .tag = if (pane) |p| self.host.?.has_tag(p) else true,
     });
 }
 
@@ -1353,9 +1518,17 @@ pub fn ensure_floating(self: *Self) void {
 
 
 /// The pointer moves a tiled window far enough: the window becomes floating,
-/// with the size that it had in the layout. Refer to drag.zig.
-pub fn float_from_drag(self: *Self, width: i32, height: i32) void {
-    self.toggle_floating(true);
+/// with the size that it had in the layout. With `whole_host`, the move is
+/// of the host window (a press on its tag or on the empty part of its tab
+/// bar, or the pointer binding): it floats with all its tabs, which keep
+/// it (HW21 of FEATURES.md); else the window alone floats, and leaves its
+/// host window (HW9, HW11). Refer to drag.zig and host.zig.
+pub fn float_from_drag(self: *Self, width: i32, height: i32, whole_host: bool) void {
+    if (whole_host and self.host != null) {
+        self.host.?.set_floating(true);
+    } else {
+        self.toggle_floating(true);
+    }
     self.unbound_resize(width, height);
     ctx.manage_dirty(@src());
 }
@@ -1414,7 +1587,7 @@ pub fn detach_from_bar(
 pub fn toggle_floating(self: *Self, flag: ?bool) void {
     const floating = flag orelse !self.floating;
     if (self.floating == floating) return;
-    self.set_floating(floating);
+    self.set_floating(floating, .own);
 
     // A window that kwm maximizes ignores the layout and the floating state.
     // Thus a change of the floating state also ends the maximized state.
@@ -1422,7 +1595,29 @@ pub fn toggle_floating(self: *Self, flag: ?bool) void {
 }
 
 
-fn set_floating(self: *Self, floating: bool) void {
+/// The floating state of the window changes with its host window, which
+/// floats or is tiled with all its tabs (host.set_floating, HW21 of
+/// FEATURES.md): the window keeps its host window. `toggle_floating` is
+/// the change of one window (HW11).
+pub fn toggle_floating_in_host(self: *Self, floating: bool) void {
+    if (self.floating == floating) return;
+    self.set_floating(floating, .keep);
+    self.toggle_maximize(false);
+}
+
+
+/// What the host window of a window does when its floating state changes.
+pub const FloatingHost = enum {
+    /// The window leaves its host window and gets one of its own: a host
+    /// window is tiled or floating with all its tabs (HW11).
+    own,
+    /// The host window changes with all its tabs: the window keeps it
+    /// (HW21).
+    keep,
+};
+
+
+fn set_floating(self: *Self, floating: bool, host_mode: FloatingHost) void {
     self.floating = floating;
     self.layer_managed = false;
     self.floating_changed = true;
@@ -1442,9 +1637,12 @@ fn set_floating(self: *Self, floating: bool) void {
 
     // A host window is tiled or floating with all its tabs: a window that
     // changes its floating state leaves its host window (the other tabs
-    // keep their state) and gets a host window of its own.
-    self.leave_host();
-    self.update_host(.own);
+    // keep their state) and gets a host window of its own. When the host
+    // window changes with all its tabs, the window keeps it.
+    if (host_mode == .own) {
+        self.leave_host();
+        self.update_host(.own);
+    }
 
     if (ctx.cfg.remember_floating_geometry) {
         if (self.floating) {
@@ -1497,7 +1695,7 @@ pub fn toggle_maximize(self: *Self, flag: ?bool) void {
     // after it loses the maximized state.
     if (self.maximize and self.floating) {
         if (self.output) |output| {
-            if (output.current_layout() != .float) self.set_floating(false);
+            if (output.current_layout() != .float) self.set_floating(false, .own);
         }
     }
 
@@ -1680,12 +1878,27 @@ pub fn is_visible_in(self: *Self, output: *Output) bool {
 }
 
 
-/// True when the window is the active tab of its host window, or in no host
-/// window. The other tabs are hidden: the layouts, the focus and the render
-/// skip them. Refer to host.zig.
+/// True when the window is the window of its host window in the layout
+/// (the active tab of its focused pane, HW17), or in no host window. The
+/// other tabs are hidden, or show in their panes (`shows_as_pane`): the
+/// layouts and the focus skip them. Refer to host.zig.
 pub fn shows_in_host(self: *const Self) bool {
     const host = self.host orelse return true;
     return host.active_window() == self;
+}
+
+
+/// True when the window shows in its pane: the active tab of a pane of a
+/// host window with panes, not the window of the host window in the layout
+/// (HW14). The render shows it at its pane, on the tags of the host
+/// window; the layouts and the focus skip it.
+pub fn shows_as_pane(self: *Self) bool {
+    const host = self.host orelse return false;
+    if (host.tree.* == .pane) return false;
+    if (host.active_window() == self) return false;
+    if (host.pane_active(self) != self) return false;
+    const output = self.output orelse return false;
+    return (self.sticky or (self.tag & output.tag) != 0) and self.swallowed_by == null;
 }
 
 
@@ -1746,7 +1959,7 @@ pub fn leave_host(self: *Self) void {
 /// one it left in the layout (the action tab_detach).
 pub fn detach_tab(self: *Self) void {
     const host = self.host orelse return;
-    if (host.tabs.len() < 2) return;
+    if (host.tab_count() < 2) return;
     log.debug("<{*}> detach from {*}", .{ self, host });
     self.leave_host();
     self.update_host(.own);
@@ -1967,6 +2180,8 @@ pub fn handle_events(self: *Self) void {
                                 .detach = data.from_bar,
                                 .full = self.maximize or self.fills_output(),
                                 .tab = data.tab,
+                                .from_bar = data.from_bar,
+                                .from_pane = if (data.tab and self.host != null) (if (self.host.?.pane_of(self)) |p| p.id else 0) else 0,
                                 .seat = data.seat,
                             },
                         };
@@ -1980,6 +2195,38 @@ pub fn handle_events(self: *Self) void {
                         }
                         self.operator = .none;
                     }
+                }
+            },
+            .band => |state| {
+                log.debug("<{*}> managing a drag of a band, state: {s}", .{ self, @tagName(state) });
+
+                switch (state) {
+                    .start => |data| if (self.host) |host| {
+                        const band = data.band;
+                        if (data.seat.op_start(self, .{ .resize = if (band.layout == .horizontal)
+                            .{ .horizontal = .forward, .vertical = null }
+                        else
+                            .{ .horizontal = null, .vertical = .forward } })) {
+                            self.operator = .{
+                                .pane_ratio = .{
+                                    .host = host,
+                                    .split_id = band.split.id(),
+                                    .box = band.box,
+                                    .layout = band.layout,
+                                    .pointer_x = data.seat.pointer_position.x,
+                                    .pointer_y = data.seat.pointer_position.y,
+                                    .seat = data.seat,
+                                },
+                            };
+                        }
+                    },
+                    .stop => {
+                        switch (self.operator) {
+                            .pane_ratio => |op_data| op_data.seat.op_end(),
+                            else => log.warn("<{*}> stop without an operation", .{ self }),
+                        }
+                        self.operator = .none;
+                    },
                 }
             },
             .resize => |state| {
@@ -2092,12 +2339,15 @@ pub fn manage(self: *Self) void {
         }
     }
 
-    // A hidden tab keeps the geometry of the active tab of its host window,
-    // so it shows at its size at once. Refer to host.zig.
-    if (self.host) |host| if (host.active_window()) |active| if (active != self) {
+    // A hidden tab keeps the geometry of the active tab of its pane (the
+    // place of the host window, and the place of the pane), so it shows at
+    // its size at once. Refer to host.zig.
+    if (self.host) |host| if (host.pane_active(self)) |active| if (active != self) {
         self.unbound_move(active.x, active.y);
         self.unbound_resize(active.width, active.height);
         self.geometry_undefined = active.geometry_undefined;
+        self.pane_rect = active.pane_rect;
+        self.pane_top = active.pane_top;
     };
 
     if (self.geometry_undefined) {
@@ -2108,7 +2358,11 @@ pub fn manage(self: *Self) void {
     const width, const height = blk: {
         var width = self.width;
         var height = self.height;
-        if (self.maximize) {
+        if (self.pane_rect) |r| {
+            // The pane of the window, in a host window with panes (HW15).
+            width = r.w;
+            height = r.h;
+        } else if (self.maximize) {
             if (self.output) |output| {
 
                 width = output.exclusive_width() - 2*self.maximize_border();
@@ -2141,14 +2395,17 @@ pub fn manage(self: *Self) void {
 pub fn render(self: *Self) void {
     defer self.hidden = false;
 
+    // The place where the window shows: its pane in a host window with
+    // panes, else its geometry (HW15).
+    const s = self.shown();
     if (
         self.hidden
         or self.output == null
         or self.geometry_undefined
-        or self.x - ctx.cfg.border.width >= self.output.?.width
-        or self.x + self.width + ctx.cfg.border.width <= 0
-        or self.y - ctx.cfg.border.width >= self.output.?.height
-        or self.y + self.height + ctx.cfg.border.width <= 0
+        or s.x - ctx.cfg.border.width >= self.output.?.width
+        or s.x + s.width + ctx.cfg.border.width <= 0
+        or s.y - ctx.cfg.border.width >= self.output.?.height
+        or s.y + s.height + ctx.cfg.border.width <= 0
     ) {
         if (!self.hidden and !self.geometry_undefined)
             log.debug("<{*}> out of range, hide", .{ self });
@@ -2177,29 +2434,31 @@ pub fn render(self: *Self) void {
         }
     }
 
-    if (self.maximize) {
+    if (self.maximize and !self.in_pane()) {
         log.debug("<{*}> rendering maximize", .{ self });
         offset_x += self.maximize_border();
         offset_y += self.maximize_border();
         self.rwm_window_node.setPosition(output_x + offset_x, output_y + offset_y);
         self.rwm_window.show();
+        self.render_bands(offset_x, offset_y);
         return;
     }
 
     offset_x += self.csd_margin();
     offset_y += self.csd_margin() + self.title_inset();
 
-    log.debug("<{*}> rendering to (x: {}, y: {})", .{ self, self.x, self.y });
+    log.debug("<{*}> rendering to (x: {}, y: {})", .{ self, s.x, s.y });
 
     self.rwm_window_node.setPosition(
-        output_x + self.x + offset_x,
-        output_y + self.y + offset_y
+        output_x + s.x + offset_x,
+        output_y + s.y + offset_y
     );
+    self.render_bands(s.x + offset_x, s.y + offset_y);
 
-    var left = self.x - ctx.cfg.border.width;
-    var right = self.x + self.width + ctx.cfg.border.width;
-    var top = self.y - ctx.cfg.border.width - self.title_above();
-    var bottom = self.y + self.height + ctx.cfg.border.width;
+    var left = s.x - ctx.cfg.border.width;
+    var right = s.x + s.width + ctx.cfg.border.width;
+    var top = s.y - ctx.cfg.border.width - self.title_above();
+    var bottom = s.y + s.height + ctx.cfg.border.width;
     // A collapsed window with a title bar shows no contents: the content clip
     // box does not meet the clip box below, thus river hides the contents.
     // The border below the title bar then shows.
@@ -2221,7 +2480,7 @@ pub fn render(self: *Self) void {
         self.rwm_window.setClipBox(
             -offset_x - border,
             -offset_y - border,
-            self.width + 2 * border,
+            s.width + 2 * border,
             self.title_height() + border + if (self.collapsed_bottom) border else 0,
         );
         self.clip_state = .cliped;
@@ -2237,7 +2496,7 @@ pub fn render(self: *Self) void {
         right = @min(right, self.output.?.exclusive_width());
         top = @max(top, 0);
         bottom = @min(bottom, self.output.?.exclusive_height());
-        self.rwm_window.setClipBox(left-self.x-offset_x, top-self.y-offset_y, right-left, bottom-top);
+        self.rwm_window.setClipBox(left-s.x-offset_x, top-s.y-offset_y, right-left, bottom-top);
         self.clip_state = .cliped;
     } else if (self.clip_state != .normal){
         self.rwm_window.setClipBox(0, 0, 0, 0);
@@ -2252,6 +2511,20 @@ pub fn hide(self: *Self) void {
     log.debug("<{*}> hide", .{ self });
 
     self.hidden = true;
+}
+
+
+/// The bands between the panes of the host window of the window, as its
+/// decorations, when it is the window of the host window in the layout;
+/// (`node_x`, `node_y`) is its client in the exclusive area. Refer to
+/// host.zig.
+fn render_bands(self: *Self, node_x: i32, node_y: i32) void {
+    const host = self.host orelse return;
+    if (host.active_window() == self) {
+        host.render_bands(self, node_x, node_y);
+    } else if (host.band_owner == self) {
+        host.remove_bands();
+    }
 }
 
 

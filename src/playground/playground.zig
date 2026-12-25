@@ -201,6 +201,7 @@ pub fn demo(self: *Self, key: []const u8, spec: []const u8) bool {
     const ctx = &(self.last orelse return false);
     if (mem.eql(u8, key, "hover")) return pointer.demo_hover(ctx, &self.ps, spec);
     if (mem.eql(u8, key, "drag")) return pointer.demo_drag(ctx, &self.ps, spec);
+    if (mem.eql(u8, key, "move")) return pointer.demo_move(ctx, &self.ps, spec);
     return false;
 }
 
@@ -356,7 +357,7 @@ test "panes: the row of a pane below the top row is at its top, or at its bottom
     try pg.set_scene(preset("splits").?);
     // The pane 2 of the splits preset is the lower right one.
     const win0 = pg.scene.windows.items[0];
-    const pane2 = &win0.tree.split.right.split.right.pane;
+    const pane2 = win0.tree.split.right.split.right.pane;
 
     // The default: the row above the client of the pane, 23 px; the active
     // tab starts at the third row of the row (tab_top - selected_rise).
@@ -422,7 +423,7 @@ test "pointer: a click selects a tab and focuses the window; a drag of a tab out
     const flags = pg.pointer_up();
     try testing.expect(flags & 2 != 0);
     try testing.expect(win0.focused);
-    try testing.expectEqual(@as(usize, 0), win0.tree.pane.active);
+    try testing.expectEqual(@as(usize, 0), win0.tree.pane.tabs.active);
     try testing.expectEqual(win0, pg.scene.windows.items[pg.scene.windows.items.len - 1]);
     _ = try pg.render(0);
     // A drag of the tab 2 to the desktop: a new window with that tab.
@@ -436,7 +437,7 @@ test "pointer: a click selects a tab and focuses the window; a drag of a tab out
     try testing.expectEqual(pointer.Target.detach, pg.ps.drag.?.target.?);
     _ = pg.pointer_up();
     try testing.expectEqual(windows_before + 1, pg.scene.windows.items.len);
-    try testing.expectEqual(@as(usize, 2), win0.tree.pane.tabs.items.len);
+    try testing.expectEqual(@as(usize, 2), win0.tree.pane.tabs.len());
     const nw = pg.scene.windows.items[pg.scene.windows.items.len - 1];
     try testing.expectEqualStrings("htop", Scene.active_tab(nw).title);
     try testing.expect(nw.focused);

@@ -267,7 +267,9 @@ pub fn handle_click(self: *Self, seat: *Seat) void {
                     const y = utils.logical2physics(i32, pointer_y - top, self.scale);
                     switch (self.tabs.hover_at(x, y)) {
                         .tab => |index| {
-                            const windows = window.host.?.windows();
+                            // The bar shows the tabs of a host window of one
+                            // pane (HW20): its first pane.
+                            const windows = Host.windows_of(window.host.?.tree.pane);
                             if (index < windows.len) {
                                 ctx.focus(windows[index], true);
                                 ctx.manage_dirty(@src());
@@ -324,12 +326,12 @@ pub fn title_window_at(self: *const Self, surface: *wl.Surface, surface_x: i32, 
     const x = utils.logical2physics(i32, surface_x, self.scale);
     if (x <= splits[1] or x > splits[2]) return null;
     const window = ctx.focus_top_in(self.output, false) orelse return null;
-    if (!decoration.bar_shows_title(area.only_without_title_bar, window.has_title_bar())) return null;
+    if (!decoration.bar_shows_title(area.only_without_title_bar, window.host_title_bar())) return null;
     // The tabs of a host window: a press on a tab moves the window of the
     // tab.
     if (self.tabs_window == window) {
         if (self.tabs.tab_at(x, utils.logical2physics(i32, surface_y, self.scale))) |index| {
-            const windows = window.host.?.windows();
+            const windows = Host.windows_of(window.host.?.tree.pane);
             if (index < windows.len) return windows[index];
         }
     }
@@ -1123,11 +1125,12 @@ fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
     if (end <= start) return;
     const area = ctx.cfg.bar.title orelse return;
     const window = ctx.focus_top_in(self.output, false) orelse return;
-    if (!decoration.bar_shows_title(area.only_without_title_bar, window.has_title_bar())) return;
+    if (!decoration.bar_shows_title(area.only_without_title_bar, window.host_title_bar())) return;
 
     // A host window without title bar (it fills the output, or it is
-    // maximized): its tag and its tabs in place of the title.
-    if (window.host) |host| if (!window.has_title_bar()) {
+    // maximized): its tag and its tabs in place of the title. With panes,
+    // the rows stay inside the panes and the bar shows the title (HW20).
+    if (window.host) |host| if (!window.host_title_bar() and host.tree.* == .pane) {
         self.draw_tabs(buffer, start, end, window, host);
         return;
     };
@@ -1281,7 +1284,8 @@ fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window:
     _ = pixman.Image.fillRectangles(.src, buffer.image, &edge, 1, &edge_rect);
 
     const band_top = @max(0, h - unit - utils.logical2physics(i32, decoration.caption_height, self.scale));
-    const tabs = host.tabs_of(ctx.gpa) catch |err| {
+    const pane = host.tree.pane;
+    const tabs = Host.tabs_of(pane, ctx.gpa) catch |err| {
         log.err("<{*}> draw tabs failed: {}", .{ self, err });
         return;
     };
@@ -1289,7 +1293,7 @@ fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window:
     var canvas: PixmanCanvas = .{ .buffer = buffer, .font = &self.font };
     tab_row.draw(&canvas, ctx.gpa, .{
         .tabs = tabs,
-        .active = host.tabs.active,
+        .active = pane.tabs.active,
         .sandbox = window.title_sandbox(),
         .focused = focused,
         .colors = colors,

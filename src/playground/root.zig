@@ -8,8 +8,8 @@
 //! theme/themerc.zig), the mark of the tags (bar/tag_mark.zig) and the
 //! notifications (notify/): the browser shows the pixels of kwm.
 //!
-//! - scene.zig: the windows and the notifications, and their JSON.
-//! - split_tree.zig: the panes of a host window, a proposal.
+//! - scene.zig: the windows (with their tabs, or a tree of panes:
+//!   lib/tabs/split_tree.zig) and the notifications, and their JSON.
 //! - state.zig: the controls of the page, and their JSON.
 //! - themes.zig: the colors of the GTK themes (xfwm4/themerc).
 //! - font.zig: the glyphs, from the page (bitmap fonts) or a test font.
@@ -19,7 +19,6 @@
 //! - Playground (playground.zig): all of it together.
 
 pub const scene = @import("scene.zig");
-pub const split_tree = @import("split_tree.zig");
 pub const state = @import("state.zig");
 pub const themes = @import("themes.zig");
 pub const font = @import("font.zig");
@@ -30,7 +29,6 @@ pub const Playground = @import("playground.zig");
 
 test {
     _ = scene;
-    _ = split_tree;
     _ = state;
     _ = themes;
     _ = font;

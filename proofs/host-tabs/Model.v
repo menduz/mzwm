@@ -120,3 +120,69 @@ Definition join (p : policy) (ws : world) (next w k tag current : nat) : world :
 (* The host windows of the window w, and the tags of its host window. *)
 Definition hosts_of (w : nat) (ws : world) : nat := length (filter (has w) ws).
 Definition tags_of (w : nat) (ws : world) : list nat := map htag (filter (has w) ws).
+
+
+(* tabs.merged_active, tabs.Tabs.merge and host.merge_into (HW22): the tabs
+   ts of a host window, with its active tab a, go into the host window h at
+   the gap i (at most at the end), in their order; the active tab of h is
+   then that tab, at its index in h. *)
+Definition merged_active (at_ a : nat) : nat := at_ + a.
+Definition merge_into (ts : list nat) (a i : nat) (h : host) : host :=
+  let j := Nat.min i (length (items (tb h))) in
+  Host (hid h) (key h) (htag h)
+       (Tabs (firstn j (items (tb h)) ++ ts ++ skipn j (items (tb h))) (merged_active j a)).
+
+(* context.drop_window of a host window: the host window src, dropped at
+   the gap i of the host window dst, goes, and dst takes its tabs. A drop
+   on its own tab bar changes nothing. *)
+Definition merge (ws : world) (src dst i : nat) : world :=
+  if src =? dst then ws else
+  match find (fun h => hid h =? src) ws with
+  | None => ws
+  | Some s => map (fun h => if hid h =? dst then merge_into (items (tb s)) (active (tb s)) i h else h)
+                  (filter (fun h => negb (hid h =? src)) ws)
+  end.
+
+(* The floating state of a host window (HW1, HW21): a host window is tiled
+   or floating with all its tabs. Here a window has its floating state, and
+   a host window is its windows; the tags and the keys are left out. *)
+Record fwindow := FWindow { wid : nat; floating : bool }.
+Record fhost := FHost { fid : nat; wins : list fwindow }.
+
+(* All the tabs of a host window have one floating state. *)
+Definition uniform (h : fhost) : bool :=
+  match wins h with
+  | [] => true
+  | w0 :: _ => forallb (fun w => Bool.eqb (floating w) (floating w0)) (wins h)
+  end.
+
+(* seat.zig: the move of the pointer is of the host window (the press on
+   the tag or on the empty part of the tab bar, or the pointer binding),
+   or of one tab (the press on a tab, or a drag of the title in the bar).
+   Shipped.v gives the decision of the code. *)
+Inductive grip := on_tab | on_bar.
+Definition grip_of (whole_host : bool) : grip := if whole_host then on_bar else on_tab.
+
+(* host.set_floating: all the tabs take the state f and keep the host
+   window. *)
+Definition set_all (f : bool) (h : fhost) : fhost :=
+  FHost (fid h) (map (fun w => FWindow (wid w) f) (wins h)).
+
+(* window.set_floating of one window w (HW11): it leaves its host window,
+   which goes when it was its last tab, and gets one of its own (the
+   identity next) with the state f. *)
+Definition set_one (f : bool) (w next : nat) (h : fhost) : list fhost :=
+  let rest := filter (fun x => negb (wid x =? w)) (wins h) in
+  (if length rest =? 0 then [] else [FHost (fid h) rest]) ++ [FHost next [FWindow w f]].
+
+(* The new state f of a move by the pointer: the host window with all its
+   tabs when the move is of the host window, else the window alone.
+   window.float_from_drag floats (the pointer moved far enough, DR1) and
+   context.drop_window at an edge of the output tiles (DR2). *)
+Definition move_state (g : grip) (f : bool) (w next : nat) (h : fhost) : list fhost :=
+  match g with
+  | on_bar => [set_all f h]
+  | on_tab => set_one f w next h
+  end.
+Definition drag_float (g : grip) := move_state g true.
+Definition drop_tile (g : grip) := move_state g false.

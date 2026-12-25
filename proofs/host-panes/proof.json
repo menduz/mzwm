@@ -1,0 +1,398 @@
+{
+  "scope": "The panes of a host window of kwm (src/lib/tabs/split_tree.zig, applied in src/wm/host.zig): a drop on a pane splits it with a new pane on one side or joins its tabs, the removal of a pane gives its place to its sibling and the focus to the first pane of the sibling, the focus of a tab focuses its pane, the panes divide the place of the host window with a band between the sides of a split, and the ratio of a split stays within the minimum of each side (HW14, HW15, HW17, HW18, HW19). The drawing of the rows and the bands, the pointer, the outputs and the other host windows are left out.",
+  "roots": {
+    "kwm": "../.."
+  },
+  "anchors": [
+    [
+      "S01",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn split(gpa: mem.Allocator, node: *Node, direction: Direction, share: f64, split_id: u32, pane_id: u32, tabs: []const T, active: usize) !*Pane {",
+      "A split of a pane: the new pane on one side"
+    ],
+    [
+      "S02",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn remove(gpa: mem.Allocator, root: *Node, pane_id: u32) bool {",
+      "A pane goes; its sibling takes the place"
+    ],
+    [
+      "S03",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn sibling(root: *Node, pane_id: u32) ?*Node {",
+      "The sibling of a pane"
+    ],
+    [
+      "S04",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn slots(node: *Node, r: Rect, gap: i32, panes: *std.ArrayListUnmanaged(Slot), bands: *std.ArrayListUnmanaged(Band), gpa: mem.Allocator) !void {",
+      "The places of the panes"
+    ],
+    [
+      "S05",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn first_size(size: i32, gap: i32, share: f64) i32 {",
+      "The size of the first side of a split"
+    ],
+    [
+      "S06",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn drop_direction(x: i32, y: i32, w: i32, h: i32, zone_percent: i32) Direction {",
+      "The side of a drop, or the center"
+    ],
+    [
+      "S07",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn drop_part(direction: Direction, w: i32, h: i32, share: f64) Rect {",
+      "The part of the pane that a drop gives"
+    ],
+    [
+      "S08",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn ratio_at(pos: i32, size: i32, gap: i32, min: i32) f64 {",
+      "The ratio after a drag of the band"
+    ],
+    [
+      "S09",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn first_of(direction: Direction) bool {",
+      "The new pane is the first node at the left or above"
+    ],
+    [
+      "S10",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn first_pane(node: *Node) *Pane {",
+      "The first pane of a node"
+    ],
+    [
+      "H01",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn active_window(self: *const Self) ?*Window {",
+      "The window of the host window in the layout: the active tab of the focused pane"
+    ],
+    [
+      "H02",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn activate(self: *Self, window: *Window) void {",
+      "The focus of a tab focuses its pane"
+    ],
+    [
+      "H03",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn remove(self: *Self, window: *Window) ?*Window {",
+      "A tab leaves; an empty pane goes, the focus goes to the sibling"
+    ],
+    [
+      "H04",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn split_pane(self: *Self, pane: *Pane, direction: Direction, list: []const *Window, active: usize) void {",
+      "A drop at an edge of a pane"
+    ],
+    [
+      "H05",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn layout_panes(self: *Self) void {",
+      "The panes divide the place of the host window"
+    ],
+    [
+      "H06",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn set_ratio(self: *Self, split_id: u32, value: f64) void {",
+      "A drag of the band"
+    ],
+    [
+      "H07",
+      "kwm",
+      "src/wm/host.zig",
+      "if (focused_goes) self.focused = if (sibling) |s| Tree.first_pane(s) else Tree.first_pane(self.tree);",
+      "The focus after the focused pane goes"
+    ],
+    [
+      "X01",
+      "kwm",
+      "src/wm/context.zig",
+      "if (from_pane != 0) if (Host.pane_drop_target(window, x, y, from_pane)) |target| {",
+      "The drop of a tab taken out on a pane: a split, or the tabs of the pane"
+    ]
+  ],
+  "claims": [
+    {
+      "id": "C01",
+      "theorem": "Claims.split_adds_pane",
+      "anchors": [
+        "S01",
+        "S09",
+        "H04"
+      ],
+      "says": "A split of a pane adds one pane, the new one, next to the pane that splits: before it at the left or above, after it at the right or below; the other panes stay in their order (HW14, HW18)."
+    },
+    {
+      "id": "C02",
+      "theorem": "Claims.split_tabs",
+      "anchors": [
+        "S01",
+        "H04"
+      ],
+      "says": "After a split, the tabs of the tree are the tabs of before, with the tabs of the new pane next to the tabs of the pane that splits (HW18)."
+    },
+    {
+      "id": "C03",
+      "theorem": "Claims.split_new_pane",
+      "anchors": [
+        "S01",
+        "H04"
+      ],
+      "says": "The new pane of a split has the tabs of the drop, with its active tab (HW18)."
+    },
+    {
+      "id": "C04",
+      "theorem": "Claims.split_keeps_pane",
+      "anchors": [
+        "S01"
+      ],
+      "says": "The pane that splits keeps its tabs and its active tab (HW18)."
+    },
+    {
+      "id": "C05",
+      "theorem": "Claims.split_shape",
+      "anchors": [
+        "S01",
+        "S09"
+      ],
+      "says": "The split of a pane has the layout of the direction, the new pane first with the share at the left or above, else second with the rest of the share (HW18)."
+    },
+    {
+      "id": "C06",
+      "theorem": "Claims.remove_pane_goes",
+      "anchors": [
+        "S02",
+        "H03"
+      ],
+      "says": "When a pane of a host window with panes goes, only that pane goes: the other panes stay, in their order (HW19)."
+    },
+    {
+      "id": "C07",
+      "theorem": "Claims.remove_sibling_stays",
+      "anchors": [
+        "S02",
+        "S03",
+        "H03"
+      ],
+      "says": "When a pane goes, its sibling is a node of the tree after the removal, with all its panes (HW19)."
+    },
+    {
+      "id": "C08",
+      "theorem": "Claims.focus_after_in_tree",
+      "anchors": [
+        "H03",
+        "H07",
+        "S10"
+      ],
+      "says": "After a pane goes, the focused pane is a pane of the tree: the first pane of the sibling when the pane had the focus, else the same pane (HW19)."
+    },
+    {
+      "id": "C09",
+      "theorem": "Claims.activate_focus",
+      "anchors": [
+        "H01",
+        "H02"
+      ],
+      "says": "The focus of a tab focuses its pane, and the tab is the active tab of that pane: the window of the host window in the layout (HW17)."
+    },
+    {
+      "id": "C10",
+      "theorem": "Claims.slots_panes",
+      "anchors": [
+        "S04",
+        "H05"
+      ],
+      "says": "The places of the panes are one for each pane, in the order of the panes (HW15)."
+    },
+    {
+      "id": "C11",
+      "theorem": "Claims.first_size_fits",
+      "anchors": [
+        "S05"
+      ],
+      "says": "The first side of a split leaves the band and the second side (HW15)."
+    },
+    {
+      "id": "C12",
+      "theorem": "Claims.split_divides",
+      "anchors": [
+        "S04",
+        "S05",
+        "H05"
+      ],
+      "says": "A split of two panes divides its place: the first side gets round(ratio × (size − gap)), the band gap, the second side the rest, side by side or one above the other (HW15)."
+    },
+    {
+      "id": "C13",
+      "theorem": "Claims.ratio_at_bounds",
+      "anchors": [
+        "S08",
+        "H06"
+      ],
+      "says": "The ratio after a drag of the band is between its limits (HW15)."
+    },
+    {
+      "id": "C14",
+      "theorem": "Claims.ratio_at_keeps_min",
+      "anchors": [
+        "S08",
+        "H06"
+      ],
+      "says": "When the split has room for the minimum on both sides, each side keeps the minimum after a drag of the band (HW15)."
+    },
+    {
+      "id": "C15",
+      "theorem": "Claims.drop_center_iff",
+      "anchors": [
+        "S06",
+        "X01"
+      ],
+      "says": "A drop goes to the center of a pane exactly when the point is the zone or more from every edge (HW18)."
+    },
+    {
+      "id": "C16",
+      "theorem": "Claims.drop_edge_nearest",
+      "anchors": [
+        "S06",
+        "X01"
+      ],
+      "says": "A drop at an edge goes to the nearest edge; on a tie, the left and the right come before the top and the bottom (HW18)."
+    },
+    {
+      "id": "C17",
+      "theorem": "Findings.split_right_then_down",
+      "anchors": [
+        "S01",
+        "S09"
+      ],
+      "says": "The edges of a split: at the right with one half, then below with a quarter; the panes and the tabs in their order (HW18)."
+    },
+    {
+      "id": "C18",
+      "theorem": "Findings.slots_of_three",
+      "anchors": [
+        "S04",
+        "S05"
+      ],
+      "says": "The places of three panes in 104 × 84 with a band of 4, as the Zig test (HW15)."
+    },
+    {
+      "id": "C19",
+      "theorem": "Findings.remove_edges",
+      "anchors": [
+        "S02",
+        "S03",
+        "H03",
+        "H07"
+      ],
+      "says": "The edges of a removal: the sibling takes the place, the last pane stays (the host window goes), and the focus follows (HW19)."
+    },
+    {
+      "id": "C20",
+      "theorem": "Findings.activate_edges",
+      "anchors": [
+        "H01",
+        "H02"
+      ],
+      "says": "The edges of the focus of a tab: its pane is the focused one, and it is the window in the layout (HW17)."
+    },
+    {
+      "id": "C21",
+      "theorem": "Findings.drop_direction_edges",
+      "anchors": [
+        "S06"
+      ],
+      "says": "The edges of the direction of a drop, as the Zig test (HW18)."
+    },
+    {
+      "id": "C22",
+      "theorem": "Findings.drop_part_edges",
+      "anchors": [
+        "S07"
+      ],
+      "says": "The edges of the part of the overlay of a drop (HW18)."
+    },
+    {
+      "id": "C23",
+      "theorem": "Findings.ratio_at_edges",
+      "anchors": [
+        "S08"
+      ],
+      "says": "The edges of the ratio after a drag of the band, as the Zig test (HW15)."
+    },
+    {
+      "id": "C24",
+      "theorem": "Findings.first_size_edges",
+      "anchors": [
+        "S05"
+      ],
+      "says": "The edges of the size of the first side of a split (HW15)."
+    }
+  ],
+  "findings": [],
+  "trusted": [],
+  "generate": [],
+  "checks": [],
+  "mutants": [
+    {
+      "why": "the new pane goes second at the left or above",
+      "in": "Model.v",
+      "find": "  match d with Left | Up => true | _ => false end.",
+      "replace": "  match d with Left | Up => false | _ => true end."
+    },
+    {
+      "why": "the removal of a pane keeps the split with the pane",
+      "in": "Model.v",
+      "find": "      if is_pane l p then r\n      else if is_pane r p then l",
+      "replace": "      if is_pane l p then l\n      else if is_pane r p then r"
+    },
+    {
+      "why": "the focus stays on the pane that went",
+      "in": "Model.v",
+      "find": "  if f =? p then match sibling t p with Some s => first_pane s | None => f end else f.",
+      "replace": "  f."
+    },
+    {
+      "why": "a tie goes to the top before the left",
+      "in": "Model.v",
+      "find": "  else if m =? l then Left\n  else if m =? r then Right\n  else if m =? t then Up\n  else Down.",
+      "replace": "  else if m =? t then Up\n  else if m =? l then Left\n  else if m =? r then Right\n  else Down."
+    },
+    {
+      "why": "the ratio forgets the lower limit",
+      "in": "Model.v",
+      "find": "  Nat.max lo (Nat.min hi want).",
+      "replace": "  Nat.min hi want."
+    }
+  ],
+  "uncovered": [
+    "The drawing: the rows of tabs of the panes (HW16), the bands (band_fills, band_place) and the border of a host window with panes (host_frame, row_inside, pane_has_row: HW15, HW20) have Zig tests in split_tree.zig, and nix/test-panes.sh runs the panes in river.",
+    "The pointer: which pane is under the pointer, and the drag of a band (seat.zig); the model takes the point in the pane.",
+    "The ratio is a rational num / den in the model and an f64 in the Zig; ratio_at is in per mille.",
+    "The other host windows, the tags and the outputs: proofs/host-tabs and proofs/visibility.",
+    "The geometry of the windows of the panes between two manage sequences (pane_rect of window.zig)."
+  ],
+  "budget": {
+    "lines": 700
+  }
+}

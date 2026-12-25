@@ -1,7 +1,7 @@
 //! The scene of the playground: the windows (with their tabs, or a tree of
 //! panes) and the notifications, and its JSON (the text box of the page and
 //! the presets). The windows of one sandbox are host windows with tabs, as in
-//! kwm (host.zig); the panes are a proposal of the playground (split_tree.zig).
+//! kwm (host.zig), with a tree of panes (lib/tabs/split_tree.zig, HW14).
 //!
 //! The JSON of a window: `title app x y w h focused floating maximized
 //! decorations sandbox content`; a host window has `tabs: [{title, app,
@@ -21,6 +21,7 @@ const testing = std.testing;
 const Allocator = mem.Allocator;
 
 const themerc = @import("lib").theme.themerc;
+const split_tree = @import("lib").tabs.split_tree;
 
 
 pub const Tab = struct {
@@ -32,45 +33,14 @@ pub const Tab = struct {
 };
 
 
-pub const Layout = enum { horizontal, vertical };
+pub const Layout = split_tree.Layout;
 
-
-/// A pane: tabs, and the active one.
-pub const Pane = struct {
-    id: u32,
-    tabs: std.ArrayListUnmanaged(Tab) = .empty,
-    active: usize = 0,
-
-    pub fn active_tab(self: *const Pane) Tab {
-        if (self.tabs.items.len == 0) return .{};
-        return self.tabs.items[@min(self.active, self.tabs.items.len - 1)];
-    }
-};
-
-
-/// A split: two nodes side by side (`horizontal`: `left` at the left) or
-/// one above the other (`vertical`: `left` above), `ratio` the share of
-/// `left`.
-pub const Split = struct {
-    id: u32,
-    layout: Layout,
-    ratio: f64,
-    left: *Node,
-    right: *Node,
-};
-
-
-pub const Node = union(enum) {
-    pane: Pane,
-    split: Split,
-
-    pub fn id(self: *const Node) u32 {
-        return switch (self.*) {
-            .pane => |p| p.id,
-            .split => |s| s.id,
-        };
-    }
-};
+/// The tree of panes of a window: the panes with their tabs. Refer to
+/// lib/tabs/split_tree.zig (HW14).
+pub const Tree = split_tree.Tree(Tab);
+pub const Pane = Tree.Pane;
+pub const Split = Tree.Split;
+pub const Node = Tree.Node;
 
 
 /// The sandbox of a window: the sandbox of the controls, or a named one.
@@ -170,10 +140,7 @@ pub const Scene = struct {
     }
 
     pub fn new_pane(self: *Scene, tabs: []const Tab, active: usize) !*Node {
-        var pane: Pane = .{ .id = self.new_id() };
-        try pane.tabs.appendSlice(self.allocator(), tabs);
-        pane.active = if (tabs.len == 0) 0 else @min(active, tabs.len - 1);
-        return self.new_node(.{ .pane = pane });
+        return Tree.init(self.allocator(), self.new_id(), tabs, active);
     }
 
     pub fn window_by_id(self: *const Scene, id: u32) ?*Window {
@@ -186,90 +153,14 @@ pub const Scene = struct {
         return null;
     }
 
-    /// The panes of `node`, from the left or the top.
-    pub fn leaves(node: *Node, out: *std.ArrayListUnmanaged(*Pane), gpa: Allocator) !void {
-        switch (node.*) {
-            .pane => |*p| try out.append(gpa, p),
-            .split => |s| {
-                try leaves(s.left, out, gpa);
-                try leaves(s.right, out, gpa);
-            },
-        }
-    }
-
-    /// The pane with the id `id` in `node`.
-    pub fn find_pane(node: *Node, id: u32) ?*Pane {
-        switch (node.*) {
-            .pane => |*p| return if (p.id == id) p else null,
-            .split => |s| return find_pane(s.left, id) orelse find_pane(s.right, id),
-        }
-    }
-
-    /// The node (a pane or a split) with the id `id` in `node`.
-    pub fn find_node(node: *Node, id: u32) ?*Node {
-        if (node.id() == id) return node;
-        return switch (node.*) {
-            .pane => null,
-            .split => |s| find_node(s.left, id) orelse find_node(s.right, id),
-        };
-    }
-
-    /// The count of panes of `node`.
-    pub fn pane_count(node: *const Node) usize {
-        return switch (node.*) {
-            .pane => 1,
-            .split => |s| pane_count(s.left) + pane_count(s.right),
-        };
-    }
-
-    /// The count of tabs of all the panes of `node`.
-    pub fn tab_count(node: *const Node) usize {
-        return switch (node.*) {
-            .pane => |p| p.tabs.items.len,
-            .split => |s| tab_count(s.left) + tab_count(s.right),
-        };
-    }
-
-    /// The pane `index` among the leaves of `node`, or the last one.
-    pub fn pane_at(node: *Node, index: usize) *Pane {
-        var i = index;
-        return pane_at_inner(node, &i) orelse last_pane(node);
-    }
-
-    fn pane_at_inner(node: *Node, i: *usize) ?*Pane {
-        switch (node.*) {
-            .pane => |*p| {
-                if (i.* == 0) return p;
-                i.* -= 1;
-                return null;
-            },
-            .split => |s| return pane_at_inner(s.left, i) orelse pane_at_inner(s.right, i),
-        }
-    }
-
-    fn last_pane(node: *Node) *Pane {
-        return switch (node.*) {
-            .pane => |*p| p,
-            .split => |s| last_pane(s.right),
-        };
-    }
-
-    /// The index of the pane `pane` among the leaves of `node`.
-    pub fn pane_index(node: *const Node, pane: *const Pane) ?usize {
-        var i: usize = 0;
-        return if (pane_index_inner(node, pane, &i)) i else null;
-    }
-
-    fn pane_index_inner(node: *const Node, pane: *const Pane, i: *usize) bool {
-        switch (node.*) {
-            .pane => |*p| {
-                if (p == pane) return true;
-                i.* += 1;
-                return false;
-            },
-            .split => |s| return pane_index_inner(s.left, pane, i) or pane_index_inner(s.right, pane, i),
-        }
-    }
+    // The tree of panes: refer to split_tree.zig.
+    pub const leaves = Tree.leaves;
+    pub const find_pane = Tree.find_pane;
+    pub const find_node = Tree.find_node;
+    pub const pane_count = Tree.pane_count;
+    pub const tab_count = Tree.tab_count;
+    pub const pane_at = Tree.pane_at;
+    pub const pane_index = Tree.pane_index;
 
     /// The focused pane of `win`.
     pub fn focused_pane(win: *Window) *Pane {
@@ -278,7 +169,7 @@ pub const Scene = struct {
 
     /// The active tab of the focused pane: the window of kwm that shows.
     pub fn active_tab(win: *Window) Tab {
-        return focused_pane(win).active_tab();
+        return focused_pane(win).active_tab() orelse .{};
     }
 
     /// The pane `pane` of `win` has the focus. A pane that left: the index
@@ -480,7 +371,7 @@ pub const Scene = struct {
     fn write_window(s: *std.json.Stringify, win: *const Window) !void {
         try s.beginObject();
         const single: ?Tab = switch (win.tree.*) {
-            .pane => |p| if (p.tabs.items.len == 1) p.tabs.items[0] else null,
+            .pane => |p| if (p.tabs.len() == 1) p.tabs.items.items[0] else null,
             .split => null,
         };
         if (single) |t| {
@@ -551,7 +442,7 @@ pub const Scene = struct {
         } else switch (win.tree.*) {
             .pane => |p| {
                 try s.objectField("active");
-                try s.write(p.active);
+                try s.write(p.tabs.active);
                 try s.objectField("tabs");
                 try write_tabs(s, p);
             },
@@ -565,9 +456,9 @@ pub const Scene = struct {
         try s.endObject();
     }
 
-    fn write_tabs(s: *std.json.Stringify, p: Pane) !void {
+    fn write_tabs(s: *std.json.Stringify, p: *const Pane) !void {
         try s.beginArray();
-        for (p.tabs.items) |t| {
+        for (p.tabs.items.items) |t| {
             try s.beginObject();
             try s.objectField("title");
             try s.write(t.title);
@@ -587,7 +478,7 @@ pub const Scene = struct {
         switch (node.*) {
             .pane => |p| {
                 try s.objectField("active");
-                try s.write(p.active);
+                try s.write(p.tabs.active);
                 try s.objectField("tabs");
                 try write_tabs(s, p);
             },
@@ -741,10 +632,10 @@ test "parse: a window with tabs, a plain window, a tree, and the notifications" 
     const w0 = scene.windows.items[0];
     try testing.expect(w0.focused);
     try testing.expectEqual(Sandbox.controls, w0.sandbox);
-    try testing.expectEqual(@as(usize, 3), w0.tree.pane.tabs.items.len);
-    try testing.expectEqual(@as(usize, 2), w0.tree.pane.active);
+    try testing.expectEqual(@as(usize, 3), w0.tree.pane.tabs.len());
+    try testing.expectEqual(@as(usize, 2), w0.tree.pane.tabs.active);
     try testing.expectEqualStrings("c", Scene.active_tab(w0).title);
-    try testing.expectEqualStrings("l1", w0.tree.pane.tabs.items[0].content[0]);
+    try testing.expectEqualStrings("l1", w0.tree.pane.tabs.items.items[0].content[0]);
     const w1 = scene.windows.items[1];
     try testing.expectEqual(Decorations.csd, w1.decorations);
     try testing.expectEqualStrings("web", w1.sandbox.named.name);
@@ -777,7 +668,7 @@ test "parse: a bad text gives the error, a pane index out of range is clamped" {
     var scene = try Scene.parse(testing.allocator, "{\"windows\": [{\"pane\": 7, \"active\": 9, \"tabs\": [{\"title\": \"a\"}]}]}", &err, &err_buf);
     defer scene.deinit();
     try testing.expectEqual(@as(usize, 0), scene.windows.items[0].pane);
-    try testing.expectEqual(@as(usize, 0), scene.windows.items[0].tree.pane.active);
+    try testing.expectEqual(@as(usize, 0), scene.windows.items[0].tree.pane.tabs.active);
 }
 
 test "stringify: a plain window, a window with tabs and a window with a tree go back the same" {
@@ -818,6 +709,6 @@ test "focus_window puts the window last; set_focused_pane follows a pane" {
     try testing.expect(b.focused);
     try testing.expectEqual(@as(usize, 1), scene.windows.items.len);
     try testing.expectEqual(b.tree, Scene.find_node(b.tree, b.tree.id()).?);
-    Scene.set_focused_pane(b, &b.tree.pane);
+    Scene.set_focused_pane(b, b.tree.pane);
     try testing.expectEqual(@as(usize, 0), b.pane);
 }

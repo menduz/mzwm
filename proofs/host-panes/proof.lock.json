@@ -1,0 +1,228 @@
+{
+  "because": "context.zig: the drop on a pane only for a tab taken out by the drag (from_pane), as the playground does; a window moved by its title bar or by the pointer binding has no target on a pane (HW18); the anchored decision moved to the guarded line",
+  "toolchain": "The Rocq Prover, version 9.1.1",
+  "revisions": {
+    "kwm": "f6b78fe9055cdb0e029ee5b0df454ccec3b93d5e"
+  },
+  "files": {
+    "kwm/src/lib/tabs/split_tree.zig": "549e8263a8ec16eeda4f1c81105d54754ec0052c94641dc60b9d0c6a34bbacd0",
+    "kwm/src/wm/host.zig": "daca7e895520695224bd8ea6f1d9b3f39b5bac4c532a160832a5d5c3391eb170",
+    "kwm/src/wm/context.zig": "7f77ee354aca077ccc2466c5743173425cd988fa1043e67a5798a7091c642b73"
+  },
+  "claims": {
+    "C01": {
+      "Claims.split_adds_pane": "0ca93dd05279efa9",
+      "Model.first_of": "a8556a424a0b6439",
+      "Model.direction": "c42005ec611f20fc",
+      "Model.panes": "217c630f617459b8",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.split": "b023ed7fef605de4",
+      "Model.layout_of": "ab715d8817745ed3",
+      "Model.pane_count": "f1eee4d0f2f6e071"
+    },
+    "C02": {
+      "Claims.split_tabs": "dfa6efd4cacdd42d",
+      "Model.first_of": "a8556a424a0b6439",
+      "Model.direction": "c42005ec611f20fc",
+      "Claims.tabs_with": "b72f81ab520a5bd6",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.split": "b023ed7fef605de4",
+      "Model.layout_of": "ab715d8817745ed3",
+      "Model.tabs_of": "b474337c47fa63a7"
+    },
+    "C03": {
+      "Claims.split_new_pane": "5592761d731921d0",
+      "Model.split": "b023ed7fef605de4",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.layout_of": "ab715d8817745ed3",
+      "Model.direction": "c42005ec611f20fc",
+      "Model.first_of": "a8556a424a0b6439",
+      "Model.find_pane": "b428746e38613463",
+      "Model.panes": "217c630f617459b8"
+    },
+    "C04": {
+      "Claims.split_keeps_pane": "e6bdf9c490900113",
+      "Model.find_pane": "b428746e38613463",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.split": "b023ed7fef605de4",
+      "Model.layout_of": "ab715d8817745ed3",
+      "Model.direction": "c42005ec611f20fc",
+      "Model.first_of": "a8556a424a0b6439"
+    },
+    "C05": {
+      "Claims.split_shape": "e07a41d7ea2abb83",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.layout_of": "ab715d8817745ed3",
+      "Model.direction": "c42005ec611f20fc",
+      "Model.first_of": "a8556a424a0b6439",
+      "Model.split": "b023ed7fef605de4"
+    },
+    "C06": {
+      "Claims.remove_pane_goes": "c09717b006c7b929",
+      "Model.panes": "217c630f617459b8",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.remove": "89eb4a73a482feb0",
+      "Model.is_pane": "2f8c6b4188093c53",
+      "Model.pane_count": "f1eee4d0f2f6e071"
+    },
+    "C07": {
+      "Claims.remove_sibling_stays": "2736cdcfa5a86dfe",
+      "Model.panes": "217c630f617459b8",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.remove": "89eb4a73a482feb0",
+      "Model.is_pane": "2f8c6b4188093c53",
+      "Claims.subtrees": "4acce26cf166802a",
+      "Model.sibling": "b0dc34b296bde697"
+    },
+    "C08": {
+      "Claims.focus_after_in_tree": "150b8fd0837bb2a2",
+      "Model.focus_after": "bfd52c45ac8ca4fb",
+      "Model.first_pane": "2511d6b9561fe7e8",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.sibling": "b0dc34b296bde697",
+      "Model.is_pane": "2f8c6b4188093c53",
+      "Model.remove": "89eb4a73a482feb0",
+      "Model.panes": "217c630f617459b8",
+      "Model.pane_count": "f1eee4d0f2f6e071"
+    },
+    "C09": {
+      "Claims.activate_focus": "ac4d1a6d1bce4039",
+      "Model.activate": "6e7f1cb489063615",
+      "Model.activate_in": "e66145e8e6935c9b",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.index_of": "8e4d9bc2f175c77e",
+      "Model.pane_of": "10fe94f3b8ccb31e",
+      "Model.active_window": "0c4366a1b268436c",
+      "Model.find_pane": "b428746e38613463",
+      "Model.panes": "217c630f617459b8"
+    },
+    "C10": {
+      "Claims.slots_panes": "d9cf9f30770cb1b2",
+      "Model.panes": "217c630f617459b8",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.slots": "c423adfe69deef9b",
+      "Model.rect": "2508d37fb10250cf",
+      "Model.first_size": "97127bec14ceab1c"
+    },
+    "C11": {
+      "Claims.first_size_fits": "594e2663fd883923",
+      "Model.first_size": "97127bec14ceab1c"
+    },
+    "C12": {
+      "Claims.split_divides": "8b4da9b8a326f528",
+      "Model.rect": "2508d37fb10250cf",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.slots": "c423adfe69deef9b",
+      "Model.first_size": "97127bec14ceab1c"
+    },
+    "C13": {
+      "Claims.ratio_at_bounds": "a64781d24d8e2b33",
+      "Model.ratio_at": "6b72e6cfa0017cab"
+    },
+    "C14": {
+      "Claims.ratio_at_keeps_min": "4f75e105d0efb636",
+      "Model.ratio_at": "6b72e6cfa0017cab"
+    },
+    "C15": {
+      "Claims.drop_center_iff": "e64501359f519053",
+      "Model.direction": "c42005ec611f20fc",
+      "Model.drop_direction": "308d421a762c0784"
+    },
+    "C16": {
+      "Claims.drop_edge_nearest": "ce4e93c3dd7ee629",
+      "Model.direction": "c42005ec611f20fc",
+      "Model.drop_direction": "308d421a762c0784"
+    },
+    "C17": {
+      "Findings.split_right_then_down": "18ff67add0fc6e11",
+      "Findings.three": "a51d68317d971ffd",
+      "Model.direction": "c42005ec611f20fc",
+      "Findings.two": "2cef06ac8651ab47",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.split": "b023ed7fef605de4",
+      "Model.layout_of": "ab715d8817745ed3",
+      "Model.first_of": "a8556a424a0b6439",
+      "Model.find_pane": "b428746e38613463",
+      "Model.tabs_of": "b474337c47fa63a7",
+      "Model.panes": "217c630f617459b8"
+    },
+    "C18": {
+      "Findings.slots_of_three": "fa46254a8d9ab531",
+      "Findings.three": "a51d68317d971ffd",
+      "Model.direction": "c42005ec611f20fc",
+      "Findings.two": "2cef06ac8651ab47",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.split": "b023ed7fef605de4",
+      "Model.layout_of": "ab715d8817745ed3",
+      "Model.first_of": "a8556a424a0b6439",
+      "Model.slots": "c423adfe69deef9b",
+      "Model.rect": "2508d37fb10250cf",
+      "Model.first_size": "97127bec14ceab1c"
+    },
+    "C19": {
+      "Findings.remove_edges": "35f230c770beb875",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Findings.three": "a51d68317d971ffd",
+      "Model.direction": "c42005ec611f20fc",
+      "Findings.two": "2cef06ac8651ab47",
+      "Model.split": "b023ed7fef605de4",
+      "Model.layout_of": "ab715d8817745ed3",
+      "Model.first_of": "a8556a424a0b6439",
+      "Model.sibling": "b0dc34b296bde697",
+      "Model.is_pane": "2f8c6b4188093c53",
+      "Model.remove": "89eb4a73a482feb0",
+      "Model.focus_after": "bfd52c45ac8ca4fb",
+      "Model.first_pane": "2511d6b9561fe7e8"
+    },
+    "C20": {
+      "Findings.activate_edges": "eca8bb0e48edb2ef",
+      "Model.index_of": "8e4d9bc2f175c77e",
+      "Findings.three": "a51d68317d971ffd",
+      "Model.direction": "c42005ec611f20fc",
+      "Findings.two": "2cef06ac8651ab47",
+      "Model.tree": "b26972cf00b1f320",
+      "Model.layout": "587b8df977213a81",
+      "Model.split": "b023ed7fef605de4",
+      "Model.layout_of": "ab715d8817745ed3",
+      "Model.first_of": "a8556a424a0b6439",
+      "Model.active_window": "0c4366a1b268436c",
+      "Model.find_pane": "b428746e38613463",
+      "Model.activate": "6e7f1cb489063615",
+      "Model.activate_in": "e66145e8e6935c9b",
+      "Model.pane_of": "10fe94f3b8ccb31e"
+    },
+    "C21": {
+      "Findings.drop_direction_edges": "e28f8377e51bccd8",
+      "Model.direction": "c42005ec611f20fc",
+      "Model.drop_direction": "308d421a762c0784"
+    },
+    "C22": {
+      "Findings.drop_part_edges": "fc0d292b43c25d87",
+      "Model.direction": "c42005ec611f20fc",
+      "Model.drop_part": "b4f7d9d702fef90c",
+      "Model.rect": "2508d37fb10250cf"
+    },
+    "C23": {
+      "Findings.ratio_at_edges": "ce7c7db3f274ac9e",
+      "Model.ratio_at": "6b72e6cfa0017cab"
+    },
+    "C24": {
+      "Findings.first_size_edges": "44617c919f4024b8",
+      "Model.first_size": "97127bec14ceab1c"
+    }
+  }
+}

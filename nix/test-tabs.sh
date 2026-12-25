@@ -427,6 +427,87 @@ else
   echo "ok: kwm runs after the close of the window of an operation"
 fi
 
+# A move of the host window (FEATURES.md HW21, HW22): a press on the tag of
+# the tab bar (before the first tab) moves the host window with all its
+# tabs. A tiled host window of two tabs floats with both when the pointer
+# goes far enough; released at the left edge, both are tiled again, as the
+# master window; dropped on the tab bar of another host window of the
+# sandbox, both tabs go there, in their order, the active one active and
+# focused, and the moved host window goes.
+in_sandbox w7
+expect_state w7 "activated=1" "a new window joins the host window of w6 as the active tab"
+expect_state w6 "activated=0" "w6 is a hidden tab"
+# tag_press <window of the tab bar> <dy>: the pointer on the tag of the
+# tab bar of the host window that shows <window>: half way to the first
+# tab; <dy> is the offset of the tab bar from the place (12 for a tiled
+# window, -12 for a floating one).
+tag_press() {
+  local x y t0
+  read -r x y <<<"$(window_place "$1")"
+  t0=$(grep -E "tab 0 \([a-z0-9]+\) at [0-9]+-[0-9]+" "$work/river.log" | tail -1 | sed -E 's/.* at ([0-9]+)-.*/\1/')
+  echo "press on the tag of the tab bar of $1 at $((x + t0 / 2)), $((bar_height + y + $2)) (the first tab at $t0)" >&2
+  input "move $((x + t0 / 2)) $((bar_height + y + $2))"
+  input "press"
+}
+tag_press w7 12
+input "move $(($(window_place w7 | cut -d' ' -f1) + 60)) $((bar_height + 200))"
+expect_state w7 "tiled=0" "the host window floats when the pointer moves its tag far enough"
+expect_state w6 "tiled=0" "the hidden tab floats with it: the host window keeps its tabs"
+if ! grep -qE "<window@[^>]+> detach from" <(tail -20 "$work/river.log") && grep -qE "floating: true with 2 tabs" "$work/river.log"; then
+  echo "ok: the host window floats with its 2 tabs"
+else
+  echo "FAIL: the host window floats with its 2 tabs"
+  failed=1
+fi
+input "move 400 300"
+input "release"
+sleep 0.5
+expect_state w7 "tiled=0.*activated=1|activated=1.*tiled=0" "released away from the edges, the host window stays floating, w7 active"
+expect_state w6 "tiled=0.*activated=0|activated=0.*tiled=0" "w6 is still its hidden tab"
+if [ "$(field w6 width)" = "$(field w7 width)" ] && [ "$(field w6 height)" = "$(field w7 height)" ]; then
+  echo "ok: the floating tabs have the geometry of the host window ($(field w7 width)x$(field w7 height))"
+else
+  echo "FAIL: the floating tabs differ in geometry: w6 $(field w6 width)x$(field w6 height), w7 $(field w7 width)x$(field w7 height)"
+  failed=1
+fi
+# At the left edge: tiled again with both tabs, as the master window.
+tag_press w7 -12
+input "move 200 300"
+input "move 4 300"
+input "release"
+expect_log "drop .*: master" "a drop at the left edge"
+expect_state w7 "tiled=1.*activated=1|activated=1.*tiled=1" "the host window is tiled again, w7 active"
+expect_state w6 "tiled=1" "the hidden tab is tiled with it"
+# Another host window of the sandbox: w8 joins, and tab_detach gives it a
+# host window of its own. Then the host window of w6 and w7 goes onto the
+# tab bar of w8.
+in_sandbox w8
+expect_state w8 "activated=1" "w8 joins the host window as the active tab"
+chord $SUPER $ALT $DOWN
+expect_log_count "detach from" 3 "tab_detach: w8 gets a host window of its own"
+expect_state w8 "activated=1" "w8 has the focus in its own host window"
+sleep 0.5
+# The host window of w6 and w7 shows w7 (the active tab).
+expect_state w7 "activated=0" "w7 shows, without the focus"
+tag_press w7 12
+read -r w7_x w7_y <<<"$(window_place w7)"
+input "move $((w7_x + 60)) $((bar_height + w7_y + 120))"
+expect_state w7 "tiled=0" "the host window floats for the move"
+read -r w8_x w8_y <<<"$(window_place w8)"
+input "move $((w8_x + $(field w8 width) - 30)) $((bar_height + w8_y + 12))"
+input "release"
+expect_log "2 tabs merge into" "the drop on the tab bar of w8: the host window merges with its tabs"
+expect_state w7 "tiled=1.*activated=1|activated=1.*tiled=1" "the active tab of the moved host window is the active tab, tiled, with the focus"
+expect_state w6 "tiled=1.*activated=0|activated=0.*tiled=1" "the other tab is a hidden tab of the target"
+expect_state w8 "activated=0" "the tab of the target hides"
+tabs_after=$(grep -E "tab [0-9]+ \((w6|w7|w8)\) at" "$work/river.log" | tail -3 | sed -E 's/.*tab ([0-9]+) \(([a-z0-9]+)\).*/\1:\2/' | sort | tr '\n' ' ')
+if [ "$tabs_after" = "0:w8 1:w6 2:w7 " ]; then
+  echo "ok: the tab bar shows w8, w6, w7: the moved tabs after w8, in their order"
+else
+  echo "FAIL: the tab bar shows w8, w6, w7 in their order (got: $tabs_after)"
+  failed=1
+fi
+
 # With TEST_SCREENSHOT_DIR, the log of kwm goes there too.
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
   cp "$work/river.log" "$TEST_SCREENSHOT_DIR/river.log"

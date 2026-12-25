@@ -1,10 +1,10 @@
 //! The pointer of the playground: a click presses a button, selects a tab
 //! and focuses a window; a drag moves a tab (along its row, into a row of a
 //! host window of its cgroup, onto a pane to split it, or out to a new host
-//! window: HW9, HW10, HW18), a window (by its caption or its tag; dropped on
-//! the row of a host window of its cgroup, it becomes a tab: HW10) or the
-//! band between two panes (HW15); a double click on a tab gives it a host
-//! window of its own. The hits come from the regions of the last frame
+//! window: HW9, HW10, HW18), a window (by its caption or its tag, with all
+//! its tabs: HW21; dropped on the row of a host window of its cgroup, its
+//! tabs go there: HW10, HW22) or the band between two panes (HW15); a
+//! double click on a tab gives it a host window of its own. The hits come from the regions of the last frame
 //! (canvas.zig); the changes go to the scene (scene.zig, split_tree.zig),
 //! as tabs.zig and host.zig change the host windows of kwm.
 //!
@@ -22,11 +22,12 @@ const tabs_zig = @import("lib").tabs;
 const border_resize = @import("lib").window.border_resize;
 
 const scene_zig = @import("scene.zig");
-const split_tree = @import("split_tree.zig");
+const split_tree = @import("lib").tabs.split_tree;
 const canvas_zig = @import("canvas.zig");
 const draw = @import("draw.zig");
 
 const Scene = scene_zig.Scene;
+const Tree = scene_zig.Tree;
 const Window = scene_zig.Window;
 const Pane = scene_zig.Pane;
 const Hit = canvas_zig.Hit;
@@ -253,7 +254,7 @@ pub fn up(ctx: *Ctx, ps: *State) Result {
     if (ps.held) |held| {
         var result: Result = .{ .repaint = true };
         if (held.over) if (pane_of(ctx, .{ .kind = .close, .win = held.win, .pane = held.pane })) |found| {
-            if (held.tab < found.pane.tabs.items.len) {
+            if (held.tab < found.pane.tabs.len()) {
                 _ = take_tab(ctx.sc, found.win, found.pane, held.tab);
                 result.scene_changed = true;
             }
@@ -357,8 +358,8 @@ fn begin_drag(ctx: *Ctx, ps: *State) void {
 }
 
 /// The target of the drag at the pointer. A move: the window follows; over
-/// the row of a host window of its cgroup, a window of one tab can become
-/// a tab there (HW10). A ratio: the band follows. A tab: a place between the
+/// the row of a host window of its cgroup, a window of one pane can merge
+/// into it: its tabs go there (HW10, HW22). A ratio: the band follows. A tab: a place between the
 /// tabs of a row of its cgroup, a split at the nearest edge of a pane of its
 /// cgroup or the end of its tabs near its center (HW18), else a new host
 /// window.
@@ -371,9 +372,10 @@ fn update_drag_target(ctx: *Ctx, ps: *State) void {
             win.x = ctx.p2l(p.x) - d.grab.x;
             win.y = ctx.p2l(p.y) - d.grab.y;
             d.target = null;
-            // A window of one tab over the row of a host window of its
-            // cgroup: a tab there.
-            if (Scene.tab_count(win.tree) != 1 or !draw.hosted(ctx.cfg, win)) return;
+            // A window of one pane over the row of a host window of its
+            // cgroup: its tabs go there, in their order (HW22). A window
+            // with panes has no place in a row.
+            if (win.tree.* != .pane or !draw.hosted(ctx.cfg, win)) return;
             const r = hit_at(ctx, p) orelse return;
             const h = r.hit.?;
             if (h.win == win.id or h.kind != .titlebar and h.kind != .tag and h.kind != .tab and h.kind != .close) return;
@@ -381,7 +383,7 @@ fn update_drag_target(ctx: *Ctx, ps: *State) void {
             if (!draw.hosted(ctx.cfg, other) or !tabs_zig.can_merge(draw.cgroup_of(ctx.cfg, win), draw.cgroup_of(ctx.cfg, other))) return;
             const tb = ctx.c.tabbar_of(other.id, h.pane) orelse ctx.c.tabbar_of(other.id, null);
             const pane = if (Scene.find_pane(other.tree, h.pane)) |pn| pn else Scene.focused_pane(other);
-            d.target = .{ .insert = .{ .win = other.id, .pane = pane.id, .index = if (tb) |t| drop_index(t, p.x) else pane.tabs.items.len } };
+            d.target = .{ .insert = .{ .win = other.id, .pane = pane.id, .index = if (tb) |t| drop_index(t, p.x) else pane.tabs.len() } };
             return;
         },
         .resize => {
@@ -430,7 +432,7 @@ fn update_drag_target(ctx: *Ctx, ps: *State) void {
                 return;
             }
             const pane = if (Scene.find_pane(win.tree, h.pane)) |pn| pn else Scene.focused_pane(win);
-            d.target = .{ .insert = .{ .win = win.id, .pane = pane.id, .index = if (tb) |t| drop_index(t, p.x) else pane.tabs.items.len } };
+            d.target = .{ .insert = .{ .win = win.id, .pane = pane.id, .index = if (tb) |t| drop_index(t, p.x) else pane.tabs.len() } };
         },
         .client => {
             const pane = Scene.find_pane(win.tree, h.pane) orelse return;
@@ -443,8 +445,8 @@ fn update_drag_target(ctx: *Ctx, ps: *State) void {
             // maximized window leaves no other place for that).
             if (direction == .center and pane.id == d.src.pane) return;
             if (direction == .center) {
-                d.target = .{ .insert = .{ .win = win.id, .pane = pane.id, .index = pane.tabs.items.len } };
-            } else if (pane.id == d.src.pane and pane.tabs.items.len == 1) {
+                d.target = .{ .insert = .{ .win = win.id, .pane = pane.id, .index = pane.tabs.len() } };
+            } else if (pane.id == d.src.pane and pane.tabs.len() == 1) {
                 d.target = .stay;
             } else {
                 d.target = .{ .split = .{ .win = win.id, .pane = pane.id, .direction = direction, .rect = r.rect } };
@@ -472,15 +474,14 @@ fn drop(ctx: *Ctx, ps: *State) bool {
         if (d.target) |t| if (t == .insert) {
             const win = sc.window_by_id(d.win) orelse return true;
             const dest = pane_of(ctx, .{ .kind = .tab, .win = t.insert.win, .pane = t.insert.pane }) orelse return true;
-            const pane = Scene.focused_pane(win);
-            if (pane.tabs.items.len == 1) move_tab(sc, win, pane, 0, dest.win, dest.pane, t.insert.index) catch {};
+            merge_window(sc, win, dest.win, dest.pane, t.insert.index) catch {};
         };
         return true;
     }
     if (d.kind != .tab) return true;
     const t = d.target orelse return true;
     const src = pane_of(ctx, .{ .kind = .tab, .win = d.src.win, .pane = d.src.pane }) orelse return true;
-    if (d.src.tab >= src.pane.tabs.items.len) return true;
+    if (d.src.tab >= src.pane.tabs.len()) return true;
     switch (t) {
         .insert => |ins| {
             const dest = pane_of(ctx, .{ .kind = .tab, .win = ins.win, .pane = ins.pane }) orelse return true;
@@ -503,8 +504,8 @@ fn click(ctx: *Ctx, ps: *State, hit: ?Hit) bool {
     if (h.press) |id| ps.toggle_pressed(id) catch {};
     const win = ctx.sc.window_by_id(h.win) orelse return false;
     if (Scene.find_pane(win.tree, h.pane)) |pane| {
-        if (h.kind == .tab) if (h.tab) |i| if (i < pane.tabs.items.len) {
-            pane.active = i;
+        if (h.kind == .tab) if (h.tab) |i| if (i < pane.tabs.len()) {
+            pane.tabs.active = i;
         };
         Scene.set_focused_pane(win, pane);
     }
@@ -561,16 +562,16 @@ pub fn cursor(ctx: *const Ctx, ps: *const State) Cursor {
 /// window (its sibling takes its place, HW19); the window without panes
 /// goes. Returns the tab.
 pub fn take_tab(sc: *Scene, win: *Window, pane: *Pane, i: usize) scene_zig.Tab {
-    const len = pane.tabs.items.len;
-    const next = tabs_zig.active_after_removal(@min(pane.active, len - 1), i, len);
-    const tab = pane.tabs.orderedRemove(i);
+    const len = pane.tabs.len();
+    const next = tabs_zig.active_after_removal(@min(pane.tabs.active, len - 1), i, len);
+    const tab = pane.tabs.items.orderedRemove(i);
     if (next) |n| {
-        pane.active = n;
+        pane.tabs.active = n;
         return tab;
     }
     const fp = Scene.focused_pane(win);
     const fp_id = fp.id;
-    if (!split_tree.remove(win.tree, pane.id)) {
+    if (!Tree.remove(sc.allocator(), win.tree, pane.id)) {
         sc.remove_window(win);
         return tab;
     }
@@ -582,13 +583,13 @@ pub fn take_tab(sc: *Scene, win: *Window, pane: *Pane, i: usize) scene_zig.Tab {
 /// the gap `index` (tabs.moved_index in the same pane).
 pub fn move_tab(sc: *Scene, sw: *Window, sp: *Pane, i: usize, dw: *Window, dp: *Pane, index: usize) !void {
     if (sp == dp) {
-        const len = sp.tabs.items.len;
+        const len = sp.tabs.len();
         if (tabs_zig.moved_index(i, @min(index, len), len)) |to| {
-            const tab = sp.tabs.orderedRemove(i);
-            try sp.tabs.insert(sc.allocator(), to, tab);
-            sp.active = to;
+            const tab = sp.tabs.items.orderedRemove(i);
+            try sp.tabs.items.insert(sc.allocator(), to, tab);
+            sp.tabs.active = to;
         } else {
-            sp.active = i;
+            sp.tabs.active = i;
         }
         Scene.set_focused_pane(dw, dp);
         sc.focus_window(dw);
@@ -596,9 +597,9 @@ pub fn move_tab(sc: *Scene, sw: *Window, sp: *Pane, i: usize, dw: *Window, dp: *
     }
     const tab = take_tab(sc, sw, sp, i);
     const dest = dp;
-    const at = @min(index, dest.tabs.items.len);
-    try dest.tabs.insert(sc.allocator(), at, tab);
-    dest.active = at;
+    const at = @min(index, dest.tabs.len());
+    try dest.tabs.items.insert(sc.allocator(), at, tab);
+    dest.tabs.active = at;
     Scene.set_focused_pane(dw, dest);
     sc.focus_window(dw);
 }
@@ -606,13 +607,31 @@ pub fn move_tab(sc: *Scene, sw: *Window, sp: *Pane, i: usize, dw: *Window, dp: *
 /// The tab `i` of the pane `sp` of `sw` gets a pane of its own on the side
 /// `direction` of the pane `dp` of `dw` (HW18). A tab alone in `dp` stays.
 pub fn split_tab(sc: *Scene, sw: *Window, sp: *Pane, i: usize, dw: *Window, dp: *Pane, direction: split_tree.Direction) !void {
-    if (sp == dp and sp.tabs.items.len == 1) return;
+    if (sp == dp and sp.tabs.len() == 1) return;
     const dp_id = dp.id;
     const tab = take_tab(sc, sw, sp, i);
     // The pane can have moved in the tree: find it again.
     const node = Scene.find_node(dw.tree, dp_id) orelse return;
-    const added = try split_tree.split(sc, node, direction, split_tree.ratio, &.{tab});
+    const added = try Tree.split(sc.allocator(), node, direction, split_tree.ratio, sc.new_id(), sc.new_id(), &.{tab}, 0);
     Scene.set_focused_pane(dw, added);
+    sc.focus_window(dw);
+}
+
+/// All the tabs of the window `win` (one pane) go to the pane `dp` of `dw`
+/// at the gap `index`, in their order; the active tab of `win` stays active,
+/// `dp` is the focused pane and `dw` gets the focus (HW22, as host.merge_into
+/// and tabs.Tabs.merge in kwm). `win` goes. A window with panes stays.
+pub fn merge_window(sc: *Scene, win: *Window, dw: *Window, dp: *Pane, index: usize) !void {
+    if (win == dw or win.tree.* != .pane) return;
+    const src = win.tree.pane;
+    const len = src.tabs.len();
+    if (len == 0) return;
+    const at = @min(index, dp.tabs.len());
+    try dp.tabs.items.insertSlice(sc.allocator(), at, src.tabs.items.items);
+    dp.tabs.active = tabs_zig.merged_active(at, @min(src.tabs.active, len - 1), len);
+    src.tabs.items.clearRetainingCapacity();
+    sc.remove_window(win);
+    Scene.set_focused_pane(dw, dp);
     sc.focus_window(dw);
 }
 
@@ -686,6 +705,26 @@ pub fn demo_drag(ctx: *Ctx, ps: *State, spec: []const u8) bool {
     return true;
 }
 
+/// `#move=0@640,300` (the window 0 moved by its tag to the logical place
+/// 640, 300: the pointer holds the tag there, and the row of a host window
+/// of its cgroup under the pointer shows the gap of the drop, HW21, HW22).
+/// Returns true when the window has a tag.
+pub fn demo_move(ctx: *Ctx, ps: *State, spec: []const u8) bool {
+    const at = mem.indexOfScalar(u8, spec, '@') orelse return false;
+    var xy = mem.splitScalar(u8, spec[at + 1 ..], ',');
+    const lx = std.fmt.parseInt(i32, xy.next() orelse return false, 10) catch return false;
+    const ly = std.fmt.parseInt(i32, xy.next() orelse return false, 10) catch return false;
+    const r = demo_find(ctx, .tag, spec[0..at], null) orelse return false;
+    const p: Point = .{ .x = r.rect.x + 8, .y = r.rect.y + 8 };
+    ps.pointer = p;
+    ps.drag = .{ .kind = .move, .start = p, .hit = r.hit, .hit_rect = r.rect };
+    begin_drag(ctx, ps);
+    if (ps.drag == null) return false;
+    ps.pointer = .{ .x = ctx.l2p(lx), .y = ctx.l2p(ly) };
+    update_drag_target(ctx, ps);
+    return true;
+}
+
 /// The region of the kind `kind` of the window `w` ("0", or "0.2" for its
 /// pane 2) and the tab `t`.
 fn demo_find(ctx: *Ctx, kind: Hit.Kind, w: []const u8, t: ?[]const u8) ?*const canvas_zig.Region {
@@ -713,11 +752,11 @@ test "take_tab: the next tab shows; the last tab of a pane removes the pane; of 
     defer sc.deinit();
     const win = try sc.add_window(.{ .id = sc.new_id(), .focused = true, .tree = try sc.new_pane(&.{ .{ .title = "a" }, .{ .title = "b" }, .{ .title = "c" } }, 2) });
     const other = try sc.add_window(.{ .id = sc.new_id(), .tree = try sc.new_pane(&.{.{ .title = "o" }}, 0) });
-    const pane = &win.tree.pane;
+    const pane = win.tree.pane;
     try testing.expectEqualStrings("c", take_tab(&sc, win, pane, 2).title);
-    try testing.expectEqual(@as(usize, 1), pane.active);
+    try testing.expectEqual(@as(usize, 1), pane.tabs.active);
     try testing.expectEqualStrings("a", take_tab(&sc, win, pane, 0).title);
-    try testing.expectEqual(@as(usize, 0), pane.active);
+    try testing.expectEqual(@as(usize, 0), pane.tabs.active);
     try testing.expectEqualStrings("b", take_tab(&sc, win, pane, 0).title);
     try testing.expectEqual(@as(usize, 1), sc.windows.items.len);
     try testing.expect(other.focused);
@@ -727,20 +766,47 @@ test "split_tab and take_tab with panes: the sibling takes the place" {
     var sc: Scene = .init(testing.allocator);
     defer sc.deinit();
     const win = try sc.add_window(.{ .id = sc.new_id(), .focused = true, .tree = try sc.new_pane(&.{ .{ .title = "a" }, .{ .title = "b" } }, 0) });
-    const pane = &win.tree.pane;
+    const pane = win.tree.pane;
     try split_tab(&sc, win, pane, 1, win, pane, .right);
     try testing.expect(win.tree.* == .split);
     try testing.expectEqual(@as(usize, 2), Scene.pane_count(win.tree));
-    try testing.expectEqualStrings("a", win.tree.split.left.pane.tabs.items[0].title);
-    try testing.expectEqualStrings("b", win.tree.split.right.pane.tabs.items[0].title);
+    try testing.expectEqualStrings("a", win.tree.split.left.pane.tabs.items.items[0].title);
+    try testing.expectEqualStrings("b", win.tree.split.right.pane.tabs.items.items[0].title);
     // The new pane has the focus.
     try testing.expectEqual(@as(usize, 1), win.pane);
     try testing.expectEqualStrings("b", Scene.active_tab(win).title);
     // The last tab of the right pane goes: the left pane is the tree.
-    _ = take_tab(&sc, win, &win.tree.split.right.pane, 0);
+    _ = take_tab(&sc, win, win.tree.split.right.pane, 0);
     try testing.expect(win.tree.* == .pane);
     try testing.expectEqualStrings("a", Scene.active_tab(win).title);
     try testing.expectEqual(@as(usize, 0), win.pane);
+}
+
+test "merge_window: all the tabs go to the gap, in their order, the active one active; a window with panes stays" {
+    var sc: Scene = .init(testing.allocator);
+    defer sc.deinit();
+    const a = try sc.add_window(.{ .id = sc.new_id(), .focused = true, .sandbox = .controls, .tree = try sc.new_pane(&.{ .{ .title = "a0" }, .{ .title = "a1" } }, 1) });
+    const b = try sc.add_window(.{ .id = sc.new_id(), .sandbox = .controls, .tree = try sc.new_pane(&.{ .{ .title = "b0" }, .{ .title = "b1" } }, 0) });
+    try merge_window(&sc, a, b, b.tree.pane, 1);
+    try testing.expectEqual(@as(usize, 1), sc.windows.items.len);
+    try testing.expectEqual(@as(usize, 4), b.tree.pane.tabs.len());
+    try testing.expectEqualStrings("b0", b.tree.pane.tabs.items.items[0].title);
+    try testing.expectEqualStrings("a0", b.tree.pane.tabs.items.items[1].title);
+    try testing.expectEqualStrings("a1", b.tree.pane.tabs.items.items[2].title);
+    try testing.expectEqualStrings("b1", b.tree.pane.tabs.items.items[3].title);
+    try testing.expectEqualStrings("a1", Scene.active_tab(b).title);
+    try testing.expect(b.focused);
+    // One tab merges as a drop of that tab, at the end for a gap past the end.
+    const c = try sc.add_window(.{ .id = sc.new_id(), .sandbox = .controls, .tree = try sc.new_pane(&.{.{ .title = "c0" }}, 0) });
+    try merge_window(&sc, c, b, b.tree.pane, 99);
+    try testing.expectEqual(@as(usize, 5), b.tree.pane.tabs.len());
+    try testing.expectEqualStrings("c0", Scene.active_tab(b).title);
+    // A window with two panes does not merge.
+    const d = try sc.add_window(.{ .id = sc.new_id(), .sandbox = .controls, .tree = try sc.new_pane(&.{ .{ .title = "d0" }, .{ .title = "d1" } }, 0) });
+    try split_tab(&sc, d, d.tree.pane, 1, d, d.tree.pane, .right);
+    try merge_window(&sc, d, b, b.tree.pane, 0);
+    try testing.expectEqual(@as(usize, 2), sc.windows.items.len);
+    try testing.expectEqual(@as(usize, 5), b.tree.pane.tabs.len());
 }
 
 test "move_tab: along the pane, and into another window; detach_tab: a new window with the size of before" {
@@ -749,21 +815,21 @@ test "move_tab: along the pane, and into another window; detach_tab: a new windo
     const a = try sc.add_window(.{ .id = sc.new_id(), .w = 300, .h = 200, .maximized = true, .sandbox = .controls, .tree = try sc.new_pane(&.{ .{ .title = "a0" }, .{ .title = "a1" }, .{ .title = "a2" } }, 0) });
     const b = try sc.add_window(.{ .id = sc.new_id(), .sandbox = .controls, .tree = try sc.new_pane(&.{.{ .title = "b0" }}, 0) });
     // a0 to the gap after a1: a1 a0 a2, a0 active.
-    try move_tab(&sc, a, &a.tree.pane, 0, a, &a.tree.pane, 2);
-    try testing.expectEqualStrings("a1", a.tree.pane.tabs.items[0].title);
-    try testing.expectEqualStrings("a0", a.tree.pane.tabs.items[1].title);
-    try testing.expectEqual(@as(usize, 1), a.tree.pane.active);
+    try move_tab(&sc, a, a.tree.pane, 0, a, a.tree.pane, 2);
+    try testing.expectEqualStrings("a1", a.tree.pane.tabs.items.items[0].title);
+    try testing.expectEqualStrings("a0", a.tree.pane.tabs.items.items[1].title);
+    try testing.expectEqual(@as(usize, 1), a.tree.pane.tabs.active);
     // The gap after itself: nothing changes.
-    try move_tab(&sc, a, &a.tree.pane, 1, a, &a.tree.pane, 2);
-    try testing.expectEqualStrings("a0", a.tree.pane.tabs.items[1].title);
+    try move_tab(&sc, a, a.tree.pane, 1, a, a.tree.pane, 2);
+    try testing.expectEqualStrings("a0", a.tree.pane.tabs.items.items[1].title);
     // a2 into b, before b0.
-    try move_tab(&sc, a, &a.tree.pane, 2, b, &b.tree.pane, 0);
-    try testing.expectEqual(@as(usize, 2), a.tree.pane.tabs.items.len);
-    try testing.expectEqualStrings("a2", b.tree.pane.tabs.items[0].title);
-    try testing.expectEqual(@as(usize, 0), b.tree.pane.active);
+    try move_tab(&sc, a, a.tree.pane, 2, b, b.tree.pane, 0);
+    try testing.expectEqual(@as(usize, 2), a.tree.pane.tabs.len());
+    try testing.expectEqualStrings("a2", b.tree.pane.tabs.items.items[0].title);
+    try testing.expectEqual(@as(usize, 0), b.tree.pane.tabs.active);
     try testing.expect(b.focused);
     // a1 to a window of its own: the size of a, not maximized.
-    try detach_tab(&sc, a, &a.tree.pane, 0, .{ .x = 10, .y = 20 });
+    try detach_tab(&sc, a, a.tree.pane, 0, .{ .x = 10, .y = 20 });
     try testing.expectEqual(@as(usize, 3), sc.windows.items.len);
     const nw = sc.windows.items[2];
     try testing.expectEqualStrings("a1", Scene.active_tab(nw).title);

@@ -14,7 +14,10 @@
 //! its sandbox that had the focus last, with its floating state; a window
 //! that the user takes out of a host window (a drag, tab_detach, or a change
 //! of its floating state) gets a host window of its own, and joins another
-//! one only by a drop on its tab bar, or with tab_attach.
+//! one only by a drop on its tab bar, or with tab_attach. A host window that
+//! the pointer moves by its tag or by the empty part of its tab bar moves
+//! with all its tabs (HW21), and all of them join the host window of a drop
+//! (HW22).
 
 const std = @import("std");
 const testing = std.testing;
@@ -23,6 +26,7 @@ const mem = std.mem;
 /// The geometry and the pixels of the tab bar, and its row of tabs.
 pub const tab_bar = @import("tabs/tab_bar.zig");
 pub const tab_row = @import("tabs/tab_row.zig");
+pub const split_tree = @import("tabs/split_tree.zig");
 
 
 /// The values of a window that decide if it is in a host window.
@@ -71,6 +75,15 @@ pub fn moved_index(from: usize, to: usize, len: usize) ?usize {
     std.debug.assert(from < len and to <= len);
     if (to == from or to == from + 1) return null;
     return if (to > from) to - 1 else to;
+}
+
+
+/// The active tab after the `len` tabs of a host window, with the active
+/// tab `active`, join another host window at the gap `at` (a host window
+/// dropped on a tab bar, HW22): the same tab, at its index in the target.
+pub fn merged_active(at: usize, active: usize, len: usize) usize {
+    std.debug.assert(active < len);
+    return at + active;
 }
 
 
@@ -141,6 +154,17 @@ pub fn Tabs(comptime T: type) type {
             const n: i32 = @intCast(self.items.items.len);
             std.debug.assert(n > 0);
             return @intCast(@mod(@as(i32, @intCast(self.active)) + steps, n));
+        }
+
+        /// The tabs `others` of another host window, with the active tab
+        /// `active` among them, join at the gap `index` (at most `len`), in
+        /// their order; that tab is the active tab (a host window dropped
+        /// on the tab bar, HW22). Refer to `merged_active`.
+        pub fn merge(self: *Self, gpa: mem.Allocator, others: []const T, active: usize, index: usize) !void {
+            std.debug.assert(others.len > 0);
+            const at = @min(index, self.items.items.len);
+            try self.items.insertSlice(gpa, at, others);
+            self.active = merged_active(at, active, others.len);
         }
     };
 }
@@ -248,6 +272,44 @@ test "Tabs: a move keeps the moved tab active" {
     try testing.expectEqual(@as(?u32, 2), tabs.active_item());
 }
 
+test "merged_active: the active tab of the moved host window, at its index in the target" {
+    try testing.expectEqual(@as(usize, 0), merged_active(0, 0, 1));
+    try testing.expectEqual(@as(usize, 3), merged_active(2, 1, 3));
+    try testing.expectEqual(@as(usize, 4), merged_active(2, 2, 3));
+}
+
+test "Tabs: a merge puts the tabs at the gap, in their order, with the active one active" {
+    var tabs: Tabs(u32) = .{};
+    defer tabs.deinit(testing.allocator);
+    for ([_]u32{ 1, 2, 3 }, 0..) |item, i| try tabs.insert(testing.allocator, item, i);
+    tabs.activate(0);
+    // Two tabs at the gap 1, the second one active.
+    try tabs.merge(testing.allocator, &.{ 10, 11 }, 1, 1);
+    try testing.expectEqualSlices(u32, &.{ 1, 10, 11, 2, 3 }, tabs.items.items);
+    try testing.expectEqual(@as(?u32, 11), tabs.active_item());
+    // A gap past the end: at the end.
+    try tabs.merge(testing.allocator, &.{20}, 0, 99);
+    try testing.expectEqualSlices(u32, &.{ 1, 10, 11, 2, 3, 20 }, tabs.items.items);
+    try testing.expectEqual(@as(?u32, 20), tabs.active_item());
+    // The first gap.
+    try tabs.merge(testing.allocator, &.{ 30, 31 }, 0, 0);
+    try testing.expectEqualSlices(u32, &.{ 30, 31, 1, 10, 11, 2, 3, 20 }, tabs.items.items);
+    try testing.expectEqual(@as(?u32, 30), tabs.active_item());
+    // One tab merges as a drop of that tab (Tabs.insert).
+    var one: Tabs(u32) = .{};
+    defer one.deinit(testing.allocator);
+    try one.insert(testing.allocator, 1, 0);
+    try one.insert(testing.allocator, 2, 1);
+    try one.merge(testing.allocator, &.{5}, 0, 1);
+    var two: Tabs(u32) = .{};
+    defer two.deinit(testing.allocator);
+    try two.insert(testing.allocator, 1, 0);
+    try two.insert(testing.allocator, 2, 1);
+    try two.insert(testing.allocator, 5, 1);
+    try testing.expectEqualSlices(u32, two.items.items, one.items.items);
+    try testing.expectEqual(two.active, one.active);
+}
+
 test "Tabs: the steps around the end" {
     var tabs: Tabs(u32) = .{};
     defer tabs.deinit(testing.allocator);
@@ -265,4 +327,5 @@ test "Tabs: the steps around the end" {
 test {
     _ = tab_bar;
     _ = tab_row;
+    _ = split_tree;
 }

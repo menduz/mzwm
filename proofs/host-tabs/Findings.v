@@ -92,3 +92,49 @@ Proof. split; reflexivity. Qed.
 (* A step forward from the last tab is the first tab. *)
 Example step_wraps : step_forward (Tabs [1; 2; 3] 2) 1 = 0 /\ step_forward (Tabs [1; 2; 3] 0) 2 = 2.
 Proof. split; reflexivity. Qed.
+
+
+(* The merge of a host window (HW22). The code: tabs.merged_active. *)
+Theorem shipped_merged_active : forall at_ a, shipped_merged_active at_ a = merged_active at_ a.
+Proof. reflexivity. Qed.
+
+(* A host window of one tab merges as the drop of its window: the host
+   window 0 with the window 10 dropped at the gap 1 of the host window 1 is
+   the drop of the window 10 there. *)
+Example merge_one_is_drop :
+  let ws := [Host 0 1 1 (Tabs [10] 0); Host 1 1 1 (Tabs [20; 21] 1)] in
+  merge ws 0 1 1 = add ws 1 10 (Some 1) /\
+  map (fun h => (items (tb h), active (tb h))) (merge ws 0 1 1) = [([20; 10; 21], 1)].
+Proof. split; reflexivity. Qed.
+
+(* The edges of a merge: the first gap, the gap past the end, the active
+   tab of the moved host window stays active, and the tags of the target. *)
+Example merge_edges :
+  merge_into [10; 11] 1 0 (Host 5 1 3 (Tabs [20; 21] 0)) = Host 5 1 3 (Tabs [10; 11; 20; 21] 1) /\
+  merge_into [10; 11] 0 9 (Host 5 1 3 (Tabs [20; 21] 1)) = Host 5 1 3 (Tabs [20; 21; 10; 11] 2) /\
+  map (fun h => (hid h, items (tb h), active (tb h)))
+      (merge [Host 0 1 1 (Tabs [10; 11; 12] 2); Host 1 1 1 (Tabs [20] 0); Host 2 1 1 (Tabs [30] 0)] 0 1 0)
+    = [(1, [10; 11; 12; 20], 2); (2, [30], 0)].
+Proof. repeat split. Qed.
+
+(* The move of a host window (HW21). The code decides: the press was not on
+   a tab, and not on the title in the bar. *)
+Theorem shipped_whole_host_iff : forall tab from_bar,
+  shipped_whole_host tab from_bar = true <-> tab = false /\ from_bar = false.
+Proof. intros [] []; simpl; intuition discriminate. Qed.
+
+(* The edges of a drag: the host window of two tabs by its tag floats with
+   both; by a tab, that tab floats alone and the other stays tiled; a lone
+   tab by its tab is a host window of its own either way. *)
+Example drag_edges :
+  drag_float (grip_of (shipped_whole_host false false)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
+    = [FHost 0 [FWindow 1 true; FWindow 2 true]] /\
+  drag_float (grip_of (shipped_whole_host true false)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
+    = [FHost 0 [FWindow 2 false]; FHost 9 [FWindow 1 true]] /\
+  drag_float (grip_of (shipped_whole_host true false)) 1 9 (FHost 0 [FWindow 1 false])
+    = [FHost 9 [FWindow 1 true]] /\
+  drop_tile (grip_of (shipped_whole_host false false)) 1 9 (FHost 0 [FWindow 1 true; FWindow 2 true])
+    = [FHost 0 [FWindow 1 false; FWindow 2 false]] /\
+  drag_float (grip_of (shipped_whole_host false true)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
+    = [FHost 0 [FWindow 2 false]; FHost 9 [FWindow 1 true]].
+Proof. repeat split. Qed.

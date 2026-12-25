@@ -1,13 +1,15 @@
 {
-  "because": "src/ layout: the files of kwm moved into src/lib/ (the logic without Wayland objects, a Zig module with no imports) and src/wm/ (the client of river); the anchored functions are unchanged. tabs.zig (now src/lib/tabs.zig) only exports tabs/tab_bar.zig and tabs/tab_row.zig at its top; host.zig and window.zig are src/wm/host.zig and src/wm/window.zig, same text.",
+  "because": "context.zig: the drop on a pane only for a tab taken out by the drag; the drop on a tab bar and the merge are unchanged",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "69c0c303a4ba3a140fbb4741d679bf9d9e697a52"
+    "kwm": "f6b78fe9055cdb0e029ee5b0df454ccec3b93d5e"
   },
   "files": {
-    "kwm/src/lib/tabs.zig": "fcf0503bc065ea66794dac617fda3d4ce95c370f515707382b4226b4a4305b7f",
-    "kwm/src/wm/host.zig": "d4a51409f6c65565a13dd26e3a998135e431a86a4cd000224df08c8abbe8cb62",
-    "kwm/src/wm/window.zig": "97bb288d799555ac90e074e4ee0a7249c4b98b26900eb8d79addf77d89d9e775"
+    "kwm/src/lib/tabs.zig": "311d44667e220f8a57429deaf7a5817f523fab8d1fc9011ba7ff9e34511c985b",
+    "kwm/src/wm/host.zig": "daca7e895520695224bd8ea6f1d9b3f39b5bac4c532a160832a5d5c3391eb170",
+    "kwm/src/wm/window.zig": "083524c39a0f3e05e09132c43981c8991cf268005669223887ce9f44a8367c20",
+    "kwm/src/wm/seat.zig": "64f2b5377b82884ca58f3a0d8c7444d9e8bd0a28f4596a4d378fe83484986b78",
+    "kwm/src/wm/context.zig": "7f77ee354aca077ccc2466c5743173425cd988fa1043e67a5798a7091c642b73"
   },
   "claims": {
     "C01": {
@@ -306,6 +308,144 @@
       "Model.joinable": "db211e28d7200f91",
       "Model.policy": "4d442476554c72cd",
       "Model.can_merge": "d3aa41f19bbaa7bc"
+    },
+    "C27": {
+      "Claims.merge_into_tabs": "493d2293c9b84f98",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.merge_into": "3a2c87f884b32f4b",
+      "Model.merged_active": "fe4cba7bf0a3bc3c"
+    },
+    "C28": {
+      "Claims.merge_into_order": "844fccc53c2b8e94",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.merge_into": "3a2c87f884b32f4b",
+      "Model.merged_active": "fe4cba7bf0a3bc3c"
+    },
+    "C29": {
+      "Claims.merge_into_active": "7124587e425fffd9",
+      "Model.merge_into": "3a2c87f884b32f4b",
+      "Model.merged_active": "fe4cba7bf0a3bc3c",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a"
+    },
+    "C30": {
+      "Claims.merge_src_goes": "4304a6c1f077dfe8",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.merge": "6c663f64a30abe67",
+      "Model.merge_into": "3a2c87f884b32f4b",
+      "Model.merged_active": "fe4cba7bf0a3bc3c",
+      "Model.world": "28a2a2de8c054ec9"
+    },
+    "C31": {
+      "Claims.merge_others": "b9cf43010ce271be",
+      "Model.merge": "6c663f64a30abe67",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.merge_into": "3a2c87f884b32f4b",
+      "Model.merged_active": "fe4cba7bf0a3bc3c",
+      "Model.world": "28a2a2de8c054ec9"
+    },
+    "C32": {
+      "Claims.merge_same": "b9ed30524f7fefd8",
+      "Model.merge": "6c663f64a30abe67",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.merge_into": "3a2c87f884b32f4b",
+      "Model.merged_active": "fe4cba7bf0a3bc3c",
+      "Model.world": "28a2a2de8c054ec9"
+    },
+    "C33": {
+      "Claims.merge_moves_windows": "8f07f6eabc775c90",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.has": "6adb1b76f703ea29",
+      "Model.merge": "6c663f64a30abe67",
+      "Model.merge_into": "3a2c87f884b32f4b",
+      "Model.merged_active": "fe4cba7bf0a3bc3c",
+      "Model.world": "28a2a2de8c054ec9"
+    },
+    "C34": {
+      "Findings.shipped_merged_active": "9d60cb9008aae6c6",
+      "Model.merged_active": "fe4cba7bf0a3bc3c",
+      "Shipped.shipped_merged_active": "ac02f6ae57424ca0"
+    },
+    "C35": {
+      "Findings.merge_one_is_drop": "13b2d98eb02f6c2a",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.merge": "6c663f64a30abe67",
+      "Model.merge_into": "3a2c87f884b32f4b",
+      "Model.merged_active": "fe4cba7bf0a3bc3c",
+      "Model.world": "28a2a2de8c054ec9",
+      "Model.add": "e568f40d6eb77abe",
+      "Model.add_to": "5f87e3c9aab09ec5",
+      "Model.insert": "8d1d58452e10271e",
+      "Model.insert_at": "e8483ff2e7ead4df",
+      "Model.leave": "0334552c595a7cfb",
+      "Model.leave_host": "52795ddb4b7bbc7f",
+      "Model.remove": "42fafb5db80f742d",
+      "Model.active_after_removal": "1a9d515c98c11adf",
+      "Model.remove_at": "7683247fe6c22d92",
+      "Model.index_of": "ae3d7ae360f7ee95",
+      "Model.has": "6adb1b76f703ea29"
+    },
+    "C36": {
+      "Findings.merge_edges": "252b6539fe0cc838",
+      "Model.host": "dcfe5b3a8534b645",
+      "Model.tabs": "92a1ff183270767a",
+      "Model.merge": "6c663f64a30abe67",
+      "Model.merge_into": "3a2c87f884b32f4b",
+      "Model.merged_active": "fe4cba7bf0a3bc3c",
+      "Model.world": "28a2a2de8c054ec9"
+    },
+    "C37": {
+      "Claims.bar_move_keeps_tabs": "02c299663fb1e935",
+      "Model.fwindow": "66f8815f620ecce5",
+      "Model.set_all": "e6641d225ae2ba22",
+      "Model.fhost": "2a9dddac799d2047",
+      "Model.grip": "775093f1ab957465",
+      "Model.move_state": "1e47bc6d90ca372c",
+      "Model.set_one": "b1ba3bc0384e8f1c"
+    },
+    "C39": {
+      "Claims.tab_drag_takes_out": "024c9e7361cd5417",
+      "Model.grip": "775093f1ab957465",
+      "Model.drag_float": "6b3ca7d089293fe8",
+      "Model.move_state": "1e47bc6d90ca372c",
+      "Model.set_one": "b1ba3bc0384e8f1c",
+      "Model.fhost": "2a9dddac799d2047",
+      "Model.fwindow": "66f8815f620ecce5",
+      "Model.set_all": "e6641d225ae2ba22"
+    },
+    "C40": {
+      "Claims.move_uniform": "5076f659c7236ff4",
+      "Model.uniform": "b9656c6235c94560",
+      "Model.fwindow": "66f8815f620ecce5",
+      "Model.fhost": "2a9dddac799d2047",
+      "Model.move_state": "1e47bc6d90ca372c",
+      "Model.set_one": "b1ba3bc0384e8f1c",
+      "Model.grip": "775093f1ab957465",
+      "Model.set_all": "e6641d225ae2ba22"
+    },
+    "C42": {
+      "Findings.shipped_whole_host_iff": "38e24da4878ce039",
+      "Shipped.shipped_whole_host": "4fde502060e12840"
+    },
+    "C43": {
+      "Findings.drag_edges": "0b944c2fa07a9607",
+      "Shipped.shipped_whole_host": "4fde502060e12840",
+      "Model.grip_of": "571a98d4a6506474",
+      "Model.grip": "775093f1ab957465",
+      "Model.drag_float": "6b3ca7d089293fe8",
+      "Model.move_state": "1e47bc6d90ca372c",
+      "Model.set_one": "b1ba3bc0384e8f1c",
+      "Model.fhost": "2a9dddac799d2047",
+      "Model.fwindow": "66f8815f620ecce5",
+      "Model.set_all": "e6641d225ae2ba22",
+      "Model.drop_tile": "7f3d8b6eec166b32"
     }
   }
 }

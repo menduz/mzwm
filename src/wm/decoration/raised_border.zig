@@ -56,6 +56,9 @@ drawn: ?struct {
     bevel: config.Bevel,
     /// The color of a flat border (`render_flat`). null: the raised border.
     flat: ?u32,
+    /// The offset of the window from its place (a host window with panes).
+    dx: i32 = 0,
+    dy: i32 = 0,
 } = null,
 
 
@@ -114,12 +117,14 @@ pub fn edges_at(self: *const Self, surface: *wl.Surface, x: i32, y: i32) ?border
 
 
 /// The decoration for a window of `width` x `height`, with the border and the
-/// title bar (`top`). Returns its buffer: the caller destroys it after the
-/// commit.
-fn begin(self: *Self, width: i32, height: i32, border: i32, top: i32) ?*wl.Buffer {
+/// title bar (`top`), at (`dx`, `dy`) from the place of the window: 0 for
+/// a window at its place; the window in the layout of a host window with
+/// panes shows in its pane, and the border goes around the host window
+/// (HW15). Returns its buffer: the caller destroys it after the commit.
+fn begin(self: *Self, width: i32, height: i32, border: i32, top: i32, dx: i32, dy: i32) ?*wl.Buffer {
     const w, const h = border_strips.size(width, height, border, top);
 
-    self.rwm_decoration.setOffset(-border, -border - top);
+    self.rwm_decoration.setOffset(dx - border, dy - border - top);
     self.rwm_decoration.syncNextCommit();
 
     // The decoration itself is transparent. Only the strips have a color, so
@@ -140,16 +145,16 @@ fn begin(self: *Self, width: i32, height: i32, border: i32, top: i32) ?*wl.Buffe
 /// bar (`top`): one band of `color`, `border` pixels wide. river draws the
 /// flat border around the window only, thus kwm draws it for a window with a
 /// title bar.
-pub fn render_flat(self: *Self, width: i32, height: i32, border: i32, top: i32, color: u32) void {
+pub fn render_flat(self: *Self, width: i32, height: i32, border: i32, top: i32, color: u32, dx: i32, dy: i32) void {
     if (self.drawn) |d| {
         if (d.flat == color and d.width == width and d.height == height and d.border == border
-            and d.top == top) return;
+            and d.top == top and d.dx == dx and d.dy == dy) return;
     }
-    self.drawn = .{ .width = width, .height = height, .border = border, .top = top, .outline = false, .bevel = .{}, .flat = color };
+    self.drawn = .{ .width = width, .height = height, .border = border, .top = top, .outline = false, .bevel = .{}, .flat = color, .dx = dx, .dy = dy };
 
     log.debug("<{*}> rendering flat {}x{}, border {}, top {}", .{ self, width, height, border, top });
 
-    const buffer = self.begin(width, height, border, top) orelse return;
+    const buffer = self.begin(width, height, border, top, dx, dy) orelse return;
     defer buffer.destroy();
 
     for (&self.strips, 0..) |*strip, i| {
@@ -170,16 +175,16 @@ pub fn render_flat(self: *Self, width: i32, height: i32, border: i32, top: i32, 
 /// width of the border. `top` is the height of the title bar above the
 /// window: the border goes around it too. Without `outline`, the face takes
 /// the pixel of the outline.
-pub fn render(self: *Self, width: i32, height: i32, border: i32, top: i32, outline: bool, bevel: config.Bevel) void {
+pub fn render(self: *Self, width: i32, height: i32, border: i32, top: i32, outline: bool, bevel: config.Bevel, dx: i32, dy: i32) void {
     if (self.drawn) |d| {
         if (d.flat == null and d.width == width and d.height == height and d.border == border
-            and d.top == top and d.outline == outline and std.meta.eql(d.bevel, bevel)) return;
+            and d.top == top and d.outline == outline and std.meta.eql(d.bevel, bevel) and d.dx == dx and d.dy == dy) return;
     }
-    self.drawn = .{ .width = width, .height = height, .border = border, .top = top, .outline = outline, .bevel = bevel, .flat = null };
+    self.drawn = .{ .width = width, .height = height, .border = border, .top = top, .outline = outline, .bevel = bevel, .flat = null, .dx = dx, .dy = dy };
 
     log.debug("<{*}> rendering {}x{}, border {}, top {}", .{ self, width, height, border, top });
 
-    const buffer = self.begin(width, height, border, top) orelse return;
+    const buffer = self.begin(width, height, border, top, dx, dy) orelse return;
     defer buffer.destroy();
 
     // The outline uses the outside pixel. The edges are inside the outline,
