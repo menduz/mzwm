@@ -17,8 +17,10 @@
 //! highlight line); the active tab starts 1 pixel above the others, is
 //! `grow` pixels wider on each side, over the edges of its neighbors, and its
 //! face goes through the top edge of the page, while its shadow and frame
-//! columns stop above that line; the two top corners of a tab are cut by 2
-//! pixels with a diagonal pixel.
+//! columns stop above that line. A tab is a raised button with square
+//! corners (the figure cuts the two top corners by 2 pixels; kwm does not):
+//! the highlight at its top and its left, the shadow and the frame at its
+//! right.
 //!
 //! A tab bar below the page (`Rows.side = .bottom`: the playground puts the
 //! row of a pane below the top row at its bottom) is the mirror image: the
@@ -259,42 +261,32 @@ pub const Fill = struct {
 
 
 /// The fills of a tab of `w` × `h` pixels at (0, 0), with the unit `u` (the
-/// physical size of a logical pixel), as the tab control of Windows. On the
-/// top side: the raised inner border at the top and at the left (highlight),
-/// the raised inner and outer borders at the right (shadow, then frame), the
-/// two top corners cut by 2 units with a diagonal pixel (highlight at the
-/// left, frame at the right; the background shows in the corners), and no
-/// line at the bottom. On the bottom side the tab hangs from the page: the
-/// highlight at the left, the shadow and the frame at the right and at the
-/// bottom (two rows, as the two columns at the right), the two bottom
-/// corners cut (highlight at the left, frame at the right), and no line at
-/// the top. A fill of width or height 0 or less draws nothing (the top side
-/// has one).
-pub fn bevel_fills(w: i32, h: i32, u: i32, side: Side) [10]Fill {
+/// physical size of a logical pixel): a raised button with square corners.
+/// On the top side: the highlight along the top (up to the frame column)
+/// and down the left, the shadow column and the frame column at the right
+/// (the shadow below the highlight row, the frame to the top corner), and
+/// no line at the bottom. On the bottom side the tab hangs from the page:
+/// the highlight down the left (to the frame row), the shadow and the frame
+/// at the right and at the bottom (the shadow row inside the frame row and
+/// the frame column), and no line at the top. A fill of width or height 0
+/// or less draws nothing (the top side has one).
+pub fn bevel_fills(w: i32, h: i32, u: i32, side: Side) [6]Fill {
     const none: Fill = .{ .part = .face, .x = 0, .y = 0, .width = 0, .height = 0 };
     if (side == .top) return .{
-        .{ .part = .face, .x = 2 * u, .y = 0, .width = w - 4 * u, .height = u },
-        .{ .part = .face, .x = u, .y = u, .width = w - 2 * u, .height = u },
-        .{ .part = .face, .x = 0, .y = 2 * u, .width = w, .height = h - 2 * u },
-        .{ .part = .highlight, .x = 2 * u, .y = 0, .width = w - 4 * u, .height = u },
-        .{ .part = .highlight, .x = u, .y = u, .width = u, .height = u },
-        .{ .part = .highlight, .x = 0, .y = 2 * u, .width = u, .height = h - 2 * u },
-        .{ .part = .frame, .x = w - 2 * u, .y = u, .width = u, .height = u },
-        .{ .part = .shadow, .x = w - 2 * u, .y = 2 * u, .width = u, .height = h - 2 * u },
-        .{ .part = .frame, .x = w - u, .y = 2 * u, .width = u, .height = h - 2 * u },
+        .{ .part = .face, .x = 0, .y = 0, .width = w, .height = h },
+        .{ .part = .highlight, .x = 0, .y = 0, .width = w - u, .height = u },
+        .{ .part = .highlight, .x = 0, .y = 0, .width = u, .height = h },
+        .{ .part = .shadow, .x = w - 2 * u, .y = u, .width = u, .height = h - u },
+        .{ .part = .frame, .x = w - u, .y = 0, .width = u, .height = h },
         none,
     };
     return .{
-        .{ .part = .face, .x = 0, .y = 0, .width = w, .height = h - 2 * u },
-        .{ .part = .face, .x = u, .y = h - 2 * u, .width = w - 2 * u, .height = u },
-        .{ .part = .face, .x = 2 * u, .y = h - u, .width = w - 4 * u, .height = u },
-        .{ .part = .highlight, .x = 0, .y = 0, .width = u, .height = h - 2 * u },
-        .{ .part = .highlight, .x = u, .y = h - 2 * u, .width = u, .height = u },
+        .{ .part = .face, .x = 0, .y = 0, .width = w, .height = h },
+        .{ .part = .highlight, .x = 0, .y = 0, .width = u, .height = h - u },
         .{ .part = .shadow, .x = w - 2 * u, .y = 0, .width = u, .height = h - 2 * u },
-        .{ .part = .frame, .x = w - u, .y = 0, .width = u, .height = h - 2 * u },
-        .{ .part = .shadow, .x = 2 * u, .y = h - 2 * u, .width = w - 4 * u, .height = u },
-        .{ .part = .frame, .x = w - 2 * u, .y = h - 2 * u, .width = u, .height = u },
-        .{ .part = .frame, .x = 2 * u, .y = h - u, .width = w - 4 * u, .height = u },
+        .{ .part = .frame, .x = w - u, .y = 0, .width = u, .height = h },
+        .{ .part = .shadow, .x = u, .y = h - 2 * u, .width = w - 2 * u, .height = u },
+        .{ .part = .frame, .x = 0, .y = h - u, .width = w, .height = u },
     };
 }
 
@@ -509,16 +501,14 @@ fn paint(comptime w: usize, comptime h: usize, fills: []const Fill) [h][w]u8 {
     return grid;
 }
 
-test "bevel_fills: the pixels of a tab of Figure 8.40" {
-    // The bitmap of the figure (page 147 of MS-Official-GUI-2001.pdf): the
-    // top edge from the third column to the third last one, the two top
-    // corners cut by 2 pixels, a highlight pixel in the left corner and a
-    // frame pixel in the right one, the left edge and the right columns from
-    // the third row, and no line at the bottom.
+test "bevel_fills: the pixels of a tab, a raised button with square corners" {
+    // The highlight along the top up to the frame column and down the left,
+    // the shadow column below the highlight row, the frame column to the
+    // top corner, and no line at the bottom.
     const grid = paint(12, 5, &bevel_fills(12, 5, 1, .top));
     const expected = [_]*const [12]u8{
-        "..WWWWWWWW..",
-        ".WFFFFFFFFK.",
+        "WWWWWWWWWWWK",
+        "WFFFFFFFFFSK",
         "WFFFFFFFFFSK",
         "WFFFFFFFFFSK",
         "WFFFFFFFFFSK",
@@ -527,28 +517,28 @@ test "bevel_fills: the pixels of a tab of Figure 8.40" {
 }
 
 test "bevel_fills: a tab below the page hangs from it, the shadow and the frame at its bottom" {
-    // The mirror image of the figure, with the dark side of the raised
-    // border at the bottom: the shadow row, then the frame row, as the two
-    // columns at the right; the highlight at the left down to its corner.
+    // The dark side of the raised button at the bottom: the shadow row
+    // inside the frame row and the frame column, the frame row over the
+    // whole width, the highlight down the left to the frame row.
     const grid = paint(12, 6, &bevel_fills(12, 6, 1, .bottom));
     const expected = [_]*const [12]u8{
         "WFFFFFFFFFSK",
         "WFFFFFFFFFSK",
         "WFFFFFFFFFSK",
         "WFFFFFFFFFSK",
-        ".WSSSSSSSSK.",
-        "..KKKKKKKK..",
+        "WSSSSSSSSSSK",
+        "KKKKKKKKKKKK",
     };
     for (expected, grid) |want, row| try testing.expectEqualStrings(want, &row);
 }
 
-test "bevel_fills: at scale 2 each pixel of the figure is a square of 2" {
+test "bevel_fills: at scale 2 each pixel is a square of 2" {
     const grid = paint(12, 8, &bevel_fills(12, 8, 2, .top));
     const expected = [_]*const [12]u8{
-        "....WWWW....",
-        "....WWWW....",
-        "..WWFFFFKK..",
-        "..WWFFFFKK..",
+        "WWWWWWWWWWKK",
+        "WWWWWWWWWWKK",
+        "WWFFFFFFSSKK",
+        "WWFFFFFFSSKK",
         "WWFFFFFFSSKK",
         "WWFFFFFFSSKK",
         "WWFFFFFFSSKK",
@@ -560,10 +550,10 @@ test "bevel_fills: at scale 2 each pixel of the figure is a square of 2" {
 test "page_edge_fills: the face and the left edge of the active tab go through the page edge" {
     // The tab is at x = 2 with a width of 12; the page edge is the row 5.
     const rows: Rows = .{ .top = 0, .band_top = 1, .edge = 5, .bottom = 6 };
-    var fills: [12]Fill = undefined;
-    @memcpy(fills[0..10], &bevel_fills(12, 5, 1, .top));
-    for (fills[0..10]) |*f| f.x += 2;
-    @memcpy(fills[10..12], &page_edge_fills(2, 12, rows, 1));
+    var fills: [8]Fill = undefined;
+    @memcpy(fills[0..6], &bevel_fills(12, 5, 1, .top));
+    for (fills[0..6]) |*f| f.x += 2;
+    @memcpy(fills[6..8], &page_edge_fills(2, 12, rows, 1));
     const grid = paint(16, 6, &fills);
     // The shadow and the frame columns stop above the edge; the columns
     // under them stay for the highlight line of the page.

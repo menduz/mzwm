@@ -452,9 +452,9 @@ test "draw: the tag with its margin, then the tabs; the active tab is wider and 
     try testing.expectEqual(@as(i32, 6 + 19 + 18 + 25), layout.places.items[1].width);
 
     // The inactive tab stands on the page edge: its top row is the
-    // highlight at the row 4, cut corners at its ends.
+    // highlight at the row 4, from its left corner.
     const p0 = layout.places.items[0];
-    try testing.expectEqual(@as(u8, '.'), canvas.grid[4][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[4][@intCast(p0.x)]);
     try testing.expectEqual(@as(u8, 'W'), canvas.grid[4][@intCast(p0.x + 2)]);
     try testing.expectEqual(@as(u8, 'W'), canvas.grid[10][@intCast(p0.x)]);
     try testing.expectEqual(@as(u8, 'F'), canvas.grid[10][@intCast(p0.x + 5)]);
@@ -520,14 +520,15 @@ test "draw: the tabs below the page are the mirror image, the shadow and the fra
     // the rows 1 to 22.
     try testing.expectEqual(decoration.Rect{ .x = 4, .y = 5, .width = 32, .height = 14 }, layout.tag.?);
     // The inactive tab hangs from the page edge: the rows 1 to 18. Its left
-    // column is the highlight down to the corner, its two last rows the
-    // shadow and the frame, the corners cut.
+    // column is the highlight down to the frame row, its two last rows the
+    // shadow (inside the frame) and the frame over the whole width.
     const p0 = layout.places.items[0];
     try testing.expectEqual(@as(u8, 'W'), canvas.grid[1][@intCast(p0.x)]);
     try testing.expectEqual(@as(u8, 'W'), canvas.grid[16][@intCast(p0.x)]);
-    try testing.expectEqual(@as(u8, '.'), canvas.grid[17][@intCast(p0.x)]);
-    try testing.expectEqual(@as(u8, 'W'), canvas.grid[17][@intCast(p0.x + 1)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[17][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[17][@intCast(p0.x + 1)]);
     try testing.expectEqual(@as(u8, 'S'), canvas.grid[17][@intCast(p0.x + 5)]);
+    try testing.expectEqual(@as(u8, 'K'), canvas.grid[18][@intCast(p0.x)]);
     try testing.expectEqual(@as(u8, 'K'), canvas.grid[18][@intCast(p0.x + 5)]);
     try testing.expectEqual(@as(u8, '.'), canvas.grid[19][@intCast(p0.x + 5)]);
     // Nothing of the inactive tab on the page edge (the row 0).
