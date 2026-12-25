@@ -81,6 +81,30 @@ pub fn bar_shows_title(only_without_title_bar: bool, title_bar: bool) bool {
 }
 
 
+/// A window that holds the title area of the bar (BR12): a maximized
+/// window, or one that fills the output, has no title bar of its own
+/// (`has_title_bar`), so the bar shows it also while another window has the
+/// focus, for example a floating window above it.
+pub fn holds_bar(window: struct { maximized: bool, fills_output: bool }) bool {
+    return window.maximized or window.fills_output;
+}
+
+
+/// The window that the title area of the bar shows (BR8, BR12): the first
+/// window that holds the bar (`holds(window)`: `holds_bar` of it), else the
+/// first window; null without a window. `it.next()` gives the windows on
+/// the shown tags of the output as `T`, in the order of the focus: the
+/// focused window first, then the one that had the focus before it.
+pub fn bar_window(comptime T: type, it: anytype, comptime holds: anytype) ?T {
+    var first: ?T = null;
+    while (it.next()) |window| {
+        if (holds(window)) return window;
+        if (first == null) first = window;
+    }
+    return first;
+}
+
+
 /// A window without a title bar shows the name of its sandbox in a label at
 /// its top corner (sandbox_label.zig). A maximized window, or a window that
 /// fills the output, has no label while the bar shows its title: the bar
@@ -406,6 +430,55 @@ test "bar_shows_title: always, or only without a title bar" {
     try testing.expect(bar_shows_title(false, false));
     try testing.expect(!bar_shows_title(true, true));
     try testing.expect(bar_shows_title(true, false));
+}
+
+test "holds_bar: a maximized window, or one that fills the output (BR12)" {
+    try testing.expect(holds_bar(.{ .maximized = true, .fills_output = false }));
+    try testing.expect(holds_bar(.{ .maximized = false, .fills_output = true }));
+    try testing.expect(!holds_bar(.{ .maximized = false, .fills_output = false }));
+}
+
+test "bar_window: the window that holds the bar, else the focused window (BR12)" {
+    // A window of the test: its place in the order of the focus (0: the
+    // focused window), and what holds the bar.
+    const W = struct {
+        focus: u8,
+        maximized: bool = false,
+        fills_output: bool = false,
+
+        fn holds(w: @This()) bool {
+            return holds_bar(.{ .maximized = w.maximized, .fills_output = w.fills_output });
+        }
+    };
+    const Windows = struct {
+        items: []const W,
+        i: usize = 0,
+
+        fn next(self: *@This()) ?W {
+            if (self.i >= self.items.len) return null;
+            defer self.i += 1;
+            return self.items[self.i];
+        }
+    };
+    // A floating window above a maximized one has the focus: the bar shows
+    // the maximized window.
+    var it: Windows = .{ .items = &.{ .{ .focus = 0 }, .{ .focus = 1, .maximized = true } } };
+    try testing.expectEqual(@as(u8, 1), bar_window(W, &it, W.holds).?.focus);
+    // A window that fills the output holds the bar too, behind two others.
+    it = .{ .items = &.{ .{ .focus = 0 }, .{ .focus = 1 }, .{ .focus = 2, .fills_output = true } } };
+    try testing.expectEqual(@as(u8, 2), bar_window(W, &it, W.holds).?.focus);
+    // Of several (the monocle layout), the one that had the focus last.
+    it = .{ .items = &.{ .{ .focus = 0 }, .{ .focus = 1, .fills_output = true }, .{ .focus = 2, .fills_output = true } } };
+    try testing.expectEqual(@as(u8, 1), bar_window(W, &it, W.holds).?.focus);
+    // The focused window holds the bar itself.
+    it = .{ .items = &.{ .{ .focus = 0, .maximized = true }, .{ .focus = 1, .fills_output = true } } };
+    try testing.expectEqual(@as(u8, 0), bar_window(W, &it, W.holds).?.focus);
+    // Without one, the focused window (BR8).
+    it = .{ .items = &.{ .{ .focus = 0 }, .{ .focus = 1 } } };
+    try testing.expectEqual(@as(u8, 0), bar_window(W, &it, W.holds).?.focus);
+    // No window.
+    it = .{ .items = &.{} };
+    try testing.expect(bar_window(W, &it, W.holds) == null);
 }
 
 

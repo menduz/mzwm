@@ -2,7 +2,8 @@
 //! of border_strips.zig, the title bar of title_row.zig, the tab bar of
 //! tab_row.zig, the panes of split_tree.zig, the label of the sandbox), the
 //! bar (the tags with tag_mark.zig, the widgets as an approximation, the
-//! title or the tabs of the focused window), the notifications (the files
+//! title or the tabs of the window of the bar: the maximized one, else the
+//! focused one, BR12), the notifications (the files
 //! notify_*.zig, as notify/view.zig draws them) and the overlay of the
 //! pointer (a dragged tab and its drop, a tooltip). The files of src/lib/
 //! give the pixels; this file gives them the values of the scene and of the
@@ -176,8 +177,13 @@ pub fn has_title_bar(win: *const Window) bool {
     return win.decorations == .ssd and !win.maximized;
 }
 
-pub fn bar_shows_window(cfg: *const Config, win: *const Window) bool {
-    return cfg.bar_show and cfg.bar_title and win.focused;
+/// bar.zig (window.bar_shows_title): the bar shows this window in its title
+/// area: it is the window of the bar (`bar_window`, BR12), and the bar
+/// shows a title.
+pub fn bar_shows_window(ctx: *const Ctx, win: *const Window) bool {
+    if (!ctx.cfg.bar_show or !ctx.cfg.bar_title) return false;
+    const shown = bar_window(ctx.sc) orelse return false;
+    return shown == win;
 }
 
 /// The place of the client of a window (logical pixels). A maximized window
@@ -371,7 +377,7 @@ fn draw_window(ctx: *Ctx, win: *Window, index: usize) !void {
 
     if (title) {
         draw_title_bar(ctx, win, index, name, map, bv, sb, lay);
-    } else if (sb) |s| if (cfg.label and !(full and bar_shows_window(cfg, win))) {
+    } else if (sb) |s| if (cfg.label and !(full and bar_shows_window(ctx, win))) {
         // sandbox_name_in_bar: no label while the bar shows the window.
         draw_label(ctx, r, win, name, border, s);
     };
@@ -764,11 +770,12 @@ fn draw_bar(ctx: *Ctx) !i32 {
         wx += w + gap;
     }
 
-    // The title of the focused window, with the colors of its title bar
-    // (BR8, BR9). A host window of one pane without title bar: its tag and
+    // The title of the window of the bar (`bar_window`: the maximized
+    // window, else the focused one, BR8, BR12), with the colors of its title
+    // bar (BR9). A host window of one pane without title bar: its tag and
     // its tabs in place of the title, also with one tab (HW12). With panes,
     // each pane keeps its row of tabs inside the window (HW20).
-    const win = focused_window(ctx.sc) orelse return ctx.p2l(h);
+    const win = bar_window(ctx.sc) orelse return ctx.p2l(h);
     if (cfg.bar_title and end_x > title_start) {
         const one_pane = win.tree.* == .pane;
         if (!has_title_bar(win) and hosted(cfg, win) and one_pane) {
@@ -792,6 +799,44 @@ fn tag_occupied(occupied: []const u8, tag: i32) bool {
 pub fn focused_window(sc: *const Scene) ?*Window {
     for (sc.windows.items) |w| if (w.focused) return w;
     return null;
+}
+
+/// The windows of the scene in the order of the focus, as the focus stack
+/// of kwm gives them: the focused window first, then the others from the
+/// top of the stack (the last window of the scene) down.
+const FocusOrder = struct {
+    sc: *const Scene,
+    /// The windows of the scene not given yet, from the end.
+    left: usize,
+    focused_given: bool = false,
+
+    pub fn next(self: *FocusOrder) ?*Window {
+        if (!self.focused_given) {
+            self.focused_given = true;
+            if (focused_window(self.sc)) |w| return w;
+        }
+        while (self.left > 0) {
+            self.left -= 1;
+            const w = self.sc.windows.items[self.left];
+            if (!w.focused) return w;
+        }
+        return null;
+    }
+};
+
+/// context.zig (bar_window_in): the window that the title area of the bar
+/// shows (BR8, BR12): the maximized window of the scene (it fills the
+/// output), also without the focus, the last focused one of several; else
+/// the focused window. Refer to decoration.bar_window.
+pub fn bar_window(sc: *const Scene) ?*Window {
+    var it: FocusOrder = .{ .sc = sc, .left = sc.windows.items.len };
+    return decoration.bar_window(*Window, &it, holds_bar);
+}
+
+/// decoration.holds_bar: `maximized` is also fills_output in the
+/// playground (refer to `has_title_bar`).
+fn holds_bar(win: *Window) bool {
+    return decoration.holds_bar(.{ .maximized = win.maximized, .fills_output = false });
 }
 
 /// bar.zig (draw_tabs): the tag and the tabs of a host window without

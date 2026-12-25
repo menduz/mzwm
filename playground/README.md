@@ -55,7 +55,10 @@ needs the build and a reload.
   `#hover=tab:0:1` (the window 0, its tab 1; a pane: `0.2`),
   `#drag=0:1@640,300` (the pointer at the logical place 640, 300) and
   `#move=0@640,300` (the window 0 held by its tag there) show
-  these states without a pointer, for a screenshot; `#preset=splits` loads
+  these states without a pointer, for a screenshot; `#focus=1` gives the
+  window 1 the focus (`#preset=fullscreen&focus=1`: the floating dialog
+  above the maximized host window has the focus, and the bar keeps the
+  tabs of the maximized window, `BR12`); `#preset=splits` loads
   a scene (`#preset=splits&split_tabs=bottom`: the rows of the panes below
   the top row at their bottom, upside down).
 - `gen-assets.sh` writes `assets.js` (not in git): the glyphs of the

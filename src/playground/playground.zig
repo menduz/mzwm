@@ -19,6 +19,7 @@ const pointer = @import("pointer.zig");
 const presets = @import("presets.zig");
 const decoration = @import("lib").decoration;
 const tab_bar = @import("lib").tabs.tab_bar;
+const palette = @import("lib").theme.palette;
 
 pub const Scene = scene_zig.Scene;
 pub const Config = state_zig.Config;
@@ -197,14 +198,27 @@ pub fn cursor(self: *Self) pointer.Cursor {
     return pointer.cursor(ctx, &self.ps);
 }
 
-/// The states of the pointer of the URL: `hover=...` and `drag=...` (refer
-/// to pointer.zig). Returns true when the state exists.
+/// The states of the URL: `focus=1` (the window 1 of the scene has the
+/// focus, for example the floating window above a maximized one, BR12),
+/// and the states of the pointer, `hover=...`, `drag=...` and `move=...`
+/// (refer to pointer.zig). Returns true when the state exists.
 pub fn demo(self: *Self, key: []const u8, spec: []const u8) bool {
+    if (mem.eql(u8, key, "focus")) return self.demo_focus(spec);
     const ctx = &(self.last orelse return false);
     if (mem.eql(u8, key, "hover")) return pointer.demo_hover(ctx, &self.ps, spec);
     if (mem.eql(u8, key, "drag")) return pointer.demo_drag(ctx, &self.ps, spec);
     if (mem.eql(u8, key, "move")) return pointer.demo_move(ctx, &self.ps, spec);
     return false;
+}
+
+/// `#focus=1`: the window 1 of the scene (in its order before the focus)
+/// gets the focus and the top of the stack, as a click on it. Returns true
+/// when the window exists.
+fn demo_focus(self: *Self, spec: []const u8) bool {
+    const i = std.fmt.parseInt(usize, spec, 10) catch return false;
+    if (i >= self.scene.windows.items.len) return false;
+    self.scene.focus_window(self.scene.windows.items[i]);
+    return true;
 }
 
 /// The inspector: the pixel at (`x`, `y`) of the screen, as JSON: the
@@ -484,6 +498,62 @@ test "stacking: a floating window is above a maximized window, also when the max
     const floating = pg.scene.windows.items[1];
     try testing.expect(floating.floating and !floating.focused and pg.scene.windows.items[0].maximized);
     try testing.expectEqual(floating.id, c.hit_at(600, 400).?.hit.?.win);
+}
+
+test "bar: the bar keeps the maximized window in its title area while a floating window has the focus (BR12)" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_scene(preset("fullscreen").?);
+    const big = pg.scene.windows.items[0];
+    const dialog = pg.scene.windows.items[1];
+    // The maximized host window has the focus: the bar shows its tag and
+    // its tabs (HW12).
+    var c = try pg.render(0);
+    try testing.expectEqual(big, draw.bar_window(&pg.scene).?);
+    const before = region_ending(c, "title (the tabs of the window)").?;
+    try testing.expectEqual(big.id, before.hit.?.win);
+    const before_rect = before.rect;
+    // The dialog takes the focus (#focus=1): the window of the bar stays.
+    try testing.expect(pg.demo("focus", "1"));
+    try testing.expect(dialog.focused and !big.focused);
+    c = try pg.render(0);
+    try testing.expectEqual(big, draw.bar_window(&pg.scene).?);
+    const after = region_ending(c, "title (the tabs of the window)").?;
+    try testing.expectEqual(big.id, after.hit.?.win);
+    try testing.expectEqual(before_rect, after.rect);
+    // The tabs of the maximized window are in the bar, and the window has
+    // no sandbox label: the bar shows its name (sandbox_name_in_bar).
+    var tab1: ?canvas_zig.Rect = null;
+    for (c.regions.items) |r| {
+        const h = r.hit orelse continue;
+        if (h.kind == .tab and h.win == big.id and h.tab == 1 and r.rect.y < after.rect.h) tab1 = r.rect;
+    }
+    try testing.expect(tab1 != null);
+    try testing.expect(region_ending(c, "sandbox label") == null);
+    // The pixels: the title area has the caption of the theme of the
+    // sandbox (the gradient ends at its right end), not the title of the
+    // dialog.
+    const colors = palette.title_colors(pg.themes.get("win-classic-light"), true);
+    try testing.expectEqual(colors.end, c.color_at(after.rect.x + after.rect.w - 1, 0));
+    // A click on a tab in the bar selects it and focuses the maximized
+    // window.
+    _ = pg.pointer_down(tab1.?.x + 4, tab1.?.y + 4, 0);
+    _ = pg.pointer_up();
+    try testing.expect(big.focused and !dialog.focused);
+    try testing.expectEqual(@as(usize, 1), big.tree.pane.tabs.active);
+    // Without a maximized window, the bar shows the focused window (BR8):
+    // the default scene, then with its floating window focused.
+    try pg.set_scene(preset("default").?);
+    try testing.expectEqual(pg.scene.windows.items[0], draw.bar_window(&pg.scene).?);
+    const keepass = pg.scene.windows.items[4];
+    try testing.expect(keepass.floating);
+    try testing.expect(pg.demo("focus", "4"));
+    c = try pg.render(0);
+    try testing.expectEqual(keepass, draw.bar_window(&pg.scene).?);
+    try testing.expect(region_ending(c, "title (the tabs of the window)") == null);
+    try testing.expect(region_ending(c, "title") != null);
+    // A window that does not exist is no state.
+    try testing.expect(!pg.demo("focus", "9"));
 }
 
 test "pointer: a click selects a tab and focuses the window; a drag of a tab out of the bar detaches it" {

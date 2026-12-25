@@ -548,15 +548,19 @@ for (const kind of ["error", "unhandledrejection"]) {
     requestAnimationFrame(tick);
   }
 
-  // A state of the pointer from the URL, for a screenshot: `#hover=tag:0`,
-  // `#hover=tab:0:1` (the window 0, its tab 1), `#drag=0:1@640,300` (the
-  // tab 1 of the window 0 dragged to the logical place 640, 300),
-  // `#move=0@640,300` (the window 0 held by its tag there); a pane: `0.2`
-  // (the window 0, its pane 2). pointer.zig reads them.
+  // A state from the URL, for a screenshot: `#focus=1` (the window 1 of
+  // the scene has the focus: the scene changes, and the text box follows),
+  // then the states of the pointer: `#hover=tag:0`, `#hover=tab:0:1` (the
+  // window 0, its tab 1), `#drag=0:1@640,300` (the tab 1 of the window 0
+  // dragged to the logical place 640, 300), `#move=0@640,300` (the window
+  // 0 held by its tag there); a pane: `0.2` (the window 0, its pane 2).
+  // playground.zig (demo) and pointer.zig read them.
   function demo_pointer() {
-    for (const key of ["hover", "drag", "move"]) {
+    for (const key of ["focus", "hover", "drag", "move"]) {
       const spec = params.get(key);
-      if (spec && call(W.demo, key, spec)) paint();
+      if (!spec || !call(W.demo, key, spec)) continue;
+      if (key === "focus") pull_scene();
+      paint();
     }
   }
 
