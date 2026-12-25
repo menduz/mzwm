@@ -124,9 +124,12 @@ chord() {
   for ((i = $#; i >= 1; i--)); do input "key ${!i} up"; done
 }
 SUPER=125
+SHIFT=42
 ALT=56
 DOWN=108
 M=50
+KEY_1=2
+KEY_2=3
 bar_height=23
 
 # A tiled window on the host first: alone on the tag, a host window fills
@@ -293,6 +296,24 @@ else
 fi
 chord $SUPER $M
 expect_state w4 "maximized=0" "the host window is tiled again"
+
+# A change of the tags of a tab of a host window with panes (HW23): the
+# three tabs of the two panes go to the tag 2 together, the panes stay, and
+# the active tab keeps the focus there; then back on the tag 1.
+panes_gone=$(log_count "pane [0-9]+ goes")
+chord $SUPER $SHIFT $KEY_2
+expect_log_count "set tag: 10$" 3 "the three tabs of the two panes take the tag 2"
+chord $SUPER $KEY_2
+expect_state w4 "activated=1" "the active tab shows on the tag 2 with the focus"
+if [ "$(log_count "pane [0-9]+ goes")" -eq "$panes_gone" ]; then
+  echo "ok: the panes stay through the change of tags"
+else
+  echo "FAIL: a pane went on the change of tags"
+  failed=1
+fi
+chord $SUPER $SHIFT $KEY_1
+chord $SUPER $KEY_1
+expect_state w4 "activated=1" "the host window is back on the tag 1 with its active tab"
 
 # tab_detach of the only tab of a pane (HW6, HW19): the pane of w4 goes,
 # the sibling takes its place, and w4 gets a host window of its own. The

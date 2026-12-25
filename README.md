@@ -70,9 +70,9 @@ sticky
   along the tab bar moves it, a drag out of the tab bar gives it a host
   window of its own, and a drop of a tab or of a window moved by its title
   bar on the tab bar of a host window of the same sandbox makes it a tab
-  there (Mod1-Mod4-Left/Right/Up/Down from the keyboard). A window keeps a
-  host window when its tags or its output change: the host window of its
-  sandbox there, else one of its own. A maximized host window has no title
+  there (Mod1-Mod4-Left/Right/Up/Down from the keyboard). A change of the tags or
+  of the output of a tab moves the host window with all its tabs, and
+  the active tab stays active. A maximized host window has no title
   bar: the bar shows its tabs. A drag by the tag or by the empty part of
   the tab bar moves the host window with all its tabs, and a drop of it on
   the tab bar of a host window of the same sandbox merges them. A host

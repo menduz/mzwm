@@ -8,6 +8,11 @@ From HostTabs Require Import Model Shipped Claims.
 Theorem shipped_policy : join_same_tags shipped = true.
 Proof. reflexivity. Qed.
 
+(* The code moves the host window with all its tabs on a change of the tags
+   of a tab (HW23). *)
+Theorem shipped_retag : retag_moves_host shipped = true.
+Proof. reflexivity. Qed.
+
 (* F01: before the repair, a new window of the sandbox 1 with the tags 2 (a
    window rule) joined the host window of the sandbox on the visible tags 1,
    and took the tags 1: the rule was lost, and the window never showed on its
@@ -16,7 +21,7 @@ Proof. reflexivity. Qed.
 Definition one_host : world := [Host 0 1 1 (Tabs [10] 0)].
 
 Example join_takes_other_tags :
-  tags_of 20 (join (Policy false) one_host 1 20 1 2 1) = [1].
+  tags_of 20 (join (Policy false true) one_host 1 20 1 2 1) = [1].
 Proof. reflexivity. Qed.
 
 (* With the policy of the code, the window gets a host window of its own
@@ -77,15 +82,16 @@ Example join_hidden_tags :
   map (fun h => active (tb h)) (join shipped one_host 1 20 1 2 1) = [0; 0].
 Proof. split; reflexivity. Qed.
 
-(* A window on new tags (set_tag: leave, then join there): on an empty tag
-   it gets a host window of its own with the new tags, and the host window
-   it left keeps its other tab; on tags with a host window of its sandbox
-   that show, it joins that one. *)
-Example retag_joins_or_own :
+(* A window on new tags (set_tag, HW23): its host window takes the tags
+   with all its tabs, the active tab stays active, and it stays a host
+   window of its own next to a host window of its sandbox on those tags
+   (no join). Before HW23 the window left and joined there: the policy
+   (Policy true false) of the code of that time. *)
+Example retag_moves_host_with_tabs :
   let ws := [Host 0 1 1 (Tabs [10; 20] 1); Host 1 1 2 (Tabs [30] 0)] in
-  map (fun h => (hid h, htag h, items (tb h))) (join shipped (leave 20 ws) 2 20 1 3 3)
-    = [(0, 1, [10]); (1, 2, [30]); (2, 3, [20])] /\
-  map (fun h => (hid h, htag h, items (tb h))) (join shipped (leave 20 ws) 2 20 1 2 2)
+  map (fun h => (hid h, htag h, items (tb h), active (tb h))) (retag shipped ws 2 20 1 2 2)
+    = [(0, 2, [10; 20], 1); (1, 2, [30], 0)] /\
+  map (fun h => (hid h, htag h, items (tb h))) (retag (Policy true false) ws 2 20 1 2 2)
     = [(0, 1, [10]); (1, 2, [30; 20])].
 Proof. split; reflexivity. Qed.
 

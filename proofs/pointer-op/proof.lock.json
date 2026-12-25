@@ -1,12 +1,12 @@
 {
-  "because": "window.zig: row_inset in the place of client_area for the panes; the anchored lines are unchanged",
+  "because": "HW23 (branch hw23 rebased on ef3b028): window.zig set_tag, toggle_tag and set_output act on the host window (set_own_tag, set_own_output), host.zig gets set_tag and set_output over all_windows; the lines that this model anchors are unchanged.",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "f6b78fe9055cdb0e029ee5b0df454ccec3b93d5e"
+    "kwm": "2d1a8701973f24146f46c23966223fdae039a4ff"
   },
   "files": {
     "kwm/src/wm/seat.zig": "64f2b5377b82884ca58f3a0d8c7444d9e8bd0a28f4596a4d378fe83484986b78",
-    "kwm/src/wm/window.zig": "083524c39a0f3e05e09132c43981c8991cf268005669223887ce9f44a8367c20"
+    "kwm/src/wm/window.zig": "dcfd4f23904fe39116017262f8d5e57cea8ae92d78468078a02ebc4bd3fb2e88"
   },
   "claims": {
     "C01": {

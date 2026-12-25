@@ -66,10 +66,12 @@ Definition step_forward (t : tabs) (k : nat) : nat :=
 Record host := Host { hid : nat; key : nat; htag : nat; tb : tabs }.
 Definition world := list host.
 
-(* The decision of host.find_for that the finding F01 is about: a new window
-   joins only a host window with its own tags. Shipped.v gives the value of
-   the code. *)
-Record policy := Policy { join_same_tags : bool }.
+(* The decisions of the code that Shipped.v gives: host.find_for, that the
+   finding F01 is about (a new window joins only a host window with its own
+   tags), and Window.set_tag, that HW23 is about (a change of the tags of a
+   tab moves its host window with all its tabs; before HW23 the tab left and
+   joined on the new tags). *)
+Record policy := Policy { join_same_tags : bool; retag_moves_host : bool }.
 
 Fixpoint index_of (w : nat) (l : list nat) : option nat :=
   match l with
@@ -186,3 +188,12 @@ Definition move_state (g : grip) (f : bool) (w next : nat) (h : fhost) : list fh
   end.
 Definition drag_float (g : grip) := move_state g true.
 Definition drop_tile (g : grip) := move_state g false.
+(* Window.set_tag of the window w (HW23): the host window of w takes the
+   tags tag with all its tabs, as host.set_tag does; when the policy says
+   not (the code before HW23), w leaves its host window and joins on the
+   new tags (next, k and current as in join). *)
+Definition retag_host (w tag : nat) (h : host) : host :=
+  if has w h then Host (hid h) (key h) tag (tb h) else h.
+Definition retag (p : policy) (ws : world) (next w k tag current : nat) : world :=
+  if retag_moves_host p then map (retag_host w tag) ws
+  else join p (leave w ws) next w k tag current.

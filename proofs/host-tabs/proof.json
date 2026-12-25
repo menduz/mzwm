@@ -1,5 +1,5 @@
 {
-  "scope": "The tabs of the host windows of kwm (src/lib/tabs.zig, applied in src/wm/host.zig): which windows share a host window (a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, that a window is in at most one host window, that a host window moved by the pointer (its tag, the empty part of its tab bar, or the pointer binding) floats, is tiled and merges with all its tabs (HW21, HW22), and that a tab moved alone leaves it. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out.",
+  "scope": "The tabs of the host windows of kwm (src/lib/tabs.zig, applied in src/wm/host.zig): which windows share a host window (a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, that a window is in at most one host window, that a host window moved by the pointer (its tag, the empty part of its tab bar, or the pointer binding) floats, is tiled and merges with all its tabs (HW21, HW22), and that a tab moved alone leaves it. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out. A change of the tags or of the output of a tab moves its host window with all its tabs (HW23).",
   "roots": {
     "kwm": "../.."
   },
@@ -114,7 +114,7 @@
       "kwm",
       "src/wm/window.zig",
       "pub fn set_tag(self: *Self, tag: u32) void {",
-      "New tags: the window leaves its host window and joins on the new tags"
+      "New tags: the host window moves with all its tabs (HW23; bind.py reads it)"
     ],
     [
       "T09",
@@ -171,6 +171,34 @@
       "src/wm/context.zig",
       "pub fn drop_window(self: *Self, window: *Window, x: i32, y: i32, whole_host: bool, from_pane: u32) void {",
       "The drop: a merge or a tile of the host window, or of the window"
+    ],
+    [
+      "W06",
+      "kwm",
+      "src/wm/window.zig",
+      "pub fn toggle_tag(self: *Self, mask: u32) void {",
+      "Tags by a mask: the host window moves, as set_tag (HW23)"
+    ],
+    [
+      "W07",
+      "kwm",
+      "src/wm/window.zig",
+      "pub fn set_output(self: *Self, output: ?*Output, clear_former: bool) void {",
+      "A new output: the host window moves with all its tabs (HW23)"
+    ],
+    [
+      "H08",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn set_tag(self: *Self, tag: u32) void {",
+      "The host window takes the tags with all its tabs; the active tabs stay (HW23)"
+    ],
+    [
+      "H09",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn set_output(self: *Self, output: ?*Output, clear_former: bool) void {",
+      "The host window goes to the output with all its tabs (HW23)"
     ]
   ],
   "claims": [
@@ -393,16 +421,6 @@
       "says": "A host window on tags that do not show is never joined, and a new host window shows its one tab."
     },
     {
-      "id": "C26",
-      "theorem": "Findings.retag_joins_or_own",
-      "anchors": [
-        "W03",
-        "W01",
-        "H03"
-      ],
-      "says": "A window on new tags leaves its host window, which keeps its other tabs, and gets a host window of its own on an empty tag, or joins the host window of its sandbox on tags that show."
-    },
-    {
       "id": "C27",
       "theorem": "Claims.merge_into_tabs",
       "anchors": [
@@ -540,6 +558,63 @@
         "H07"
       ],
       "says": "The edges of a drag with the decision of the code: by the tag, a host window of two tabs floats with both; by a tab, that tab floats alone and the other stays tiled; a lone tab is a host window of its own either way; a drop at an edge tiles both; a drag from the bar moves the window alone (HW21)."
+    },
+    {
+      "id": "C44",
+      "theorem": "Findings.shipped_retag",
+      "anchors": [
+        "W03"
+      ],
+      "says": "The code moves the host window with all its tabs on a change of the tags of a tab; bind.py reads it from set_tag (HW23)."
+    },
+    {
+      "id": "C45",
+      "theorem": "Claims.retag_keeps_tabs",
+      "anchors": [
+        "W03",
+        "W06",
+        "W07",
+        "H08",
+        "H09"
+      ],
+      "says": "A change of the tags of a tab keeps the tabs and the active tab of every host window: all the tabs move together, and the active tab stays active (HW23)."
+    },
+    {
+      "id": "C46",
+      "theorem": "Claims.retag_keeps_hosts",
+      "anchors": [
+        "W03",
+        "H08"
+      ],
+      "says": "A change of the tags of a tab keeps the host windows and their identities: no host window goes, and none joins another (HW23)."
+    },
+    {
+      "id": "C47",
+      "theorem": "Claims.retag_tags",
+      "anchors": [
+        "W03",
+        "H08"
+      ],
+      "says": "After a change of the tags of a tab, its host window has the new tags and every other host window keeps its tags (HW23)."
+    },
+    {
+      "id": "C48",
+      "theorem": "Claims.retag_keeps_membership",
+      "anchors": [
+        "W03",
+        "H08"
+      ],
+      "says": "A change of the tags of a tab leaves every window in the host windows it was in: no tab leaves, none joins (HW23)."
+    },
+    {
+      "id": "C49",
+      "theorem": "Findings.retag_moves_host_with_tabs",
+      "anchors": [
+        "W03",
+        "H08",
+        "W01"
+      ],
+      "says": "A host window of two tabs on new tags next to a host window of its sandbox there: both tabs take the tags, the active tab stays active, and the two host windows stay apart; the code before HW23 made the tab leave and join (HW23)."
     }
   ],
   "findings": [
@@ -633,6 +708,24 @@
       "in": "Model.v",
       "find": "  | on_bar => [set_all f h]\n  | on_tab => set_one f w next h",
       "replace": "  | on_bar => set_one f w next h\n  | on_tab => set_one f w next h"
+    },
+    {
+      "why": "set_tag makes the tab leave its host window: the rule before HW23 comes back",
+      "in": "kwm:src/wm/window.zig",
+      "find": "    if (self.host) |host| return host.set_tag(tag);\n",
+      "replace": "    const changed = self.tag != tag;\n    if (changed) self.leave_host();\n"
+    },
+    {
+      "why": "set_tag changes shape: the generated policy is no longer read from the code",
+      "in": "kwm:src/wm/window.zig",
+      "find": "    if (self.host) |host| return host.set_tag(tag);\n",
+      "replace": "    if (self.host) |host| host.set_tag(tag);\n"
+    },
+    {
+      "why": "retag makes the first tab active",
+      "in": "Model.v",
+      "find": "Host (hid h) (key h) tag (tb h)",
+      "replace": "Host (hid h) (key h) tag (Tabs (items (tb h)) 0)"
     }
   ],
   "uncovered": [
@@ -645,6 +738,6 @@
     "The floating state: the model of HW21 has the windows of one host window with their states, without tags and keys; a new window joins only a host window with its floating state, and a dropped window takes the state of the host window (set_floating in context.drop_window), which the model does not relate to the merge."
   ],
   "budget": {
-    "lines": 900
+    "lines": 1000
   }
 }

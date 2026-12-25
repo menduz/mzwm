@@ -632,3 +632,44 @@ Proof.
     destruct ws as [|w0 r]; [reflexivity|]. simpl. rewrite eqb_reflx. simpl.
     apply forallb_forall. intros x Hx. apply in_map_iff in Hx as [y [<- _]]. simpl. apply eqb_reflx.
 Qed.
+
+(* HW23: a change of the tags of a tab moves its host window with all its
+   tabs. The tabs and the active tab of every host window stay, the host
+   windows keep their identities (none goes, none joins), every window stays
+   in the host windows it was in, the host window of the window takes the
+   new tags and the other host windows keep theirs. *)
+Theorem retag_keeps_tabs : forall p ws next w k tag current,
+  retag_moves_host p = true ->
+  map tb (retag p ws next w k tag current) = map tb ws.
+Proof.
+  intros p ws next w k tag current Hp. unfold retag. rewrite Hp, map_map.
+  apply map_ext. intros h. unfold retag_host. destruct (has w h); reflexivity.
+Qed.
+
+Theorem retag_keeps_hosts : forall p ws next w k tag current,
+  retag_moves_host p = true ->
+  map hid (retag p ws next w k tag current) = map hid ws.
+Proof.
+  intros p ws next w k tag current Hp. unfold retag. rewrite Hp, map_map.
+  apply map_ext. intros h. unfold retag_host. destruct (has w h); reflexivity.
+Qed.
+
+Theorem retag_tags : forall p ws next w k tag current,
+  retag_moves_host p = true ->
+  map htag (retag p ws next w k tag current)
+    = map (fun h => if has w h then tag else htag h) ws.
+Proof.
+  intros p ws next w k tag current Hp. unfold retag. rewrite Hp, map_map.
+  apply map_ext. intros h. unfold retag_host. destruct (has w h); reflexivity.
+Qed.
+
+Theorem retag_keeps_membership : forall p ws next w k tag current v,
+  retag_moves_host p = true ->
+  hosts_of v (retag p ws next w k tag current) = hosts_of v ws.
+Proof.
+  intros p ws next w k tag current v Hp. unfold retag. rewrite Hp. unfold hosts_of.
+  induction ws as [|h ws IH]; simpl; [reflexivity|].
+  assert (E : has v (retag_host w tag h) = has v h)
+    by (unfold retag_host; destruct (has w h); reflexivity).
+  rewrite E. destruct (has v h); simpl; [f_equal|]; apply IH.
+Qed.

@@ -1253,14 +1253,16 @@ pub fn prepare_remove_output(self: *Self, output: *Output) void {
 
     const new_output = self.current_output;
     {
+        // Every window of the output remembers it first: the move of a tab
+        // of a host window moves all its tabs (HW23), so in the second
+        // pass the other tabs are on the new output already.
+        var remember = self.windows.iterator(.forward);
+        while (remember.next()) |window| {
+            if (window.output == output and window.former_output == null) window.set_former_output(output.name);
+        }
         var it = self.windows.iterator(.forward);
         while (it.next()) |window| {
-            if (window.output == output) {
-                if (window.former_output == null) {
-                    window.set_former_output(output.name);
-                }
-                window.set_output(new_output, false);
-            }
+            if (window.output == output) window.set_output(new_output, false);
             switch (window.fullscreen) {
                 .output => |o| if (o == output) window.prepare_unfullscreen(),
                 else => {}

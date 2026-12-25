@@ -436,9 +436,8 @@
     // a window that floats at the top goes down first, so the bar does not hide its tab bar); a drag
     // of a tab out of the tab bar gives it a host window of its own, a drop of a tab or of a
     // moved window on the tab bar of a host window of the same sandbox makes it a tab of that
-    // one; a window on new tags or on another output joins the host window of its sandbox there,
-    // else gets one of its own; the bar is as tall as the title bar of a host window (23 logical
-    // pixels)
+    // one; a change of the tags or of the output of a tab moves the host window with all its tabs;
+    // the bar is as tall as the title bar of a host window (23 logical pixels)
     .tabs = .{
         .enabled = true,
     },

@@ -132,6 +132,7 @@ RIGHT=106
 DOWN=108
 M=50
 SPACE=57
+KEY_1=2
 KEY_2=3
 
 open host --decoration
@@ -262,14 +263,34 @@ fi
 chord $SUPER $M
 expect_state w1 "maximized=0" "the host window is tiled again"
 
+# A change of the tags of a tab moves the host window with all its tabs
+# (HW23): w1 (the active tab) and w2 go to the tag 2 together, the active
+# tab stays active, and no tab leaves or joins a host window.
+joins=$(log_count "joins as tab")
+chord $SUPER $SHIFT $KEY_2
+expect_log_count "set tag: 10$" 2 "both tabs take the tag 2"
+chord $SUPER $KEY_2
+expect_state w1 "activated=1" "the active tab shows on the tag 2 with the focus"
+expect_state w2 "activated=0" "the other tab is hidden on the tag 2"
+if [ "$(log_count "joins as tab")" -eq "$joins" ]; then
+  echo "ok: the host window moved as one: no tab left or joined a host window"
+else
+  echo "FAIL: a tab left or joined a host window on the change of tags ($(log_count "joins as tab") joins, were $joins)"
+  failed=1
+fi
+# Back on the tag 1, for the next steps.
+chord $SUPER $SHIFT $KEY_1
+chord $SUPER $KEY_1
+expect_state w1 "activated=1" "the host window is back on the tag 1 with its active tab"
+
 # A tab closes: the other tab shows, with the focus.
 close w1
 expect_state w2 "activated=1" "the other tab shows when the active tab closes"
 expect_log "leaves, 1 tabs" "the host window has one tab"
 
-# A host window of one tab keeps a host window through a change of its
-# tags: on an empty tag it gets one of its own, so a maximized window
-# shows its tab in the bar there, with or without the maximized state.
+# A host window of one tab moves with its tab to the new tags (HW23): it
+# stays a host window, so a maximized window shows its tab in the bar
+# there, with or without the maximized state.
 chord $SUPER $M
 expect_state w2 "maximized=1" "the host window of one tab is maximized"
 joins=$(log_count "joins as tab")
@@ -277,7 +298,12 @@ bar_tabs=$(log_count "tabs of .* in the bar")
 chord $SUPER $SHIFT $KEY_2
 chord $SUPER $KEY_2
 expect_state w2 "maximized=1.*activated=1|activated=1.*maximized=1" "the window shows on the tag 2, maximized"
-expect_log_count "joins as tab" $((joins + 1)) "the window gets a host window on its new tags"
+if [ "$(log_count "joins as tab")" -eq "$joins" ]; then
+  echo "ok: the host window moved with its tab: no new host window"
+else
+  echo "FAIL: the tab left or joined a host window on the change of tags"
+  failed=1
+fi
 expect_log_count "tabs of .* in the bar" $((bar_tabs + 1)) "the bar shows the tab of the moved window"
 # Alone on the tag, the window fills the output: the client sees it
 # maximized either way, so the log of kwm tells the state.

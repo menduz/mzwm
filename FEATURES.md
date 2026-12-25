@@ -970,11 +970,8 @@ and the drop makes the window a tab there, active and focused, with the
 tags of the host window. Over any other window, there is no target:
 `DR2` applies.
 
-**HW11. Tags, outputs, floating, sticky and swallow.** [spec] A window
-that changes its tags (`TG5`, `TG6`) or its output (`TG12`, `TG13`) leaves
-its host window; it joins the host window of its sandbox there (the rule
-of `HW3`), else gets one of its own. A window that changes its floating
-state gets a host window of its own. A window that becomes sticky leaves
+**HW11. Floating, sticky and swallow.** [spec] A window that changes its
+floating state gets a host window of its own. A window that becomes sticky leaves
 its host window, and one that stops being sticky gets one of its own. A
 swallowed window (`WS10`) is in no host window: the swallower takes its
 tab, in its place, as the active tab; the end of the swallow (`WS11`) puts
@@ -1077,6 +1074,13 @@ take the tags and the floating state of that host window, and the moved
 host window goes. A host window of one tab merges as the drop of its
 window (`HW10`). A host window with panes (`HW14`) has no target on a tab
 bar: `DR2` applies. This refines `HW10`.
+
+**HW23. The tags and the output of a host window.** A change of the tags
+(`TG5`, `TG6`) or of the output (`TG12`, `TG13`) of a tab of a host window
+applies to the host window: all its tabs take the new tags or the new
+output, in their order, the active tab stays active, and the host window
+stays one host window: no tab leaves it, and none joins another host
+window.
 
 ## 19. Present a window (PR)
 
@@ -1292,11 +1296,13 @@ deck, csd-margin, tooltip, layout-menu, flex, overlay, sandbox-verify,
 notify, pinned, tabs. The tests of the sandboxes use a fake sandbox
 (`KWM_TEST_SANDBOX_PROC`, `KWM_TEST_SANDBOX_CONFIG`).
 
-**VF3. The Rocq models.** `proofs/host-tabs/` proves 41 claims on `HW2`
+**VF3. The Rocq models.** `proofs/host-tabs/` proves 46 claims on `HW2`
 to `HW5`, `HW9` and the gaps of `HW10` (the merge rule, the active tab
 after a close, a new tab and a drop, one host window per window, the join
-with the tags of the window), and on `HW21` and `HW22` (a host window
-moved by the pointer floats, is tiled and merges with all its tabs).
+with the tags of the window), on `HW21` and `HW22` (a host window
+moved by the pointer floats, is tiled and merges with all its tabs), and
+on `HW23` (a change of the tags of a tab moves its host window with all
+its tabs, and the active tab stays).
 `proofs/host-panes/` proves 24 claims on `HW14`, `HW15`, `HW17`, `HW18`
 and `HW19` (a split adds the pane next to the pane that splits and keeps
 the tabs, a removal takes only that pane and its sibling stays, the focus

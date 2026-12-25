@@ -33,6 +33,7 @@ const split_tree = @import("lib").tabs.split_tree;
 const Context = @import("context.zig");
 const Window = @import("window.zig");
 const Band = @import("decoration/band.zig");
+const Output = @import("output.zig");
 
 const ctx = Context.get();
 
@@ -291,6 +292,31 @@ pub fn move(self: *Self, window: *Window, index: usize) void {
     const was = pane.tabs.active;
     const to = pane.tabs.move(from, index);
     if (to != from or was != pane.tabs.active) ctx.manage_dirty(@src());
+}
+
+
+/// The host window takes the tags `tag` with all its tabs (HW23): each tab
+/// takes them in its place, so the tabs, the panes and the active tabs stay.
+pub fn set_tag(self: *Self, tag: u32) void {
+    const ws = self.all_windows(ctx.gpa) catch |err| {
+        log.err("<{*}> set tag: {}", .{ self, err });
+        return;
+    };
+    defer ctx.gpa.free(ws);
+    log.debug("<{*}> set tag: {b} for {} tabs", .{ self, tag, ws.len });
+    for (ws) |w| w.set_own_tag(tag);
+}
+
+
+/// The host window goes to `output` with all its tabs (HW23).
+pub fn set_output(self: *Self, output: ?*Output, clear_former: bool) void {
+    const ws = self.all_windows(ctx.gpa) catch |err| {
+        log.err("<{*}> set output: {}", .{ self, err });
+        return;
+    };
+    defer ctx.gpa.free(ws);
+    log.debug("<{*}> set output to {*} for {} tabs", .{ self, output, ws.len });
+    for (ws) |w| w.set_own_output(output, clear_former);
 }
 
 

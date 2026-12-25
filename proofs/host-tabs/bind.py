@@ -7,14 +7,10 @@ F01); tabs.merged_active (src/lib/tabs.zig) gives the active tab after a
 merge (HW22); the line of seat.zig that sets whole_host decides when a move
 by the pointer is of the host window (HW21). Any other shape of these lines
 stops the gate: review Model.v against the code, then update this script.
-The decisions of kwm that the model takes from the code, as Shipped.v.
-
-The line of host.find_for (src/wm/host.zig) that skips a host window decides
-if a new window joins only a host window with its own tags (the repair of
-F01); tabs.merged_active (src/lib/tabs.zig) gives the active tab after a
-merge (HW22); the line of seat.zig that sets whole_host decides when a move
-by the pointer is of the host window (HW21). Any other shape of these lines
-stops the gate: review Model.v against the code, then update this script.
+The line of Window.set_tag (src/wm/window.zig) that acts on the host window
+decides if a change of the tags of a tab moves its host window with all
+its tabs (HW23), or makes the tab leave and join on the new tags (the code
+before HW23).
 """
 import os
 import re
@@ -64,9 +60,23 @@ if not set(atoms) <= set(ATOMS):
     sys.exit(f"seat.zig: whole_host is outside the translated grammar ({expr}): review Model.v, then update bind.py")
 whole_host = op.join(ATOMS[a] for a in atoms)
 
+window = (Path(os.environ["PROOF_ROOT_KWM"]) / "src/wm/window.zig").read_text()
+set_tag = re.search(r"pub fn set_tag\(self: \*Self, tag: u32\) void \{\n(.*?)\n\}\n", window, re.S)
+if not set_tag:
+    sys.exit("window.zig: set_tag not found: review Model.v against window.zig, then update bind.py")
+lines = [line.strip() for line in set_tag.group(1).splitlines()]
+MOVES_HOST = "if (self.host) |host| return host.set_tag(tag);"
+LEAVES_HOST = "if (changed) self.leave_host();"
+if MOVES_HOST in lines:
+    retag = "true"
+elif LEAVES_HOST in lines:
+    retag = "false"
+else:
+    sys.exit("window.zig: set_tag is outside the translated grammar: review Model.v, then update bind.py")
+
 Path(os.environ["PROOF_BUILD"], "Shipped.v").write_text(
     "From HostTabs Require Import Model.\n"
-    f"Definition shipped := Policy {value}.\n"
+    f"Definition shipped := Policy {value} {retag}.\n"
     f"Definition shipped_merged_active (at_ a : nat) : nat := {merged_active}.\n"
     f"Definition shipped_whole_host (tab from_bar : bool) : bool := {whole_host}.\n"
 )

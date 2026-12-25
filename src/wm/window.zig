@@ -414,6 +414,15 @@ pub fn destroy(self: *Self) void {
 
 
 pub fn set_output(self: *Self, output: ?*Output, clear_former: bool) void {
+    // The host window goes to the output with all its tabs (HW23).
+    if (self.host) |host| return host.set_output(output, clear_former);
+    self.set_own_output(output, clear_former);
+}
+
+
+/// The output of this window alone: a window in no host window, or each tab
+/// of a host window that goes to an output (host.set_output).
+pub fn set_own_output(self: *Self, output: ?*Output, clear_former: bool) void {
     log.debug("<{*}> set output to {*}", .{ self, output });
 
     if (self.output != output) {
@@ -421,9 +430,6 @@ pub fn set_output(self: *Self, output: ?*Output, clear_former: bool) void {
             if (self.output) |o| o.bar.damage(.tags);
         }
 
-        // The tabs of a host window are on one output: the window leaves
-        // its host window, and gets one on the new output.
-        self.leave_host();
         self.output = output;
 
         // reset floating_geometry
@@ -459,17 +465,21 @@ pub fn set_former_output(self: *Self, output: ?[]const u8) void {
 
 pub fn set_tag(self: *Self, tag: u32) void {
     if (tag == 0) return;
-
-    log.debug("<{*}> set tag: {b}", .{ self, tag });
-
-    // The tabs of a host window are on the same tags: the window leaves its
-    // host window, and gets one on the new tags (the host window of its
-    // sandbox there, else one of its own).
+    // The tabs of a host window are on the same tags: the host window takes
+    // the tags with all its tabs, and the active tab stays active (HW23).
+    if (self.host) |host| return host.set_tag(tag);
     const changed = self.tag != tag;
-    if (changed) self.leave_host();
-    self.tag = tag;
+    self.set_own_tag(tag);
+    // A window that can be in a host window joins one on its new tags.
     if (changed) self.update_host(.join);
+}
 
+
+/// The tags of this window alone: a window in no host window, or each tab
+/// of a host window that takes new tags (host.set_tag).
+pub fn set_own_tag(self: *Self, tag: u32) void {
+    log.debug("<{*}> set tag: {b}", .{ self, tag });
+    self.tag = tag;
     if (comptime build_options.bar_enabled) {
         if (self.output) |output| output.bar.damage(.tags);
     }
@@ -478,17 +488,9 @@ pub fn set_tag(self: *Self, tag: u32) void {
 
 pub fn toggle_tag(self: *Self, mask: u32) void {
     if (self.tag ^ mask == 0) return;
-
     log.debug("<{*}> toggle tag: {b}", .{ self, mask });
-
-    // As set_tag.
-    self.leave_host();
-    self.tag ^= mask;
-    self.update_host(.join);
-
-    if (comptime build_options.bar_enabled) {
-        if (self.output) |output| output.bar.damage(.tags);
-    }
+    // As set_tag: the tabs of a host window have the same tags.
+    self.set_tag(self.tag ^ mask);
 }
 
 

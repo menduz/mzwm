@@ -1,13 +1,13 @@
 {
-  "because": "host.remove reads the pane that takes the focus (next_focus: the first pane of the sibling) before Tree.remove, which destroys the node of the sibling when its content takes the place of the split; the old line read first_pane of that node after the removal, a use after free that crashed kwm on the detach of the last tab of a pane (2026-12-25). The decision of H07 is the same: the focus goes to the first pane of the sibling when the pane had it.",
+  "because": "HW23 with the review of nix-config-da: context.prepare_remove_output remembers the former output in a first pass; the anchored lines of this model are unchanged.",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "f92e1cd38cc429d7ddc0c6aa6fb9e0a5e83be6b9"
+    "kwm": "be32c65e783376c09c19b33296ccd83711a2a5c8"
   },
   "files": {
     "kwm/src/lib/tabs/split_tree.zig": "549e8263a8ec16eeda4f1c81105d54754ec0052c94641dc60b9d0c6a34bbacd0",
-    "kwm/src/wm/host.zig": "1870fd2902a357872fd03762146e3bc6cb454fe4d57bfaa34df57a17487080a3",
-    "kwm/src/wm/context.zig": "7f77ee354aca077ccc2466c5743173425cd988fa1043e67a5798a7091c642b73"
+    "kwm/src/wm/host.zig": "3ad26d5824df4d808ec285d45f11667c8e6e0546eb2d661846338cdda733d0f4",
+    "kwm/src/wm/context.zig": "42859243f51394b97a822cbad0cf7d31098e7fd30efb901e8a60fe3b475cecc9"
   },
   "claims": {
     "C01": {
