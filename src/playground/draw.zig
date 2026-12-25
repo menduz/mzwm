@@ -500,7 +500,7 @@ fn draw_row(
     c.fill(0, line_y, w, h - caption, if (!tabs) bv.face else if (side == .top) bv.highlight else bv.shadow);
     if (tabs) {
         const band_top = ctx.l2p(tab_bar.tab_top);
-        draw_tabs(ctx, win, pane, sb, active_row, colors, bv, 0, w - ctx.l2p(decoration.button_margin), .{
+        draw_tabs(ctx, win, pane, sb, active_row, colors, bv, 0, w - ctx.l2p(decoration.button_margin), 0, w, .{
             .top = band_top - ctx.l2p(tab_bar.selected_rise),
             .band_top = band_top,
             .edge = caption,
@@ -557,8 +557,9 @@ fn row_hover(ctx: *const Ctx, win: *const Window, pane: *const Pane) tab_row.Hov
 
 /// The tag and the tabs of `pane` from `x0` to `x1` of the current surface
 /// (tab_row.zig: a title bar, a row inside a pane, or the bar for a window
-/// without title bar), and the regions of the tag, the tabs and the close
-/// button of the active tab, and the place of the row for the drops.
+/// without title bar), over the caption from `caption_x0` to `caption_x1`,
+/// and the regions of the tag, the tabs and the close button of the active
+/// tab, and the place of the row for the drops.
 fn draw_tabs(
     ctx: *Ctx,
     win: *Window,
@@ -569,6 +570,8 @@ fn draw_tabs(
     bv: palette.Bevel,
     x0: i32,
     x1: i32,
+    caption_x0: i32,
+    caption_x1: i32,
     rows: tab_bar.Rows,
 ) void {
     const c = ctx.c;
@@ -594,6 +597,8 @@ fn draw_tabs(
         .scale = ctx.scale,
         .x0 = x0,
         .x1 = x1,
+        .caption_x0 = caption_x0,
+        .caption_x1 = caption_x1,
         .rows = rows,
     }, &layout) catch return;
 
@@ -810,7 +815,7 @@ fn draw_bar_tabs(ctx: *Ctx, win: *Window, start: i32, end: i32, h: i32) void {
     c.region("title (the tabs of the window)", start, 0, width, h, .{ .kind = .titlebar, .win = win.id, .pane = pane.id });
     c.fill(start, h - unit, width, unit, bv.highlight);
     const band_top = @max(0, h - unit - ctx.l2p(decoration.caption_height));
-    draw_tabs(ctx, win, pane, sb, focused, colors, bv, start, end, .{
+    draw_tabs(ctx, win, pane, sb, focused, colors, bv, start, end, start, end, .{
         .top = @max(0, band_top - ctx.l2p(tab_bar.selected_rise)),
         .band_top = band_top,
         .edge = h - unit,
@@ -1276,6 +1281,8 @@ fn draw_tab_drag(ctx: *Ctx) !void {
         .scale = ctx.scale,
         .x0 = 0,
         .x1 = surface_w,
+        .caption_x0 = 0,
+        .caption_x1 = surface_w,
         .rows = .{ .top = 0, .band_top = ctx.l2p(tab_bar.selected_rise), .edge = tab_h - p, .bottom = tab_h },
     }, &layout);
     c.end_surface();

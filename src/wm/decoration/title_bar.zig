@@ -311,6 +311,9 @@ fn draw_tabs(self: *Self, canvas: *PixmanCanvas, scale: u32, state: State, host:
         .scale = scale,
         .x0 = 0,
         .x1 = w - utils.logical2physics(i32, decoration.button_margin, scale),
+        // The caption (title_row.fill_caption) goes over the whole width.
+        .caption_x0 = 0,
+        .caption_x1 = w,
         .rows = .{
             .top = band_top - utils.logical2physics(i32, tab_bar.selected_rise, scale),
             .band_top = band_top,

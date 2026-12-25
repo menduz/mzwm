@@ -20,7 +20,9 @@
 //! columns stop above that line. A tab is a raised button with square
 //! corners (the figure cuts the two top corners by 2 pixels; kwm does not):
 //! the highlight at its top and its left, the shadow and the frame at its
-//! right.
+//! right. An inactive tab has a dim face: the face over the caption behind
+//! the tab, then nearer to its gray (`dimmed`); the active tab keeps the
+//! plain face, and the pointer lightens an inactive tab (`lighter`).
 //!
 //! A tab bar below the page (`Rows.side = .bottom`: the playground puts the
 //! row of a pane below the top row at its bottom) is the mirror image: the
@@ -59,6 +61,11 @@ pub const min_width = 48;
 pub const max_width = 220;
 /// The hovered tag and tab are this percent nearer to white.
 pub const hover_percent = 20;
+/// The face of an inactive tab is this percent opaque over the caption
+/// behind the tab; the rest is the caption (`dimmed`).
+pub const dim_opacity_percent = 70;
+/// The face of an inactive tab is then this percent nearer to its gray.
+pub const dim_desaturate_percent = 50;
 
 /// The caption of a tab bar: `tab_top` taller than the caption of a title
 /// bar. `height` has the top edge of the page below the caption, as
@@ -317,6 +324,36 @@ pub fn lighter(color: u32, percent: u32) u32 {
 }
 
 
+/// A channel `from`, `percent` of the way to `to`.
+fn toward(from: i32, to: i32, percent: i32) i32 {
+    return from + @divFloor((to - from) * percent, 100);
+}
+
+
+/// The face of an inactive tab, 0xRRGGBBAA: `face` with the opacity
+/// `opacity_percent` over `behind` (the caption of the row at the tab), then
+/// `desaturate_percent` nearer to its gray (the luma of Rec. 601, the gray
+/// of the same lightness). The alpha of `face` stays. 100 and 0 give `face`,
+/// 0 and 0 give `behind`. The active tab keeps the plain face, so it stands
+/// out of the row.
+pub fn dimmed(face: u32, behind: u32, opacity_percent: u32, desaturate_percent: u32) u32 {
+    const opacity: i32 = @intCast(opacity_percent);
+    const desaturate: i32 = @intCast(desaturate_percent);
+    var channels: [3]i32 = undefined;
+    inline for (.{ 24, 16, 8 }, 0..) |shift, i| {
+        const f: i32 = @intCast((face >> shift) & 0xff);
+        const b: i32 = @intCast((behind >> shift) & 0xff);
+        channels[i] = toward(b, f, opacity);
+    }
+    const gray = @divFloor(299 * channels[0] + 587 * channels[1] + 114 * channels[2], 1000);
+    var result: u32 = face & 0xff;
+    inline for (.{ 24, 16, 8 }, 0..) |shift, i| {
+        result |= @as(u32, @intCast(toward(channels[i], gray, desaturate))) << shift;
+    }
+    return result;
+}
+
+
 /// The number of bytes of `text` that fit in `room` pixels with an ellipsis
 /// after them, or `text.len` when the whole text fits. `measure(context,
 /// text, ellipsis)` gives the width of `text`, with an ellipsis after it
@@ -566,6 +603,27 @@ test "lighter: nearer to white, the alpha stays" {
     try testing.expectEqual(@as(u32, 0x333333ff), lighter(0x000000ff, 20));
     try testing.expectEqual(@as(u32, 0x33999980), lighter(0x00808080, 20));
     try testing.expectEqual(@as(u32, 0x008080ff), lighter(0x008080ff, 0));
+}
+
+test "dimmed: the face over the caption, then nearer to its gray; the alpha stays" {
+    // Opaque and not desaturated: the face. Transparent: the caption.
+    try testing.expectEqual(@as(u32, 0xc0c0c0ff), dimmed(0xc0c0c0ff, 0x0a246aff, 100, 0));
+    try testing.expectEqual(@as(u32, 0x0a246aff), dimmed(0xc0c0c0ff, 0x0a246aff, 0, 0));
+    // 70 % of the face over the dark blue of the caption: 10 + 182 * 0.7,
+    // 36 + 156 * 0.7, 106 + 86 * 0.7 (rounded down).
+    try testing.expectEqual(@as(u32, 0x8991a6ff), dimmed(0xc0c0c0ff, 0x0a246aff, 70, 0));
+    // Then half of the way to its gray, the luma 145: (141, 145, 155).
+    try testing.expectEqual(@as(u32, 0x8d919bff), dimmed(0xc0c0c0ff, 0x0a246aff, 70, 50));
+    // All of the way: the gray in each channel.
+    try testing.expectEqual(@as(u32, 0x919191ff), dimmed(0xc0c0c0ff, 0x0a246aff, 70, 100));
+    // A gray face over the same gray stays. The alpha of the face stays.
+    try testing.expectEqual(@as(u32, 0xc0c0c0ff), dimmed(0xc0c0c0ff, 0xc0c0c0ff, 70, 50));
+    try testing.expectEqual(@as(u32, 0x8d919b80), dimmed(0xc0c0c080, 0x0a246aff, 70, 50));
+    // The values of kwm: an inactive tab is darker than the face over a
+    // dark caption, and lighter under the pointer, but below the face.
+    const dim = dimmed(0xc0c0c0ff, 0x0a246aff, dim_opacity_percent, dim_desaturate_percent);
+    try testing.expectEqual(@as(u32, 0x8d919bff), dim);
+    try testing.expectEqual(@as(u32, 0xa3a7afff), lighter(dim, hover_percent));
 }
 
 const Measure = struct {

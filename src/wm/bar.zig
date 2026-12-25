@@ -1304,6 +1304,8 @@ fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window:
         .scale = self.scale,
         .x0 = start,
         .x1 = end,
+        .caption_x0 = start,
+        .caption_x1 = end,
         .rows = .{
             .top = @max(0, band_top - utils.logical2physics(i32, tab_bar.selected_rise, self.scale)),
             .band_top = band_top,

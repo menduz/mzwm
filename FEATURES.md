@@ -945,8 +945,9 @@ dimmed when unfocused), then a tab for each window with its icon, its
 title and the room of a close button. A
 tab is 48 to 220 px wide; when the tabs do not fit, the wide tabs share
 the width. The active tab starts 1 px above the others, is 2 px wider on
-each side and joins the page below it; the pointer lightens an inactive
-tab. The pointer on the tag shows the tooltip of `SC2`.
+each side and joins the page below it. An inactive tab is dimmer than the
+active tab, and the pointer lightens it. The pointer on the tag shows the
+tooltip of `SC2`.
 
 **HW8. The close button of a tab.** Only the active tab has a close
 button: flat, raised when the pointer is on it, pressed while the button

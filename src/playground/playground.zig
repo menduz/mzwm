@@ -17,6 +17,8 @@ const canvas_zig = @import("canvas.zig");
 const draw = @import("draw.zig");
 const pointer = @import("pointer.zig");
 const presets = @import("presets.zig");
+const decoration = @import("lib").decoration;
+const tab_bar = @import("lib").tabs.tab_bar;
 
 pub const Scene = scene_zig.Scene;
 pub const Config = state_zig.Config;
@@ -336,6 +338,50 @@ test "render: the default scene draws the desktop, the windows, the bar and the 
     defer testing.allocator.free(json);
     try testing.expect(mem.indexOf(u8, json, "\"hex\":\"#d4d0c8\"") != null);
     try testing.expect(mem.indexOf(u8, json, "client") != null);
+}
+
+/// The rectangle of the first region of `c` with a hit of `kind` for the
+/// window `win`, and for the tab `tab` when given. null: none.
+fn hit_rect(c: *const canvas_zig.Canvas, kind: canvas_zig.Hit.Kind, win: u32, tab: ?usize) ?canvas_zig.Rect {
+    for (c.regions.items) |r| {
+        const h = r.hit orelse continue;
+        if (h.kind != kind or h.win != win) continue;
+        if (tab) |t| {
+            if (h.tab == null or h.tab.? != t) continue;
+        }
+        return r.rect;
+    }
+    return null;
+}
+
+test "tabs: an inactive tab has a dim face over the caption behind it, lighter under the pointer; the active tab the plain face (HW7)" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    var c = try pg.render(0);
+    // The window 0 of the default scene: a host window of the sandbox code
+    // (win-classic-light) with three tabs, the tab 2 active.
+    const win0 = pg.scene.windows.items[0];
+    try testing.expectEqual(@as(usize, 2), win0.tree.pane.tabs.active);
+    const caption = hit_rect(c, .titlebar, win0.id, null).?;
+    const tab0 = hit_rect(c, .tab, win0.id, 0).?;
+    const tab2 = hit_rect(c, .tab, win0.id, 2).?;
+    const light = pg.themes.get("win-classic-light");
+    const face = light.get("active_color_2").?;
+    // The caption of the focused window is the gradient from
+    // active_color_1 to active_gradient_color over the title bar; the face
+    // of the inactive tab is dim over its color at the center of the tab.
+    const behind = decoration.gradient(light.get("active_color_1").?, light.get("active_gradient_color").?, tab0.x + @divFloor(tab0.w, 2) - caption.x, caption.w);
+    const dim = tab_bar.dimmed(face, behind, tab_bar.dim_opacity_percent, tab_bar.dim_desaturate_percent);
+    try testing.expect(dim != face);
+    // Inside the top and the left edge of each tab: the dim face of the
+    // inactive tab, the plain face of the active tab.
+    try testing.expectEqual(dim, c.color_at(tab0.x + 2, tab0.y + 1));
+    try testing.expectEqual(face, c.color_at(tab2.x + 2, tab2.y + 1));
+    // The pointer on the inactive tab lightens its dim face.
+    try testing.expect(pg.demo("hover", "tab:0:0"));
+    c = try pg.render(0);
+    try testing.expectEqual(tab_bar.lighter(dim, tab_bar.hover_percent), c.color_at(tab0.x + 2, tab0.y + 1));
+    try testing.expectEqual(face, c.color_at(tab2.x + 2, tab2.y + 1));
 }
 
 /// A region of `c` at (`x`, `y`) has `text` in its label.
