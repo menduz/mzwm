@@ -409,6 +409,37 @@ test "panes: the row of a pane below the top row is at its top, or at its bottom
     try testing.expect(region_ending(c, "pane 1 › row") == null);
 }
 
+test "stacking: a floating window is above a maximized window, also when the maximized one has the focus (WS15)" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_scene(
+        \\{"windows": [
+        \\  {"title": "big", "app": "ghostty", "x": 0, "y": 23, "w": 1280, "h": 697, "maximized": true, "content": []},
+        \\  {"title": "dialog", "app": "keepassxc", "x": 400, "y": 300, "w": 300, "h": 200, "floating": true, "focused": true, "content": []}
+        \\]}
+    );
+    const big = pg.scene.windows.items[0];
+    const dialog = pg.scene.windows.items[1];
+    // The pointer in the dialog finds the dialog: it is above the maximized
+    // window, which the focus of the dialog put last in the scene.
+    var c = try pg.render(0);
+    try testing.expectEqual(dialog.id, c.hit_at(500, 400).?.hit.?.win);
+    try testing.expectEqual(big.id, c.hit_at(100, 100).?.hit.?.win);
+    // The focus of the maximized window raises it among the tiled windows
+    // only: the dialog stays above it.
+    pg.scene.focus_window(big);
+    try testing.expectEqual(big, pg.scene.windows.items[pg.scene.windows.items.len - 1]);
+    c = try pg.render(0);
+    try testing.expectEqual(dialog.id, c.hit_at(500, 400).?.hit.?.win);
+    // The fullscreen preset shows it: the floating dialog of the host above
+    // the maximized host window with the focus.
+    try pg.set_scene(preset("fullscreen").?);
+    c = try pg.render(0);
+    const floating = pg.scene.windows.items[1];
+    try testing.expect(floating.floating and !floating.focused and pg.scene.windows.items[0].maximized);
+    try testing.expectEqual(floating.id, c.hit_at(600, 400).?.hit.?.win);
+}
+
 test "pointer: a click selects a tab and focuses the window; a drag of a tab out of the bar detaches it" {
     var pg = try test_playground();
     defer pg.deinit();

@@ -229,7 +229,12 @@ pub fn render(ctx: *Ctx) !void {
     c.fill(0, 0, W, H, ctx.host.get("desktop_color") orelse 0x29272bff);
     c.end_surface();
 
-    for (ctx.sc.windows.items, 0..) |win, i| try draw_window(ctx, win, i);
+    // The tiled windows (a maximized window is one, WS8) in the order of
+    // the scene, then the floating windows above all of them (WS1, WS15):
+    // the focus raises a window within its layer only, as the place of a
+    // window below the layer marker does in kwm (context.render_windows).
+    for (ctx.sc.windows.items, 0..) |win, i| if (!win.floating) try draw_window(ctx, win, i);
+    for (ctx.sc.windows.items, 0..) |win, i| if (win.floating) try draw_window(ctx, win, i);
 
     var bar_h_logical: i32 = 0;
     if (ctx.cfg.bar_show) bar_h_logical = try draw_bar(ctx);

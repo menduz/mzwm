@@ -376,6 +376,10 @@ the mode again when the client changes its wish.
 **WS14. Close.** `close` asks the client to close the window; the client
 closes it.
 
+**WS15. Floating above maximized.** A maximized window (`WS8`) is a tiled
+window for the stacking of `WS1`: every floating window is above it, also
+while the maximized window has the focus. This refines `WS8`.
+
 ## 7. Layouts (LY)
 
 **LY1. The state of a tag.** Each output has a layout state for each of

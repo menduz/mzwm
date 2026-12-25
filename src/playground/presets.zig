@@ -109,6 +109,10 @@ pub const fullscreen_scene =
     \\        {"title": "htop", "app": "ghostty", "content": ["  PID USER   PRI  NI  VIRT   RES S CPU% MEM%   TIME+  Command", " 4120 usr     20   0  1.2G  210M S  2.0  1.3  0:42.11 ghostty"]},
     \\        {"title": "~/code/kwm — Zed", "app": "zed", "content": ["src/kwm/tab_bar.zig"]}
     \\      ]
+    \\    },
+    \\    {
+    \\      "title": "Unlock Database - KeePassXC", "app": "keepassxc", "x": 430, "y": 300, "w": 420, "h": 170, "floating": true,
+    \\      "content": ["A floating window of the host, above the", "maximized host window, also when that one", "has the focus (WS15)."]
     \\    }
     \\  ],
     \\  "notifications": [
