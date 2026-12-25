@@ -120,8 +120,8 @@
       "H07",
       "kwm",
       "src/wm/host.zig",
-      "if (focused_goes) self.focused = if (sibling) |s| Tree.first_pane(s) else Tree.first_pane(self.tree);",
-      "The focus after the focused pane goes"
+      "if (focused_goes) self.focused = next_focus orelse Tree.first_pane(self.tree);",
+      "The focus after the focused pane goes (next_focus is read before Tree.remove destroys the node of the sibling)"
     ],
     [
       "X01",

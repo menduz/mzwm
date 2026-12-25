@@ -1,12 +1,12 @@
 {
-  "because": "context.zig: the drop on a pane only for a tab taken out by the drag (from_pane), as the playground does; a window moved by its title bar or by the pointer binding has no target on a pane (HW18); the anchored decision moved to the guarded line",
+  "because": "host.remove reads the pane that takes the focus (next_focus: the first pane of the sibling) before Tree.remove, which destroys the node of the sibling when its content takes the place of the split; the old line read first_pane of that node after the removal, a use after free that crashed kwm on the detach of the last tab of a pane (2026-12-25). The decision of H07 is the same: the focus goes to the first pane of the sibling when the pane had it.",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "f6b78fe9055cdb0e029ee5b0df454ccec3b93d5e"
+    "kwm": "f92e1cd38cc429d7ddc0c6aa6fb9e0a5e83be6b9"
   },
   "files": {
     "kwm/src/lib/tabs/split_tree.zig": "549e8263a8ec16eeda4f1c81105d54754ec0052c94641dc60b9d0c6a34bbacd0",
-    "kwm/src/wm/host.zig": "daca7e895520695224bd8ea6f1d9b3f39b5bac4c532a160832a5d5c3391eb170",
+    "kwm/src/wm/host.zig": "1870fd2902a357872fd03762146e3bc6cb454fe4d57bfaa34df57a17487080a3",
     "kwm/src/wm/context.zig": "7f77ee354aca077ccc2466c5743173425cd988fa1043e67a5798a7091c642b73"
   },
   "claims": {

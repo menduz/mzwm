@@ -124,6 +124,8 @@ chord() {
   for ((i = $#; i >= 1; i--)); do input "key ${!i} up"; done
 }
 SUPER=125
+ALT=56
+DOWN=108
 M=50
 bar_height=23
 
@@ -291,6 +293,23 @@ else
 fi
 chord $SUPER $M
 expect_state w4 "maximized=0" "the host window is tiled again"
+
+# tab_detach of the only tab of a pane (HW6, HW19): the pane of w4 goes,
+# the sibling takes its place, and w4 gets a host window of its own. The
+# crash of 2026-12-25: host.remove read the first pane of the sibling after
+# Tree.remove had destroyed the node of the sibling (a use after free).
+goes=$(log_count "pane [0-9]+ goes")
+joins=$(log_count "joins as tab")
+chord $SUPER $ALT $DOWN
+expect_log_count "pane [0-9]+ goes, 1 panes" $((goes + 1)) "the pane of w4 goes with its detached tab"
+expect_log_count "joins as tab" $((joins + 1)) "w4 gets a host window of its own"
+expect_state w4 "tiled=1.*activated=1|activated=1.*tiled=1" "w4 shows in its own host window, with the focus"
+if grep -q "panic" "$work/river.log"; then
+  echo "FAIL: kwm panicked on the detach of the last tab of a pane"
+  failed=1
+else
+  echo "ok: kwm runs after the detach of the last tab of a pane"
+fi
 
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
   cp "$work/river.log" "$TEST_SCREENSHOT_DIR/river.log"

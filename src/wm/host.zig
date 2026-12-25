@@ -240,16 +240,19 @@ pub fn remove(self: *Self, window: *Window) ?*Window {
     if (pane.tabs.len() == 0) {
         // The sibling of the pane takes its place; the focus goes to the
         // first pane of the sibling when the pane had it. The pane goes
-        // with the removal: its id is read before.
+        // with the removal: its id is read before. The pane that gets the
+        // focus is read before too: Tree.remove destroys the node of the
+        // sibling when its content takes the place of the split (the panes
+        // keep their pointers, the nodes do not).
         const pane_id = pane.id;
-        const sibling = Tree.sibling(self.tree, pane_id);
+        const next_focus: ?*Pane = if (Tree.sibling(self.tree, pane_id)) |s| Tree.first_pane(s) else null;
         const focused_goes = self.focused == pane;
         if (!Tree.remove(ctx.gpa, self.tree, pane_id)) {
             self.destroy();
             return null;
         }
         log.debug("<{*}> pane {} goes, {} panes", .{ self, pane_id, self.pane_count() });
-        if (focused_goes) self.focused = if (sibling) |s| Tree.first_pane(s) else Tree.first_pane(self.tree);
+        if (focused_goes) self.focused = next_focus orelse Tree.first_pane(self.tree);
     }
     const next = self.active_window() orelse {
         self.destroy();
