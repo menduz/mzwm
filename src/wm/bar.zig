@@ -313,10 +313,9 @@ fn tray_rect_at(self: *const Self, x: i32) ?TrayRect {
 }
 
 
-/// True when the pointer at `surface_x` on `surface` is on an item of the
-/// tray of this bar.
-/// The window whose title the bar shows at `surface_x` of `surface`: a press
-/// there can move the window. null: not the title area, or no title.
+/// The window whose title the bar shows at `surface_x` of `surface` (the
+/// window of the bar, as draw_title): a press there can move the window.
+/// null: not the title area, or no title.
 pub fn title_window_at(self: *const Self, surface: *wl.Surface, surface_x: i32, surface_y: i32) ?*Window {
     if (self.hidden or surface != self.dynamic_component.wl_surface) return null;
     const area = ctx.cfg.bar.title orelse return null;
@@ -325,7 +324,7 @@ pub fn title_window_at(self: *const Self, surface: *wl.Surface, surface_x: i32, 
     if (splits.len < 3) return null;
     const x = utils.logical2physics(i32, surface_x, self.scale);
     if (x <= splits[1] or x > splits[2]) return null;
-    const window = ctx.focus_top_in(self.output, false) orelse return null;
+    const window = ctx.bar_window_in(self.output) orelse return null;
     if (!decoration.bar_shows_title(area.only_without_title_bar, window.host_title_bar())) return null;
     // The tabs of a host window: a press on a tab moves the window of the
     // tab.
@@ -339,6 +338,8 @@ pub fn title_window_at(self: *const Self, surface: *wl.Surface, surface_x: i32, 
 }
 
 
+/// True when the pointer at `surface_x` on `surface` is on an item of the
+/// tray of this bar.
 pub fn over_tray(self: *const Self, surface: *wl.Surface, surface_x: i32) bool {
     if (self.hidden or surface != self.dynamic_component.wl_surface) return false;
     return self.tray_rect_at(utils.logical2physics(i32, surface_x, self.scale)) != null;
@@ -1116,7 +1117,9 @@ fn render_dynamic_component(self: *Self) void {
 }
 
 
-/// The title of the focused window, from `start` to `end`. The widgets are
+/// The title of the window of the bar (context.bar_window_in: the maximized
+/// window, or the one that fills the output, also without the focus; else
+/// the focused window: BR8, BR12), from `start` to `end`. The widgets are
 /// at the right of `end`: the title stops there, and the gradient of a
 /// caption ends there, as in a title bar.
 fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
@@ -1124,8 +1127,9 @@ fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
     self.tabs_window = null;
     if (end <= start) return;
     const area = ctx.cfg.bar.title orelse return;
-    const window = ctx.focus_top_in(self.output, false) orelse return;
+    const window = ctx.bar_window_in(self.output) orelse return;
     if (!decoration.bar_shows_title(area.only_without_title_bar, window.host_title_bar())) return;
+    log.debug("<{*}> shows <{*}> in the title area", .{ self, window });
 
     // A host window without title bar (it fills the output, or it is
     // maximized): its tag and its tabs in place of the title. With panes,

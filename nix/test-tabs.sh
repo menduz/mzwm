@@ -316,6 +316,32 @@ chord $SUPER $M
 expect_log_count "toggle maximize: true" $((maximized + 1)) "the window is maximized again"
 expect_log_count "tabs of .* in the bar" $((bar_tabs + 1)) "the bar shows the tab after the change of the maximized state"
 
+# A floating window above the maximized host window takes the focus
+# (WS15): the bar keeps the tag and the tab of the host window in its
+# title area (BR12), not the title of the focused floating window. The
+# focus ends the maximized state (WS8); alone on the tag, the host window
+# still fills the output, thus it holds the title area. bar.draw_title
+# logs the window of the bar at each draw.
+window_ptr() {
+  grep -E "<window@[^>]+> app_id: $1\$" "$work/river.log" | tail -1 | sed -E 's/.*(<window@[^>]+>).*/\1/'
+}
+shown=$(log_count "in the title area")
+open dialog --fixed --decoration
+expect_state dialog "tiled=0.*activated=1|activated=1.*tiled=0" "a floating window on the host shows, with the focus"
+expect_state w2 "activated=0" "the host window has no focus"
+expect_log_count "toggle maximize: false" $((unmaximized + 2)) "the focus of the floating window ends the maximized state (WS8)"
+expect_log_count "in the title area" $((shown + 1)) "the bar drew its title area again"
+sleep 1
+last_shown=$(grep -E "shows <window@[^>]+> in the title area" "$work/river.log" | tail -1 | sed -E 's/.*shows (<window@[^>]+>) in the title area.*/\1/')
+if [ -n "$last_shown" ] && [ "$last_shown" = "$(window_ptr w2)" ]; then
+  echo "ok: the bar shows the host window that fills the output, not the focused floating window (BR12)"
+else
+  echo "FAIL: the bar shows '$last_shown', not the host window $(window_ptr w2) (BR12)"
+  failed=1
+fi
+close dialog
+expect_state w2 "activated=1" "the focus returns to the host window"
+
 # Floating windows are host windows too: a window that floats gets a host
 # window of its own (its tab bar stays), a new window joins only a host
 # window with its floating state, and a floating window dropped on the tab
@@ -323,9 +349,8 @@ expect_log_count "tabs of .* in the bar" $((bar_tabs + 1)) "the bar shows the ta
 # tab bar of a floating window is above its place (with the border around
 # it): a window that floats at the top goes down first, by the border of
 # the configuration and the tab bar (23), so the bar of kwm does not hide
-# its tab bar.
-chord $SUPER $M
-expect_log_count "toggle maximize: false" $((unmaximized + 2)) "the window is not maximized, for the floating steps"
+# its tab bar. The window is not maximized (the focus of the dialog ended
+# the state), for the floating steps.
 own=$(log_count "joins as tab 0 of 1")
 chord $SUPER $SHIFT $SPACE
 expect_state w2 "tiled=0" "the window floats"

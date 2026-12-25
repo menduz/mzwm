@@ -828,6 +828,17 @@ pub fn host_title_bar(self: *const Self) bool {
 }
 
 
+/// True when the bar shows this window in its title area also without the
+/// focus (BR12): it is maximized, or fills the output, so it has no title
+/// bar of its own. Refer to decoration.holds_bar and context.bar_window_in.
+pub fn holds_bar(self: *const Self) bool {
+    return decoration_zig.holds_bar(.{
+        .maximized = self.host_maximized(),
+        .fills_output = self.fills_output(),
+    });
+}
+
+
 /// True when the window has a title bar of its own: the title bar of its
 /// host window (or of the window alone), or the row of its pane in a host
 /// window with panes, also when that host window is maximized or fills the
@@ -1394,13 +1405,14 @@ fn render_sandbox_label(self: *Self) void {
 }
 
 
-/// The bar of `output` shows the title of this window: the window has the
-/// focus on the output, and the bar shows a title for it. Refer to
-/// bar.draw_title.
+/// The bar of `output` shows the title of this window: it is the window of
+/// the bar (the maximized window, or the one that fills the output, also
+/// without the focus; else the focused window: BR12), and the bar shows a
+/// title for it. Refer to bar.draw_title.
 fn bar_shows_title(self: *Self, output: *Output) bool {
     const area = ctx.cfg.bar.title orelse return false;
     if (output.bar.hidden) return false;
-    if (ctx.focus_top_in(output, false) != self) return false;
+    if (ctx.bar_window_in(output) != self) return false;
     return decoration_zig.bar_shows_title(area.only_without_title_bar, self.has_title_bar());
 }
 

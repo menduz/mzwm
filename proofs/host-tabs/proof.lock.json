@@ -1,15 +1,15 @@
 {
-  "because": "HW23 with the review of nix-config-da: context.prepare_remove_output remembers the former output in a first pass; the anchored lines of this model are unchanged.",
+  "because": "BR12 rebased on master 386917c (HW23, dim tabs): window.zig holds_bar and bar_shows_title through bar_window_in, context.zig bar_window_in; the anchored lines of this model are unchanged.",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "be32c65e783376c09c19b33296ccd83711a2a5c8"
+    "kwm": "53e8b964b4f774a69346f0afd45b70b1df0d334d"
   },
   "files": {
     "kwm/src/lib/tabs.zig": "311d44667e220f8a57429deaf7a5817f523fab8d1fc9011ba7ff9e34511c985b",
     "kwm/src/wm/host.zig": "3ad26d5824df4d808ec285d45f11667c8e6e0546eb2d661846338cdda733d0f4",
-    "kwm/src/wm/window.zig": "dcfd4f23904fe39116017262f8d5e57cea8ae92d78468078a02ebc4bd3fb2e88",
+    "kwm/src/wm/window.zig": "70681988537106dbd1688f585832f02c1ed9d74b46e4e5488a39965e2320dc9a",
     "kwm/src/wm/seat.zig": "64f2b5377b82884ca58f3a0d8c7444d9e8bd0a28f4596a4d378fe83484986b78",
-    "kwm/src/wm/context.zig": "42859243f51394b97a822cbad0cf7d31098e7fd30efb901e8a60fe3b475cecc9"
+    "kwm/src/wm/context.zig": "0c6a282982999745c73397765c5e3377ee918dd39d7c4b0a56081c017e7eaccb"
   },
   "claims": {
     "C01": {

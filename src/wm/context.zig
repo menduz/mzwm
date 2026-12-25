@@ -25,6 +25,7 @@ const types = @import("types.zig");
 const drag_zig = @import("lib").window.drag;
 const nmaster_zig = @import("lib").layout.nmaster;
 const present = @import("lib").present;
+const decoration = @import("lib").decoration;
 const Seat = @import("seat.zig");
 const Output = @import("output.zig");
 const Window = @import("window.zig");
@@ -734,6 +735,31 @@ pub fn focus_top_in(self: *Self, output: *Output, skip_floating: bool) ?*Window 
     }
     return null;
 }
+
+
+/// The window that the title area of the bar of `output` shows (BR12): the
+/// maximized window, or the one that fills the output, on the shown tags of
+/// `output` (of several, the last focused one); else the focused window of
+/// the output (`focus_top_in`). Refer to decoration.bar_window.
+pub fn bar_window_in(self: *Self, output: *Output) ?*Window {
+    var it: VisibleInFocusOrder = .{ .it = self.focus_stack.safeIterator(.forward), .output = output };
+    return decoration.bar_window(*Window, &it, Window.holds_bar);
+}
+
+
+/// The windows visible on an output, in the order of the focus stack: the
+/// focused window first.
+const VisibleInFocusOrder = struct {
+    it: wl.list.Head(Window, .flink).SafeIterator(.forward),
+    output: *Output,
+
+    pub fn next(self: *VisibleInFocusOrder) ?*Window {
+        while (self.it.next()) |window| {
+            if (window.is_visible_in(self.output)) return window;
+        }
+        return null;
+    }
+};
 
 
 pub fn focused_before(self: *Self, window: *Window, skip_floating: bool) ?*Window {
