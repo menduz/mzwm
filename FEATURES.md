@@ -1003,25 +1003,21 @@ apply to the tabs of each pane.
 
 **HW15. The places of the panes.** The panes divide the
 place of the host window: the first node of a split gets round(ratio ×
-(size − 4)) px, and a band of 4 px between the two sides is an etched
-line (one pixel of shadow, then one of highlight) with one pixel of the
-face on each side; between two panes of the top row the band goes up
-through the title bar with the same look; each side keeps at least 40
-px. The pointer on a band is a sizing pointer, and a drag of the band
-changes the ratio within these limits.
+(size − 4)) px, and a band of 4 px lies between the two sides; between
+two panes of the top row the band goes up through the title bar; each
+side keeps at least 40 px. The pointer on a band is a sizing pointer, and
+a drag of the band changes the ratio within these limits.
 
 **HW16. The rows of tabs of the panes.** The title bar of
 the host window holds a row for each pane of the top row of the tree, over
 the width of the pane, with the tag of the sandbox in the first row; the
 bands go up through the title bar (`HW15`). A pane below the top row has
 its row inside its place, at its top; with `split_tabs = bottom` of the
-playground only, at its bottom, below the client, upside down: the bottom
-edge of the page (the shadow) in its first row, the caption below it, the
-tabs hanging from the edge with the shadow and the frame at their bottom,
-and the active tab one pixel lower than the others. A row shows the tabs
-of its pane, also one tab (`HW7`). Every pane keeps its row, with or
-without the focus. The row of a pane is the title bar of its active tab:
-a press on a tab of it moves or takes out that tab (`HW9`).
+playground only, at its bottom, below the client, with the tabs upside
+down. A row shows the tabs of its pane, also one tab (`HW7`). Every pane
+keeps its row, with or without the focus. The row of a pane is the title
+bar of its active tab: a press on a tab of it moves or takes out that tab
+(`HW9`).
 
 **HW17. The focus of the panes.** One pane of a host window
 has the focus; the focused window of kwm is the active tab of that pane,
