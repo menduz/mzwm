@@ -674,6 +674,12 @@ desynchronized subsurface: a change shows at once, without a manage
 sequence (`FD2`). The tags and the background change in a render
 sequence.
 
+**BR12. The window of the title area.** A maximized window, or one that
+fills the output (`DC1`), on the shown tags of the output holds the title
+area, also while another window has the focus (a floating window above
+it, `WS15`); of several, the one that had the focus last. Without one,
+the area shows the focused window (`BR8`). This refines `BR8`.
+
 ## 13. Tooltips (TT)
 
 **TT1. One tooltip.** kwm has one tooltip for all outputs: a layer surface
@@ -982,10 +988,10 @@ show.
 
 **HW12. A host window without a title bar.** [spec] A maximized host
 window, or one that fills the output, has no title bar (`DC1`): the title
-area of the bar (`BR8`) shows the tag and the tabs in the look of `HW7`,
-also with one tab; the bar is as
-tall as a tab bar (23 px; the floor of `BR1` stays). A click on a tab
-there focuses it; the close button of the active tab closes it.
+area of the bar (`BR8`, `BR12`) shows the tag and the tabs in the look of
+`HW7`, also with one tab; the bar is as tall as a tab bar (23 px; the floor
+of `BR1` stays). A click on a tab there focuses it; the close button of the
+active tab closes it.
 
 **HW13. Without tabs.** With `tabs.enabled = false`, no window has a host
 window: each window has the title bar of `DC2`, and the bar has no
