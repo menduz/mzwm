@@ -306,6 +306,12 @@ test "render: the default scene draws the desktop, the windows, the bar and the 
     try testing.expectEqual(@as(u32, 0xffffffff), c.color_at(1279, 0));
     // A window: the client at (24, 64) has the window color.
     try testing.expectEqual(@as(u32, 0xd4d0c8ff), c.color_at(30, 70));
+    // The title bar of the first window, a tab bar of 23 px above its
+    // client, has the caption gradient of the focused window of the theme
+    // of the sandbox (win-classic-light here): active_color_1 at its left
+    // end, not the desktop through the row.
+    const light = pg.themes.get("win-classic-light");
+    try testing.expectEqual(light.get("active_color_1").?, c.color_at(24, 41));
     // The regions name the parts: the title bar of the first window above
     // its client, with a tab bar (three tabs).
     var parts: std.ArrayListUnmanaged(*const canvas_zig.Region) = .empty;
@@ -394,6 +400,11 @@ test "panes: the row of a pane below the top row is at its top, or at its bottom
     try testing.expectEqual(row.rect.y + row.rect.h - 3, tab.?.y + tab.?.h);
     try testing.expect(try has_region_at(c, row.rect.x + 2, row.rect.y, "bottom edge of the page"));
     try testing.expect(!try has_region_at(c, row.rect.x + 2, row.rect.y, "top edge of the page"));
+    // The caption is below the edge, down to the last row of the row, in
+    // the inactive colors (the pane has no focus): the gradient starts at
+    // the left end of the row.
+    const light = pg.themes.get("win-classic-light");
+    try testing.expectEqual(light.get("inactive_color_1").?, c.color_at(row.rect.x, row.rect.y + row.rect.h - 1));
     // The pane 1 is in the top row: its row stays in the title bar.
     try testing.expect(region_ending(c, "pane 1 › row") == null);
 }
