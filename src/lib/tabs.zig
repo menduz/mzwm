@@ -6,11 +6,13 @@
 //!
 //! A host window is the window of a cgroup: the windows of one sandbox on
 //! the same tags of an output share it, as the tabs of a browser; only the
-//! active tab shows, in the place of the host window. A host window is tiled
-//! or floating with all its tabs (a floating window keeps the tab bar and
-//! its drops). A window with its own decorations and a window with a
-//! sandbox warning are not in a host window (a fullscreen tab stays one:
-//! river shows it above everything). A new window joins the host window of
+//! active tab shows, in the place of the host window. The windows of the
+//! host (in no sandbox slice, with no security context) share host windows
+//! the same way, with the key `host_key`, apart from every sandbox (HW1). A
+//! host window is tiled or floating with all its tabs (a floating window
+//! keeps the tab bar and its drops). A window with its own decorations and
+//! a window with a sandbox warning are not in a host window (a fullscreen
+//! tab stays one: river shows it above everything). A new window joins the host window of
 //! its sandbox that had the focus last, with its floating state; a window
 //! that the user takes out of a host window (a drag, tab_detach, or a change
 //! of its floating state) gets a host window of its own, and joins another
@@ -24,6 +26,7 @@ const testing = std.testing;
 const mem = std.mem;
 
 const Button = @import("types.zig").Button;
+const sandbox = @import("sandbox.zig");
 
 /// The geometry and the pixels of the tab bar, and its row of tabs.
 pub const tab_bar = @import("tabs/tab_bar.zig");
@@ -38,19 +41,30 @@ pub const Candidate = struct {
     /// The window is in a sandbox (not on the host), and the cgroup and the
     /// security context agree.
     sandbox: bool,
+    /// The window runs on the host: its cgroup is in no sandbox slice, and
+    /// it has no security context (sandbox.verify). A window whose sandbox
+    /// kwm has not read yet is neither.
+    on_host: bool,
     warning: bool,
 };
 
 
+/// The key of the host windows of the windows of the host (HW1): the name
+/// "host", which no sandbox has.
+pub const host_key = sandbox.host_name;
+
+
 /// True when the window is in a host window: as a tab of the host window of
-/// its sandbox, or alone in a host window of its own. Tiled or floating.
+/// its sandbox, or of the host, or alone in a host window of its own. Tiled
+/// or floating.
 pub fn hosted(c: Candidate) bool {
-    return c.ssd and c.sandbox and !c.warning;
+    return c.ssd and (c.sandbox or c.on_host) and !c.warning;
 }
 
 
 /// True when a tab can go from the host window with the key `from` into
-/// the host window with the key `to`: the same cgroup.
+/// the host window with the key `to`: the same cgroup (the name of the
+/// sandbox, or `host_key`).
 pub fn can_merge(from: []const u8, to: []const u8) bool {
     return mem.eql(u8, from, to);
 }
@@ -236,7 +250,7 @@ pub fn Tabs(comptime T: type) type {
 
 
 test "hosted: a window of a sandbox with server side decorations" {
-    const window: Candidate = .{ .ssd = true, .sandbox = true, .warning = false };
+    const window: Candidate = .{ .ssd = true, .sandbox = true, .on_host = false, .warning = false };
     try testing.expect(hosted(window));
     var w = window;
     w.ssd = false;
@@ -249,10 +263,30 @@ test "hosted: a window of a sandbox with server side decorations" {
     try testing.expect(!hosted(w));
 }
 
-test "can_merge: the same cgroup only" {
+test "hosted: a window of the host, as a window of a sandbox" {
+    const window: Candidate = .{ .ssd = true, .sandbox = false, .on_host = true, .warning = false };
+    try testing.expect(hosted(window));
+    var w = window;
+    w.ssd = false;
+    try testing.expect(!hosted(w));
+    // The cgroup says the host and the security context a sandbox: a
+    // warning (the candidate of window.zig then has on_host false too).
+    w = window;
+    w.warning = true;
+    try testing.expect(!hosted(w));
+    // kwm has not read the sandbox of the window yet.
+    w = window;
+    w.on_host = false;
+    try testing.expect(!hosted(w));
+}
+
+test "can_merge: the same cgroup only; the host is apart from every sandbox" {
     try testing.expect(can_merge("code", "code"));
     try testing.expect(!can_merge("code", "web"));
     try testing.expect(!can_merge("code", ""));
+    try testing.expect(can_merge(host_key, host_key));
+    try testing.expect(!can_merge(host_key, "code"));
+    try testing.expect(!can_merge("code", host_key));
 }
 
 test "active_after_removal: the tabs around the removed one" {

@@ -1,5 +1,5 @@
 {
-  "scope": "The visibility of a window of kwm (is_visible_in and shows_in_host of src/wm/window.zig) with the rules that put a window in a host window (tabs.hosted) and the two rules of FEATURES.md HW1 and HW11 that the code does not have yet: a sticky window is never in a host window, and a swallowed window leaves its host window (the swallower takes its tab, in its place; the end of the swallow puts it back after the swallower). The join of a new window (proofs/host-tabs), the order of the focus stack, the outputs, the floating state and the geometry are left out.",
+  "scope": "The visibility of a window of kwm (is_visible_in and shows_in_host of src/wm/window.zig) with the rules that put a window in a host window (tabs.hosted: a window of a sandbox, or a window of the host, HW1) and the two rules of FEATURES.md HW1 and HW11 that the code does not have yet: a sticky window is never in a host window, and a swallowed window leaves its host window (the swallower takes its tab, in its place; the end of the swallow puts it back after the swallower). The join of a new window (proofs/host-tabs), the order of the focus stack, the outputs, the floating state and the geometry are left out.",
   "roots": {
     "kwm": "../.."
   },
@@ -16,7 +16,7 @@
       "kwm",
       "src/lib/tabs.zig",
       "pub const Candidate = struct {",
-      "The values that hosted reads; the repair of F01 adds sticky"
+      "The values that hosted reads: sandbox, on_host; the repair of F01 adds sticky"
     ],
     [
       "W01",
@@ -77,7 +77,7 @@
         "T02",
         "W03"
       ],
-      "says": "With the repaired policy, a window is in a host window exactly when it has server side decorations, is in a sandbox, has no warning and is not sticky (HW1)."
+      "says": "With the repaired policy, a window is in a host window exactly when it has server side decorations, is in a sandbox or on the host, has no warning and is not sticky (HW1)."
     },
     {
       "id": "C02",
@@ -216,6 +216,33 @@
         "W07"
       ],
       "says": "With the repaired policy, a sticky window that stops being sticky gets a host window of its own, with its tags and its one tab active, and it shows (HW11)."
+    },
+    {
+      "id": "C18",
+      "theorem": "Claims.host_as_sandbox",
+      "anchors": [
+        "T01",
+        "T02",
+        "W03"
+      ],
+      "says": "A window of the host is in a host window exactly when a window of a sandbox with the same decorations, warning and sticky state is (HW1)."
+    },
+    {
+      "id": "C19",
+      "theorem": "Claims.host_hosted",
+      "anchors": [
+        "T01",
+        "W03"
+      ],
+      "says": "A window of the host with server side decorations, no warning and not sticky is in a host window (HW1)."
+    },
+    {
+      "id": "C20",
+      "theorem": "Claims.no_sandbox_no_host",
+      "anchors": [
+        "T01"
+      ],
+      "says": "A window that is in no sandbox and not on the host (a window whose sandbox kwm has not read yet) is in no host window (HW1)."
     }
   ],
   "findings": [
@@ -276,8 +303,20 @@
     {
       "why": "the repair of F01 lands without a review of the model: Shipped.v changes, and shipped_policy and the counterexamples must change with it",
       "in": "kwm:src/lib/tabs.zig",
-      "find": "return c.ssd and c.sandbox and !c.warning;",
-      "replace": "return c.ssd and c.sandbox and !c.warning and !c.sticky;"
+      "find": "return c.ssd and (c.sandbox or c.on_host) and !c.warning;",
+      "replace": "return c.ssd and (c.sandbox or c.on_host) and !c.warning and !c.sticky;"
+    },
+    {
+      "why": "the windows of the host are in no host window, as before HW1 had the host",
+      "in": "Model.v",
+      "find": "(sandbox w || on_host w)",
+      "replace": "sandbox w"
+    },
+    {
+      "why": "only the windows of the host are in host windows",
+      "in": "Model.v",
+      "find": "(sandbox w || on_host w)",
+      "replace": "on_host w"
     },
     {
       "why": "hosted ignores the sticky state under every policy",
@@ -307,6 +346,6 @@
     "Equivalent mutants of the model: the default of nth in active_item, the fallback 0 of the active index in leave_host (the host window goes when its last tab leaves), and <=? for =? in active_after_removal at the values its callers give."
   ],
   "budget": {
-    "lines": 460
+    "lines": 490
   }
 }

@@ -10,6 +10,7 @@ pub fn get(name: []const u8) ?[]const u8 {
     if (std.mem.eql(u8, name, "fullscreen")) return fullscreen_scene;
     if (std.mem.eql(u8, name, "splits")) return splits_scene;
     if (std.mem.eql(u8, name, "splits-fullscreen")) return splits_fullscreen_scene;
+    if (std.mem.eql(u8, name, "host")) return host_scene;
     return null;
 }
 
@@ -202,5 +203,47 @@ pub const splits_fullscreen_scene =
     \\    }
     \\  ],
     \\  "notifications": []
+    \\}
+;
+
+
+/// The host windows of the windows of the host (HW1): one with three tabs,
+/// with the focus, one with one tab, and a host window of the sandbox code
+/// apart from them; the tag of the windows of the host reads "host" on a
+/// neutral color of the theme (HW7).
+pub const host_scene =
+    \\{
+    \\  "windows": [
+    \\    {
+    \\      "x": 24, "y": 64, "w": 560, "h": 330, "focused": true, "active": 1,
+    \\      "tabs": [
+    \\        {"title": "Unlock Database - KeePassXC", "app": "keepassxc", "content": ["A window of the host: in no sandbox."]},
+    \\        {
+    \\          "title": "Home — Files", "app": "nautilus",
+    \\          "content": [
+    \\            "The windows of the host share host windows too (HW1):",
+    \\            "a tab each, and the tag reads host on a neutral color",
+    \\            "of the theme (HW7), not on a sandbox color.",
+    \\            "",
+    \\            "A tab of a sandbox cannot come here, and these tabs",
+    \\            "cannot go into the tab bar of a sandbox."
+    \\          ]
+    \\        },
+    \\        {"title": "Settings", "app": "gnome-control-center", "content": []}
+    \\      ]
+    \\    },
+    \\    {
+    \\      "x": 24, "y": 436, "w": 560, "h": 240,
+    \\      "tabs": [{"title": "Terminal", "app": "ghostty", "content": ["Another host window of the host, without the focus:", "the tag is dim."]}]
+    \\    },
+    \\    {
+    \\      "x": 612, "y": 64, "w": 230, "h": 200, "sandbox": true,
+    \\      "tabs": [{"title": "Workspace ~/code/kwm", "app": "ghostty", "content": ["A host window of the", "sandbox code: apart", "from the host."]}]
+    \\    },
+    \\    {
+    \\      "title": "(client side decorations)", "app": "gtk", "x": 612, "y": 302, "w": 230, "h": 160, "decorations": "csd",
+    \\      "content": ["A window of the host with", "its own decorations: in no", "host window (HW1)."]
+    \\    }
+    \\  ]
     \\}
 ;

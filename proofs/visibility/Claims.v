@@ -4,13 +4,38 @@ Import ListNotations.
 From Visibility Require Import Model.
 
 (* HW1: a window is in a host window exactly when it has server side
-   decorations, is in a sandbox, has no warning and is not sticky. *)
+   decorations, is in a sandbox or on the host, has no warning and is not
+   sticky. *)
 Theorem hosted_iff : forall w,
   hosted repaired w = true <->
-  ssd w = true /\ sandbox w = true /\ warning w = false /\ sticky w = false.
+  ssd w = true /\ (sandbox w = true \/ on_host w = true) /\ warning w = false /\ sticky w = false.
 Proof.
-  intros [t s sw d b wa]; unfold hosted, repaired; simpl.
-  rewrite !andb_true_iff, !negb_true_iff. tauto.
+  intros [t s sw d b oh wa]; unfold hosted, repaired; simpl.
+  rewrite !andb_true_iff, orb_true_iff, !negb_true_iff. tauto.
+Qed.
+
+(* HW1: a window of the host is in a host window exactly when a window of a
+   sandbox with the same other attributes is. *)
+Theorem host_as_sandbox : forall t s sw d wa,
+  hosted repaired (Win t s sw d false true wa) = hosted repaired (Win t s sw d true false wa).
+Proof. reflexivity. Qed.
+
+(* HW1: a window of the host with server side decorations, no warning and
+   not sticky is in a host window; without the host, a window in no
+   sandbox is in none. *)
+Theorem host_hosted : forall w,
+  ssd w = true -> on_host w = true -> warning w = false -> sticky w = false ->
+  hosted repaired w = true.
+Proof.
+  intros [t s sw d b oh wa] H1 H2 H3 H4; simpl in *; subst.
+  unfold hosted, repaired; simpl. now rewrite orb_true_r.
+Qed.
+
+Theorem no_sandbox_no_host : forall w,
+  sandbox w = false -> on_host w = false -> hosted repaired w = false.
+Proof.
+  intros [t s sw d b oh wa] H1 H2; simpl in *; subst.
+  unfold hosted, repaired; simpl. now rewrite andb_false_r.
 Qed.
 
 Lemma update_same : forall A w f, update A w f w = f (A w).

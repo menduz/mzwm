@@ -7,13 +7,16 @@
 From Stdlib Require Import Arith.PeanoNat Bool List Lia.
 Import ListNotations.
 
-(* tabs.Candidate and tabs.hosted: is a window in a host window. Tiled or
+(* tabs.Candidate and tabs.hosted: is a window in a host window: a window
+   of a verified sandbox, or a window of the host (on_host: its cgroup is
+   in no sandbox slice and it has no security context), HW1. Tiled or
    floating: the floating state is not in the model (proof.json,
    "uncovered"). *)
-Record candidate := Candidate { ssd : bool; sandbox : bool; warning : bool }.
-Definition hosted (c : candidate) : bool := ssd c && sandbox c && negb (warning c).
+Record candidate := Candidate { ssd : bool; sandbox : bool; on_host : bool; warning : bool }.
+Definition hosted (c : candidate) : bool := ssd c && (sandbox c || on_host c) && negb (warning c).
 
-(* tabs.can_merge: the keys are the names of the sandboxes. *)
+(* tabs.can_merge: the keys are the names of the sandboxes, and the key
+   "host" of the windows of the host (tabs.host_key), which no sandbox has. *)
 Definition can_merge (from to : nat) : bool := from =? to.
 
 (* tabs.active_after_removal: the active tab after the removal of the tab

@@ -1,5 +1,5 @@
 {
-  "scope": "The tabs of the host windows of kwm (src/lib/tabs.zig, applied in src/wm/host.zig): which windows share a host window (a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, that a window is in at most one host window, that a host window moved by the pointer (its tag, the empty part of its tab bar, the pointer binding, or the title area of the bar while it shows its tabs) floats, is tiled and merges with all its tabs (HW21, HW22), and that a tab moved alone leaves it. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out. A change of the tags or of the output of a tab moves its host window with all its tabs (HW23).",
+  "scope": "The tabs of the host windows of kwm (src/lib/tabs.zig, applied in src/wm/host.zig): which windows share a host window (the windows of a sandbox, and the windows of the host as those of one sandbox, apart from every sandbox, HW1; a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, that a window is in at most one host window, that a host window moved by the pointer (its tag, the empty part of its tab bar, the pointer binding, or the title area of the bar while it shows its tabs) floats, is tiled and merges with all its tabs (HW21, HW22), and that a tab moved alone leaves it. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out. A change of the tags or of the output of a tab moves its host window with all its tabs (HW23).",
   "roots": {
     "kwm": "../.."
   },
@@ -216,7 +216,7 @@
         "T01",
         "W02"
       ],
-      "says": "A window is in a host window exactly when it has server side decorations, is in a sandbox and has no sandbox warning; tiled or floating."
+      "says": "A window is in a host window exactly when it has server side decorations, is in a sandbox or on the host, and has no sandbox warning; tiled or floating (HW1)."
     },
     {
       "id": "C02",
@@ -224,7 +224,7 @@
       "anchors": [
         "T02"
       ],
-      "says": "A tab goes into a host window exactly when the two have the same cgroup."
+      "says": "A tab goes into a host window exactly when the two have the same cgroup: the name of a sandbox, or the host (HW1)."
     },
     {
       "id": "C03",
@@ -624,6 +624,15 @@
         "W01"
       ],
       "says": "A host window of two tabs on new tags next to a host window of its sandbox there: both tabs take the tags, the active tab stays active, and the two host windows stay apart; the code before HW23 made the tab leave and join (HW23)."
+    },
+    {
+      "id": "C50",
+      "theorem": "Claims.hosted_host_as_sandbox",
+      "anchors": [
+        "T01",
+        "W02"
+      ],
+      "says": "A window of the host is in a host window exactly when a window of a sandbox with the same decorations and warning is (HW1)."
     }
   ],
   "findings": [
@@ -658,6 +667,12 @@
   ],
   "checks": [],
   "mutants": [
+    {
+      "why": "the windows of the host are in no host window, as before HW1 had the host",
+      "in": "Model.v",
+      "find": "(sandbox c || on_host c)",
+      "replace": "sandbox c"
+    },
     {
       "why": "find_for stops looking at the tags: the policy of F01 comes back",
       "in": "kwm:src/wm/host.zig",

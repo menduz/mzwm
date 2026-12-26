@@ -3,14 +3,21 @@ From Stdlib Require Import Arith.PeanoNat Bool List Lia Permutation.
 Import ListNotations.
 From HostTabs Require Import Model.
 
-(* tabs.hosted: a window with server side decorations in a sandbox, without
-   a warning, tiled or floating, and no other window. *)
+(* tabs.hosted: a window with server side decorations in a sandbox or on
+   the host, without a warning, tiled or floating, and no other window
+   (HW1). *)
 Theorem hosted_iff : forall c,
-  hosted c = true <-> ssd c = true /\ sandbox c = true /\ warning c = false.
+  hosted c = true <-> ssd c = true /\ (sandbox c = true \/ on_host c = true) /\ warning c = false.
 Proof.
-  intros [s b w]; unfold hosted; simpl.
-  rewrite !andb_true_iff, negb_true_iff. tauto.
+  intros [s b oh w]; unfold hosted; simpl.
+  rewrite !andb_true_iff, orb_true_iff, negb_true_iff. tauto.
 Qed.
+
+(* HW1: a window of the host is in a host window exactly when a window of a
+   sandbox with the same decorations and warning is. *)
+Theorem hosted_host_as_sandbox : forall s w,
+  hosted (Candidate s false true w) = hosted (Candidate s true false w).
+Proof. reflexivity. Qed.
 
 Theorem can_merge_iff : forall a b, can_merge a b = true <-> a = b.
 Proof. intros; unfold can_merge; apply Nat.eqb_eq. Qed.

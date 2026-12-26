@@ -51,6 +51,7 @@ const tooltip_place = @import("lib").bar.tooltip_place;
 const tooltip_line = @import("lib").bar.tooltip_line;
 const theme = @import("theme.zig");
 const sandbox_info = @import("sandbox_info.zig");
+const sandbox = @import("sandbox.zig");
 const script = @import("widgets/script.zig");
 const Window = @import("window.zig");
 const Seat = @import("seat.zig");
@@ -378,6 +379,8 @@ fn show_later(_: *Context) void {
 /// loop reads the output (handle_ps_fd).
 fn start_ps(ptr: *Window) void {
     const window = find_window(ptr) orelse return;
+    // A window of the host has no sandbox: nothing to list.
+    if (window.sandbox_host) return;
     // The tooltip of a window with a warning shows the sandbox of the cgroup.
     const name = (if (window.sandbox_warning != null) window.sandbox_cgroup_name else window.sandbox_name) orelse return;
     var arena: std.heap.ArenaAllocator = .init(ctx.gpa);
@@ -476,6 +479,8 @@ pub fn render() void {
             else "",
         .sandbox => |s| blk: {
             const window = find_window(s.window) orelse return hide();
+            // The tag "host" of a host window of the host (HW7).
+            if (window.sandbox_host) break :blk sandbox.host_tooltip;
             const name = window.sandbox_name orelse return hide();
             write_sandbox(&sandbox_text.writer, window, name, s.seat.alt) catch |err| {
                 log.err("sandbox tooltip failed: {}", .{ err });

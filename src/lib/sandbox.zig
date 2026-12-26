@@ -57,6 +57,17 @@ const testing = std.testing;
 /// The color of a sandbox without a valid color in `config_path`.
 pub const default_color: u32 = 0xc01c28ff;
 
+/// The name of the host: the `Info.name` of a process in no sandbox slice,
+/// the block of `config_path` with its color, and the key of the host
+/// windows of the windows of the host (tabs.host_key). No sandbox has this
+/// name.
+pub const host_name = "host";
+
+/// The tooltip of the tag "host" of a host window of the windows of the
+/// host (tabs/tab_row.zig, FEATURES.md HW7): the window runs in no
+/// sandbox, so it has no capabilities and no `sandbox ps`.
+pub const host_tooltip = "host\n\nThis window runs on the host, in no sandbox.";
+
 /// The configuration of the sandboxes, from the NixOS module of the sandbox
 /// launcher:
 ///
@@ -122,8 +133,8 @@ pub fn resolve(allocator: mem.Allocator, cgroup: []const u8, json: ?[]const u8) 
         return info;
     }
 
-    var info: Info = .{ .name = "host", .color = default_color, .host = true };
-    if (parse_config(allocator, json orelse return null, "host")) |host| {
+    var info: Info = .{ .name = host_name, .color = default_color, .host = true };
+    if (parse_config(allocator, json orelse return null, host_name)) |host| {
         info.color = color_of(host);
     }
     return info;
@@ -305,7 +316,7 @@ pub fn parse_config(allocator: mem.Allocator, json: []const u8, name: []const u8
     const config = std.json.parseFromSliceLeaky(Config, allocator, json, .{
         .ignore_unknown_fields = true,
     }) catch return null;
-    if (mem.eql(u8, name, "host")) return config.host;
+    if (mem.eql(u8, name, host_name)) return config.host;
     return config.environments.map.get(name);
 }
 

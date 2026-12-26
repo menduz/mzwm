@@ -31,6 +31,18 @@ TEST_NAME=drag
 TEST_KWM_CONFIG=$(sed 's/\.outline = 0xf29718ff,/.outline = 0x00ff00ff,/' "$TEST_DEFAULT_CONFIG")
 grep -q '\.outline = 0x00ff00ff,' <<<"$TEST_KWM_CONFIG"
 
+# No host windows in this test (HW13): with tabs, the windows of the host
+# are host windows with a tab bar of 23 px (HW1, HW7); this test is about
+# the title bar of a window (DC2).
+TEST_KWM_CONFIG=$(python3 - "$TEST_KWM_CONFIG" <<'PY'
+import sys
+text = sys.argv[1]
+tabs = ".tabs = .{\n        .enabled = true,"
+assert text.count(tabs) == 1
+print(text.replace(tabs, tabs.replace("true", "false")), end="")
+PY
+)
+
 # shellcheck source=test-lib.sh
 source "$TEST_LIB"
 

@@ -9,6 +9,11 @@
 # the security context of the sandbox "work" (test-security-context.py): the
 # cgroup does not agree, and the window shows the red warning "!!! work".
 #
+# With server side decorations, a window on the host is a tab of a host
+# window of the host, with the tag "host" (FEATURES.md HW1, HW7), and a
+# window with the warning is in no host window: it has the title bar of a
+# window.
+#
 # A river without the protocol river_window_security_context_v1 gives no
 # security contexts to kwm: then the window "work" shows no name, and the
 # test checks that. Run the test with a river that has the protocol:
@@ -25,6 +30,19 @@ TEST_NAME=sandbox-verify
 
 # shellcheck source=test-lib.sh
 source "$TEST_LIB"
+
+# expect_log <regex> <description>: the log of kwm has a line that matches.
+expect_log() {
+  for _ in $(seq 50); do
+    if grep -qE "$1" "$work/river.log"; then
+      echo "ok: $2"
+      return
+    fi
+    sleep 0.1
+  done
+  echo "FAIL: $2 (no '$1' in the log)"
+  failed=1
+}
 
 # red <png>: the number of pixels in the warning color, #ff0000.
 red() {
@@ -95,12 +113,31 @@ else
   fi
 fi
 
-# Only the window of the security context has a warning.
+# With server side decorations: a window on the host is a tab of a host
+# window of the host (HW1), with the tag "host" (HW7); a window with the
+# warning is in no host window: no tab bar names it.
+WAYLAND_DISPLAY=$work/work.sock open warned --decoration
+expect_state warned " decoration=server " "the second window of the security context has server side decorations"
+open plain --decoration
+expect_state plain " decoration=server " "the window on the host has server side decorations"
+expect_log "tag \(host\) at" "the tab bar of the window on the host has the tag host"
+expect_log "tab [0-9]+ \(plain\) at" "the window on the host is a tab of a host window"
+if [ "$has_protocol" -eq 1 ]; then
+  sleep 1
+  if grep -qE "tab [0-9]+ \(warned\) at" "$work/river.log"; then
+    echo "FAIL: the window with the warning is a tab of a host window"
+    failed=1
+  else
+    echo "ok: the window with the warning is in no host window"
+  fi
+fi
+
+# Only the two windows of the security context have a warning.
 warnings=$(grep -c 'kwm cannot verify the sandbox of this window' "$work/river.log" || true)
-if [ "$warnings" -eq "$has_protocol" ]; then
-  echo "ok: $warnings warning in the log"
+if [ "$warnings" -eq $((2 * has_protocol)) ]; then
+  echo "ok: $warnings warnings in the log"
 else
-  echo "FAIL: $warnings warnings in the log, expected $has_protocol"
+  echo "FAIL: $warnings warnings in the log, expected $((2 * has_protocol))"
   failed=1
 fi
 

@@ -49,7 +49,21 @@ pub const Sandbox = struct {
     name: []const u8,
     color: u32,
     warning: bool = false,
+    /// The window runs on the host (HW1): the tag reads `name` ("host") on
+    /// a neutral color of the theme, the shadow of the bevel of the row,
+    /// not on `color` (HW7). Refer to `tag_color`.
+    host: bool = false,
 };
+
+
+/// The color of the tag of `s` on a row with `bevel`: the color of the
+/// sandbox, or the shadow of the bevel for the host, a gray of the theme
+/// that no sandbox has; dim when the row does not have the focus, never
+/// for a warning (sandbox.name_color).
+pub fn tag_color(s: Sandbox, bevel: palette.Bevel, focused: bool) u32 {
+    const color = if (s.host) bevel.shadow else s.color;
+    return sandbox.name_color(color, focused, s.warning);
+}
 
 
 /// A tab: the values of its window.
@@ -206,10 +220,11 @@ pub fn draw(canvas: anytype, gpa: mem.Allocator, state: State, layout: *Layout) 
     canvas.push_clip(state.x0, 0, @max(0, state.x1 - state.x0), rows.bottom);
     defer canvas.pop_clip();
 
-    // The tag of the sandbox, with the same margin on its four sides.
+    // The tag of the sandbox, or of the host, with the same margin on its
+    // four sides.
     var x = state.x0;
     if (state.sandbox) |s| {
-        var bg = sandbox.name_color(s.color, state.focused, s.warning);
+        var bg = tag_color(s, state.bevel, state.focused);
         if (state.hover == .tag) bg = tab_bar.lighter(bg, tab_bar.hover_percent);
         const text_w = canvas.text_width(s.name);
         const pad = @divFloor(canvas.font_height(), 3);
@@ -218,6 +233,7 @@ pub fn draw(canvas: anytype, gpa: mem.Allocator, state: State, layout: *Layout) 
         canvas.fill(rect.x, rect.y, rect.width, rect.height, bg);
         _ = canvas.text(s.name, rect.x + pad, rect.y + @divFloor(rect.height - canvas.font_height(), 2), sandbox.text_color(bg));
         layout.tag = rect;
+        log.debug("tag ({s}) at {}-{}", .{ s.name, rect.x, rect.x + rect.width });
         x = rect.x + rect.width + m;
     } else {
         x += l2p(decoration.button_margin, scale);
@@ -527,6 +543,41 @@ test "draw: the tag with its margin, then the tabs; the active tab is wider and 
     // The titles.
     try testing.expectEqualStrings("one", canvas.texts.items[1]);
     try testing.expectEqualStrings("two", canvas.texts.items[2]);
+}
+
+test "tag_color: the color of the sandbox; the shadow of the bevel for the host; dim without the focus" {
+    const bevel: palette.Bevel = .{ .shadow = 0x808080ff };
+    try testing.expectEqual(@as(u32, 0x008080ff), tag_color(.{ .name = "code", .color = 0x008080ff }, bevel, true));
+    try testing.expectEqual(sandbox.dim(0x008080ff), tag_color(.{ .name = "code", .color = 0x008080ff }, bevel, false));
+    // The host: the shadow of the theme, whatever `color` is.
+    try testing.expectEqual(@as(u32, 0x808080ff), tag_color(.{ .name = "host", .color = 0x008080ff, .host = true }, bevel, true));
+    try testing.expectEqual(sandbox.dim(0x808080ff), tag_color(.{ .name = "host", .color = 0, .host = true }, bevel, false));
+    // A warning is never dim.
+    try testing.expectEqual(@as(u32, 0xff0000ff), tag_color(.{ .name = "!!! code", .color = 0xff0000ff, .warning = true }, bevel, false));
+}
+
+test "draw: the tag of the host reads host on the shadow of the bevel (HW7)" {
+    var canvas = TestCanvas.init();
+    defer canvas.deinit();
+    var layout: Layout = .{};
+    defer layout.deinit(testing.allocator);
+    var state = test_state;
+    state.sandbox = .{ .name = "host", .color = 0x008080ff, .host = true };
+    try draw(&canvas, testing.allocator, state, &layout);
+    // The same place as the tag of a sandbox of 4 letters; its fill is the
+    // shadow (S), not the color of the sandbox (T).
+    const tag = layout.tag.?;
+    try testing.expectEqual(decoration.Rect{ .x = 4, .y = 4, .width = 32, .height = 14 }, tag);
+    try testing.expectEqualStrings("host", canvas.texts.items[0]);
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[@intCast(tag.y + 1)][@intCast(tag.x + 1)]);
+    try testing.expectEqual(@as(u8, 'S'), canvas.grid[@intCast(tag.y + tag.height - 1)][@intCast(tag.x + tag.width - 1)]);
+    try testing.expectEqual(@as(usize, 2), layout.places.items.len);
+    try testing.expectEqual(@as(i32, 4 + 32 + 4 + 2), layout.places.items[0].x);
+    // The pointer on the tag: lighter than the shadow.
+    state.hover = .tag;
+    canvas.reset();
+    try draw(&canvas, testing.allocator, state, &layout);
+    try testing.expectEqual(@as(u8, '?'), canvas.grid[@intCast(tag.y + 1)][@intCast(tag.x + 1)]);
 }
 
 test "draw: an inactive tab has the dim face of its place on the caption, lighter under the pointer; the active tab the plain face" {

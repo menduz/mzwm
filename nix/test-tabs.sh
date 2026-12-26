@@ -3,9 +3,11 @@
 # title bar; only the active tab shows. The keyboard, the pointer (a click,
 # a drag, a middle click that closes a tab) and the tabs in the bar; a drag
 # from the title area of the bar moves a maximized host window with all its
-# tabs, out of the maximized state (HW21 of FEATURES.md). Refer to
-# src/wm/host.zig, tabs.zig, tab_bar.zig and src/lib/window/drag.zig. Run it
-# with the environment of `kwm-test-tabs` in tests.nix.
+# tabs, out of the maximized state (HW21 of FEATURES.md). The windows of the
+# host are host windows too (HW1): they share host windows of their own, with
+# the tag "host" (HW7), apart from the sandbox. Refer to src/wm/host.zig,
+# tabs.zig, tab_bar.zig and src/lib/window/drag.zig. Run it with the
+# environment of `kwm-test-tabs` in tests.nix.
 #
 # The sandbox of the test: kwm reads the cgroup of a client from
 # KWM_TEST_SANDBOX_PROC/<pid>/cgroup (test-client.py writes it, with
@@ -119,6 +121,12 @@ window_place() {
   grep -F "$ptr rendering to" "$work/river.log" | tail -1 | sed -E 's/.*\(x: (-?[0-9]+), y: (-?[0-9]+)\).*/\1 \2/'
 }
 
+# window_ptr <app id>: the pointer of the window with that app id in the
+# log ("<window@...>").
+window_ptr() {
+  grep -E "<window@[^>]+> app_id: $1\$" "$work/river.log" | tail -1 | sed -E 's/.*(<window@[^>]+>).*/\1/'
+}
+
 # chord <evdev codes...>: press the keys in order and release them in the
 # opposite order.
 chord() {
@@ -138,10 +146,36 @@ SPACE=57
 KEY_1=2
 KEY_2=3
 
+# The windows of the host (HW1): the first one gets a host window with the
+# key "host" (alone on the tag, it fills the output: the bar shows its tag
+# and its tab, HW12), the second one joins it as its active tab, and a
+# window of the sandbox gets a host window of its own, with the key of the
+# sandbox.
 open host --decoration
 expect_state host "width=" "the window on the host has a configure"
+expect_log "created for host" "the window on the host gets a host window with the key host"
+expect_log "tag \(host\) at" "the tab bar of the window on the host has the tag host"
+open host2 --decoration
+expect_log "tab 1 \(host2\) at" "the second window on the host is the tab 1 of the host window of the first one"
+expect_state host2 "activated=1" "the new tab of the host window of the host shows and has the focus"
+expect_state host "activated=0" "the first window on the host is a hidden tab"
+if [ "$(log_count "created for host")" -eq 1 ]; then
+  echo "ok: the two windows on the host share one host window"
+else
+  echo "FAIL: the two windows on the host share one host window ($(log_count "created for host") host windows with the key host)"
+  failed=1
+fi
+if [ "$(field host width)" = "$(field host2 width)" ] && [ "$(field host height)" = "$(field host2 height)" ]; then
+  echo "ok: the tabs of the host window of the host have its geometry ($(field host width)x$(field host height))"
+else
+  echo "FAIL: the tabs of the host window of the host differ: host $(field host width)x$(field host height), host2 $(field host2 width)x$(field host2 height)"
+  failed=1
+fi
+close host2
+expect_state host "activated=1" "the other tab shows with the focus when the tab of the host closes"
 in_sandbox w1
 expect_state w1 "width=.*activated=1|activated=1.*width=" "the first window of the sandbox shows"
+expect_log "created for work" "the window of the sandbox gets a host window of its own, with the key of the sandbox"
 in_sandbox w2
 expect_state w2 "width=" "the second window of the sandbox has a configure"
 
@@ -246,11 +280,18 @@ else
   failed=1
 fi
 
-# The window on the host is not a tab: it keeps its title bar.
-if grep -qE "<window@[^>]+> app_id: host" "$work/river.log" && ! grep -qE "\(host\) at" "$work/river.log"; then
-  echo "ok: the window on the host is in no host window"
+# The host and the sandbox stay apart (HW1): the host window of the host
+# is the only one with the key host, and its only tab now is the window on
+# the host (host2 closed): the windows that joined it, minus the windows
+# that left it (a window whose sandbox came after a first read leaves it).
+host_host=$(grep -E "created for host" "$work/river.log" | head -1 | sed -E 's/.*(<host@[^>]+>).*/\1/')
+joined=$(grep -F "$host_host" "$work/river.log" | grep -E "joins as tab" | sed -E 's/.*(<window@[^>]+>) joins.*/\1/' | sort -u)
+left=$(grep -F "$host_host" "$work/river.log" | grep -E "leaves, " | sed -E 's/.*(<window@[^>]+>) leaves.*/\1/' | sort -u)
+tabs_now=$(comm -23 <(echo "$joined") <(echo "$left") | tr '\n' ' ')
+if [ "$(log_count "created for host")" -eq 1 ] && [ "$tabs_now" = "$(window_ptr host) " ]; then
+  echo "ok: the window on the host is the only tab of the host window of the host"
 else
-  echo "FAIL: the window on the host shows as a tab"
+  echo "FAIL: the tabs of the host window of the host $host_host: $tabs_now (expected $(window_ptr host); joined: $(tr '\n' ' ' <<<"$joined"))"
   failed=1
 fi
 
@@ -366,9 +407,6 @@ expect_log_count "tabs of .* in the bar" $((bar_tabs + 1)) "the bar shows the ta
 # focus ends the maximized state (WS8); alone on the tag, the host window
 # still fills the output, thus it holds the title area. bar.draw_title
 # logs the window of the bar at each draw.
-window_ptr() {
-  grep -E "<window@[^>]+> app_id: $1\$" "$work/river.log" | tail -1 | sed -E 's/.*(<window@[^>]+>).*/\1/'
-}
 shown=$(log_count "in the title area")
 open dialog --fixed --decoration
 expect_state dialog "tiled=0.*activated=1|activated=1.*tiled=0" "a floating window on the host shows, with the focus"
@@ -534,12 +572,13 @@ expect_state w7 "activated=1" "a new window joins the host window of w6 as the a
 expect_state w6 "activated=0" "w6 is a hidden tab"
 # tag_press <window of the tab bar> <dy>: the pointer on the tag of the
 # tab bar of the host window that shows <window>: half way to the first
-# tab; <dy> is the offset of the tab bar from the place (12 for a tiled
-# window, -12 for a floating one).
+# tab (of a tab bar of the sandbox, w<n>: the windows of the host have tab
+# bars too, with the tag "host"); <dy> is the offset of the tab bar from
+# the place (12 for a tiled window, -12 for a floating one).
 tag_press() {
   local x y t0
   read -r x y <<<"$(window_place "$1")"
-  t0=$(grep -E "tab 0 \([a-z0-9]+\) at [0-9]+-[0-9]+" "$work/river.log" | tail -1 | sed -E 's/.* at ([0-9]+)-.*/\1/')
+  t0=$(grep -E "tab 0 \(w[0-9]+\) at [0-9]+-[0-9]+" "$work/river.log" | tail -1 | sed -E 's/.* at ([0-9]+)-.*/\1/')
   echo "press on the tag of the tab bar of $1 at $((x + t0 / 2)), $((bar_height + y + $2)) (the first tab at $t0)" >&2
   input "move $((x + t0 / 2)) $((bar_height + y + $2))"
   input "press"

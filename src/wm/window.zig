@@ -176,10 +176,15 @@ sandbox_gtk_theme_dark: ?[]const u8 = null,
 /// The window shows the label of the sandbox. A window on the host has no
 /// label.
 sandbox_has_label: bool = false,
-/// The host window of this window: the window of its sandbox in the layout,
-/// with a tab for each window of the sandbox in it. null: the window is not
-/// in a host window (not tiled, its own decorations, no sandbox, or a
-/// sandbox warning). Refer to host.zig.
+/// The client runs on the host: its cgroup is in no sandbox slice (or kwm
+/// cannot read it), and it has no security context (sandbox.verify). The
+/// window is in a host window of the host (tabs.host_key, HW1), with the
+/// tag "host" in its tab bar and no name elsewhere. Refer to `tab_tag`.
+sandbox_host: bool = false,
+/// The host window of this window: the window of its sandbox, or of the
+/// host, in the layout, with a tab for each window of the sandbox in it.
+/// null: the window is not in a host window (its own decorations, its
+/// sandbox not read yet, or a sandbox warning). Refer to host.zig.
 host: ?*Host = null,
 /// The place of the pane of the window in its host window, in the
 /// exclusive area of the output, when the host window has panes (HW15):
@@ -1290,12 +1295,18 @@ fn read_sandbox(self: *Self) void {
         return;
     }
 
-    const i = info orelse return;
+    // No sandbox to read (no configuration file, or no process) and no
+    // security context: the window is on the host.
+    const i = info orelse {
+        self.sandbox_host = true;
+        return;
+    };
     log.debug("<{*}> sandbox: {s}, color: 0x{x}", .{ self, i.name, i.color });
 
     self.sandbox_name = ctx.gpa.dupe(u8, i.name) catch return;
     self.sandbox_color = i.color;
     self.sandbox_has_label = i.has_label();
+    self.sandbox_host = i.host;
     if (i.gtk_theme) |name| {
         self.sandbox_gtk_theme = ctx.gpa.dupe(u8, name) catch null;
     }
@@ -1341,6 +1352,7 @@ fn clear_sandbox(self: *Self) void {
     self.sandbox_gtk_theme_dark = null;
     self.sandbox_color = sandbox.default_color;
     self.sandbox_has_label = false;
+    self.sandbox_host = false;
 }
 
 
@@ -1481,7 +1493,8 @@ fn render_title_bar(self: *Self) void {
         .focused = self.border_focused,
         .title = self.title orelse "",
         .app_id = self.app_id,
-        .sandbox = self.title_sandbox(),
+        // The tag of a tab bar, or the name of a title bar.
+        .sandbox = if (self.host != null) self.tab_tag() else self.title_sandbox(),
         .colors = theme.title_colors_of(theme_name, self.border_focused),
         .bevel = bevel,
         .host = self.host,
@@ -1493,11 +1506,21 @@ fn render_title_bar(self: *Self) void {
 
 /// The sandbox of the title, before the close button in the title bar and
 /// at the right end of the title in the bar. null: no sandbox, or the host.
-/// A window on the host shows no sandbox name.
+/// A window on the host shows no sandbox name (BR8).
 pub fn title_sandbox(self: *const Self) ?TitleBar.Sandbox {
     if (!self.sandbox_has_label) return null;
     const name = self.sandbox_name orelse return null;
     return .{ .name = name, .color = self.sandbox_color, .warning = self.sandbox_warning != null };
+}
+
+
+/// The tag of the tab bar of the host window of the window (HW7): the name
+/// of its sandbox on its color, or "host" on a neutral color of the theme
+/// for a window of the host (tab_row.tag_color). null: no sandbox, and not
+/// on the host.
+pub fn tab_tag(self: *const Self) ?TitleBar.Sandbox {
+    if (self.sandbox_host) return .{ .name = tabs_zig.host_key, .color = self.sandbox_color, .host = true };
+    return self.title_sandbox();
 }
 
 
@@ -1915,17 +1938,19 @@ fn host_candidate(self: *const Self) tabs_zig.Candidate {
     return .{
         .ssd = !self.uses_csd() and ctx.cfg.title_bar,
         .sandbox = self.sandbox_has_label and self.sandbox_name != null,
+        .on_host = self.sandbox_host,
         .warning = self.sandbox_warning != null,
     };
 }
 
 
-/// The cgroup of the window for a host window: the name of its sandbox.
-/// null: the window cannot be in a host window.
+/// The cgroup of the window for a host window: the name of its sandbox, or
+/// tabs.host_key for a window of the host (HW1). null: the window cannot be
+/// in a host window.
 pub fn host_key(self: *const Self) ?[]const u8 {
     if (!ctx.cfg.tabs.enabled) return null;
     if (!tabs_zig.hosted(self.host_candidate())) return null;
-    return self.sandbox_name;
+    return if (self.sandbox_host) tabs_zig.host_key else self.sandbox_name;
 }
 
 
@@ -1945,7 +1970,14 @@ pub const HostMode = enum {
 /// window when it cannot be in one, and gets one when it can.
 pub fn update_host(self: *Self, mode: HostMode) void {
     const key = self.host_key() orelse return self.leave_host();
-    if (self.host != null) return;
+    if (self.host) |host| {
+        if (tabs_zig.can_merge(host.key, key)) return;
+        // The key of the window changed: its sandbox came after a read that
+        // put it on the host (the security context after the pid). It
+        // leaves the host window of the host and joins one of its key.
+        log.debug("<{*}> key {s}, was in {*} ({s})", .{ self, key, host, host.key });
+        self.leave_host();
+    }
     const host = (if (mode == .join) Host.find_for(self, key) else null)
         orelse Host.create(key) catch |err| {
             log.err("<{*}> host window failed: {}", .{ self, err });

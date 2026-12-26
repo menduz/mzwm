@@ -11,19 +11,23 @@
 From Stdlib Require Import Arith.PeanoNat Bool List Lia.
 Import ListNotations.
 
-(* The attributes of a window that the decision reads. *)
+(* The attributes of a window that the decision reads. on_host: the window
+   runs on the host (its cgroup is in no sandbox slice and it has no
+   security context, FEATURES.md HW1); sandbox: it is in a verified
+   sandbox. *)
 Record win := Win {
   wtag : nat; sticky : bool; swallowed : bool;
-  ssd : bool; sandbox : bool; warning : bool }.
+  ssd : bool; sandbox : bool; on_host : bool; warning : bool }.
 Definition attrs := nat -> win.
 
 (* The two decisions. repaired: FEATURES.md HW1 and HW11. *)
 Record policy := Policy { hosted_not_sticky : bool; swallow_leaves_host : bool }.
 Definition repaired : policy := Policy true true.
 
-(* tabs.hosted, with the values of window.host_candidate. *)
+(* tabs.hosted, with the values of window.host_candidate: a window of a
+   sandbox, or a window of the host (HW1). *)
 Definition hosted (p : policy) (w : win) : bool :=
-  ssd w && sandbox w && negb (warning w) && (negb (hosted_not_sticky p) || negb (sticky w)).
+  ssd w && (sandbox w || on_host w) && negb (warning w) && (negb (hosted_not_sticky p) || negb (sticky w)).
 
 (* host.zig: a host window has its tags and its tabs, with the active one. *)
 Record host := Host { htag : nat; items : list nat; active : nat }.
@@ -42,11 +46,11 @@ Definition visible (A : attrs) (ws : world) (current w : nat) : bool :=
 
 (* The attributes after a change of one window. *)
 Definition with_swallowed (a : win) (b : bool) : win :=
-  Win (wtag a) (sticky a) b (ssd a) (sandbox a) (warning a).
+  Win (wtag a) (sticky a) b (ssd a) (sandbox a) (on_host a) (warning a).
 Definition with_sticky (a : win) (b : bool) : win :=
-  Win (wtag a) b (swallowed a) (ssd a) (sandbox a) (warning a).
+  Win (wtag a) b (swallowed a) (ssd a) (sandbox a) (on_host a) (warning a).
 Definition with_tag (a : win) (t : nat) : win :=
-  Win t (sticky a) (swallowed a) (ssd a) (sandbox a) (warning a).
+  Win t (sticky a) (swallowed a) (ssd a) (sandbox a) (on_host a) (warning a).
 Definition update (A : attrs) (w : nat) (f : win -> win) : attrs :=
   fun x => if x =? w then f (A x) else A x.
 

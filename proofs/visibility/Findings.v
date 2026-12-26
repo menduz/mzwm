@@ -10,13 +10,13 @@ Theorem shipped_policy : shipped = Policy false false.
 Proof. reflexivity. Qed.
 
 (* A window of a sandbox with server side decorations, on the tags tag. *)
-Definition plain (tag : nat) : win := Win tag false false true true false.
+Definition plain (tag : nat) : win := Win tag false false true true false false.
 Definition A0 : attrs := fun _ => plain 1.
 
 (* F01: the host window on the tags 1 holds the active tab 10 and the sticky
    tab 11. The output shows the tags 2: 11 is hidden, although it is sticky
    (TG10) and not swallowed. *)
-Definition A1 : attrs := fun x => if x =? 11 then Win 1 true false true true false else plain 1.
+Definition A1 : attrs := fun x => if x =? 11 then Win 1 true false true true false false else plain 1.
 Definition ws1 : world := [Host 1 [10; 11] 0].
 
 Example sticky_tab_hidden :

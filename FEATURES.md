@@ -890,12 +890,15 @@ grab.)
 
 **HW1. Host windows.** [spec] With `tabs.enabled`, a window is in a host
 window exactly when it is not sticky (`TG10`), has server side decorations
-with a title bar (`DC1`), is in a verified sandbox (`SB2`, not the host)
-and has no warning (`SB3`); tiled or floating. A host window is the window
-of one sandbox in the layout, tiled or floating with all its tabs, with a
-tab for each window in it; a window alone in a host window has one tab; a
-fullscreen tab stays a tab. A sticky window is a regular window with the
-title bar of `DC2`.
+with a title bar (`DC1`), is verified (`SB2`: in a sandbox, or on the
+host) and has no warning (`SB3`); tiled or floating. A host window is the
+window of one sandbox, or of the host, in the layout, tiled or floating
+with all its tabs, with a tab for each window in it; a window alone in a
+host window has one tab; a fullscreen tab stays a tab. The windows of the
+host share host windows as the windows of one sandbox do, and never with a
+window of a sandbox: in this section, the host counts as the sandbox of
+its windows. A sticky window is a regular window with the title bar of
+`DC2`.
 
 **HW2. One place in the layout.** Only the active tab of a host window
 shows; the hidden tabs do not show, the layouts and `FO2` skip them, and
@@ -928,14 +931,17 @@ the output, in the order of the layout, after its active tab
 **HW7. The tab bar.** [spec] The title bar of a host window is a tab bar
 of 23 px, also with one tab: the lone tab shows as a tab, so its drag and
 its drops are those of a tab. The tab bar is the tab
-control of Windows: the tag of the sandbox first (the name on its color,
+control of Windows: the tag first (the name of the sandbox on its color,
+or `host` on a neutral color of the theme for the windows of the host,
 dimmed when unfocused), then a tab for each window with its icon, its
 title and the room of a close button. A
 tab is 48 to 220 px wide; when the tabs do not fit, the wide tabs share
 the width. The active tab starts 1 px above the others, is 2 px wider on
 each side and joins the page below it. An inactive tab is dimmer than the
 active tab, and the pointer lightens it. The pointer on the tag shows the
-tooltip of `SC2`.
+tooltip of `SC2`; the tooltip of the tag `host` says only that the window
+runs on the host, and the title area of the bar (`BR8`) and the title bar
+(`DC4`) keep no name for it: only the tag names the host.
 
 **HW8. The close button of a tab.** Only the active tab has a close
 button: flat, raised when the pointer is on it, pressed while the button
@@ -1316,8 +1322,9 @@ deck, csd-margin, tooltip, flex, overlay, sandbox-verify, notify, pinned,
 tabs. The tests of the sandboxes use a fake sandbox
 (`KWM_TEST_SANDBOX_PROC`, `KWM_TEST_SANDBOX_CONFIG`).
 
-**VF3. The Rocq models.** `proofs/host-tabs/` proves 46 claims on `HW2`
-to `HW5`, `HW9` and the gaps of `HW10` (the merge rule, the active tab
+**VF3. The Rocq models.** `proofs/host-tabs/` proves 47 claims on `HW1`
+(a window of the host is in a host window as a window of a sandbox is),
+`HW2` to `HW5`, `HW9` and the gaps of `HW10` (the merge rule, the active tab
 after a close, a new tab and a drop, one host window per window, the join
 with the tags of the window), on `HW21` and `HW22` (a host window
 moved by the pointer, also from the title area of the bar while it shows
@@ -1332,9 +1339,10 @@ the minimum of each side, a drop goes to the nearest edge or the center);
 the rows and the bands (`HW16`, `HW20`) have Zig tests and the headless
 test `nix/test-panes.sh`. `proofs/visibility/` models the visibility
 of a window (`TG2`, `TG10`, `WS10`, `HW1`, `HW2`): a sticky or a swallowed
-window is in no host window, and the active tab of a host window on shown
-tags shows (`HW11`); the Zig does not have these two rules yet, and the
-model holds them as open findings. `proofs/pointer-op/` models the pointer operation of the
+window is in no host window, a window of the host is in one as a window
+of a sandbox is (`HW1`), and the active tab of a host window on shown
+tags shows (`HW11`); the Zig does not have the rules of the sticky and
+of the swallowed window yet, and the model holds them as open findings. `proofs/pointer-op/` models the pointer operation of the
 seat (`DR7`, `HW9`): the window that an event of the operation acts on,
 and the end of the operation when its window closes. `proofs/dunst-queue/`
 proves the queues of `NT5` to `NT12` and the defects of `NT24`.

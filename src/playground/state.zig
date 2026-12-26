@@ -231,6 +231,7 @@ pub const presets = [_]struct { name: []const u8, text: []const u8 }{
     .{ .name = "fullscreen", .text = "fullscreen workspace: one host window" },
     .{ .name = "splits", .text = "panes: a split tree in a host window" },
     .{ .name = "splits-fullscreen", .text = "panes in a host window that fills the output" },
+    .{ .name = "host", .text = "the host windows of the windows of the host" },
 };
 
 

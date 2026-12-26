@@ -8,8 +8,9 @@
 //! theme.zig the colors.
 //!
 //! The title bar of a host window (host.zig) is a tab bar: the tag of the
-//! sandbox first, then a tab for each window of the sandbox in the host
-//! window, and the close button in the active tab. tab_bar.zig gives the
+//! sandbox first (or the tag "host" for the windows of the host, HW7), then
+//! a tab for each window of the sandbox in the host window, and the close
+//! button in the active tab. tab_bar.zig gives the
 //! places, and tab_row.zig draws them. With panes, the title bar of the
 //! active tab of a pane is the row of that pane, with the tag only in the
 //! first row (HW16). title_row.zig draws the title bar of
@@ -67,6 +68,9 @@ pub const State = struct {
     title: []const u8,
     /// The app_id of the window, for the icon. null: no icon.
     app_id: ?[]const u8,
+    /// The name of the sandbox before the close button of a title bar, or
+    /// the tag of a tab bar (Window.tab_tag: "host" for a window of the
+    /// host). null: no name, no tag.
     sandbox: ?Sandbox,
     colors: theme.TitleColors,
     bevel: config.Bevel,

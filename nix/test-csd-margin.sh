@@ -28,6 +28,9 @@ changes = [
     ("        .key = .{\n", "        .key = .{\n"
         '            .{ .keysym = "F11", .modifiers = .{ .mod4 = true }, '
         ".event = .{ .click = .{ .pressed = .reload_config } } },\n"),
+    # No host windows (HW13): with tabs, the two windows of the host with
+    # server side decorations would share one host window (HW1).
+    (".tabs = .{\n        .enabled = true,\n", ".tabs = .{\n        .enabled = false,\n"),
 ]
 for old, new in changes:
     if text.count(old) != 1:

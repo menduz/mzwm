@@ -15,6 +15,8 @@ const themes_zig = @import("themes.zig");
 const font_zig = @import("font.zig");
 const canvas_zig = @import("canvas.zig");
 const draw = @import("draw.zig");
+const tabs_zig = @import("lib").tabs;
+const sandbox_zig = @import("lib").sandbox;
 const pointer = @import("pointer.zig");
 const presets = @import("presets.zig");
 const decoration = @import("lib").decoration;
@@ -704,6 +706,43 @@ test "pointer: a drag of the border resizes a window; a corner moves two edges" 
     try testing.expectEqual(pointer.Cursor.default, pg.cursor());
 }
 
+test "host: the tag of a host window of the host reads host on the shadow of the bevel, with a tooltip (HW1, HW7)" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_scene(preset("host").?);
+    var c = try pg.render(0);
+    // The window 0 of the preset: a host window of the host with three
+    // tabs, with the focus; the window 2 is a host window of the sandbox.
+    const win0 = pg.scene.windows.items[0];
+    const win2 = pg.scene.windows.items[2];
+    try testing.expect(draw.sandbox_of(&pg.cfg, win0) == null);
+    try testing.expect(draw.hosted(&pg.cfg, win0));
+    try testing.expectEqualStrings("host", draw.cgroup_of(&pg.cfg, win0));
+    try testing.expect(!tabs_zig.can_merge(draw.cgroup_of(&pg.cfg, win0), draw.cgroup_of(&pg.cfg, win2)));
+    // The region of the tag names it "host"; inside its left padding, at
+    // the middle of the caption, the shadow of the bevel of the host theme.
+    var named = false;
+    for (c.regions.items) |r| if (mem.indexOf(u8, r.label, "sandbox tag \"host\"") != null) {
+        named = true;
+    };
+    try testing.expect(named);
+    const tag = hit_rect(c, .tag, win0.id, null).?;
+    const shadow = draw.bevel_of(&pg.cfg, pg.themes.get(pg.cfg.host_theme_name()), true).shadow;
+    try testing.expectEqual(shadow, c.color_at(tag.x + 1, tag.y + @divFloor(tag.h, 2)));
+    // The tag of the sandbox has the color of the sandbox, dim: the window
+    // 0 has the focus.
+    const tag2 = hit_rect(c, .tag, win2.id, null).?;
+    try testing.expectEqual(sandbox_zig.dim(state_zig.Config.color(pg.cfg.sandbox_color, 0)), c.color_at(tag2.x + 1, tag2.y + @divFloor(tag2.h, 2)));
+    // The pointer on the tag "host": the tooltip of the host.
+    try testing.expect(pg.demo("hover", "tag:0"));
+    c = try pg.render(0);
+    var found = false;
+    for (c.regions.items) |r| if (mem.eql(u8, r.label, "tooltip")) {
+        found = true;
+    };
+    try testing.expect(found);
+}
+
 test "demo: the hover of a tag and a drag from the URL" {
     var pg = try test_playground();
     defer pg.deinit();
@@ -737,6 +776,8 @@ test "a bad scene keeps the scene and tells the error; the presets load" {
     try pg.set_scene(preset("splits-fullscreen").?);
     _ = try pg.render(0);
     try pg.set_scene(preset("fullscreen").?);
+    _ = try pg.render(0);
+    try pg.set_scene(preset("host").?);
     _ = try pg.render(0);
     try testing.expect(preset("nope") == null);
 }

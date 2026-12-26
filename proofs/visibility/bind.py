@@ -2,7 +2,8 @@
 """The two decisions of the code, as Shipped.v.
 
 - tabs.hosted (src/lib/tabs.zig): does a sticky window stay out of a host
-  window? The return line decides.
+  window? The return line decides. The line has the windows of the host
+  (HW1): a window in a sandbox or on the host.
 - Window.swallow (src/wm/window.zig): does the swallowed window leave its
   host window? A body that names no host window does not.
 
@@ -21,8 +22,8 @@ body = re.search(r"pub fn hosted\(c: Candidate\) bool \{\n(.*?)\n\}\n", tabs, re
 if not body:
     sys.exit("tabs.zig: hosted not found: review Model.v against tabs.zig, then update bind.py")
 returns = [line.strip() for line in body.group(1).splitlines() if line.strip().startswith("return")]
-WITHOUT_STICKY = "return c.ssd and c.sandbox and !c.warning;"
-WITH_STICKY = "return c.ssd and c.sandbox and !c.warning and !c.sticky;"
+WITHOUT_STICKY = "return c.ssd and (c.sandbox or c.on_host) and !c.warning;"
+WITH_STICKY = "return c.ssd and (c.sandbox or c.on_host) and !c.warning and !c.sticky;"
 if returns == [WITHOUT_STICKY]:
     not_sticky = "false"
 elif returns == [WITH_STICKY]:

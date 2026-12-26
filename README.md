@@ -64,7 +64,10 @@ sticky
   `sandbox-<name>.slice` that agrees with the Wayland security context) on
   the same tags share one window, tiled or floating with all its tabs, with
   the tag of the sandbox and a tab for each of them in its title bar, as
-  the tab control of Windows; only the active tab shows. A window that
+  the tab control of Windows; only the active tab shows. The windows of
+  the host (in no sandbox) share host windows of their own the same way,
+  with the tag `host` on a neutral color of the theme, apart from every
+  sandbox. A window that
   changes its floating state gets a host window of its own. A click selects a tab, a drag
   along the tab bar moves it, a drag out of the tab bar gives it a host
   window of its own, and a drop of a tab or of a window moved by its title

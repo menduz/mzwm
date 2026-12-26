@@ -20,6 +20,7 @@ const Allocator = mem.Allocator;
 const decoration = @import("lib").decoration;
 const tab_bar = @import("lib").tabs.tab_bar;
 const tab_row = @import("lib").tabs.tab_row;
+const tabs_zig = @import("lib").tabs;
 const title_row = @import("lib").decoration.title_row;
 const palette = @import("lib").theme.palette;
 const border_strips = @import("lib").decoration.border_strips;
@@ -138,14 +139,14 @@ pub fn sandbox_of(cfg: *const Config, win: *const Window) ?SandboxInfo {
 }
 
 /// The cgroup of a window: the windows of one cgroup can be the tabs of one
-/// host window.
+/// host window. The windows of the host have the key of tabs.zig (HW1).
 pub fn cgroup_of(cfg: *const Config, win: *const Window) []const u8 {
-    return if (sandbox_of(cfg, win)) |s| s.name else "host";
+    return if (sandbox_of(cfg, win)) |s| s.name else tabs_zig.host_key;
 }
 
 /// The window is a host window (HW1): server side decorations, in a
-/// sandbox (or on the host, with `group_host`): it takes drops, and its
-/// tabs can leave it.
+/// sandbox or on the host (`group_host`, on by default as in kwm): it takes
+/// drops, and its tabs can leave it.
 pub fn hosted(cfg: *const Config, win: *const Window) bool {
     return win.decorations == .ssd and (win.sandbox != .none or cfg.group_host);
 }
@@ -153,6 +154,17 @@ pub fn hosted(cfg: *const Config, win: *const Window) bool {
 /// The text of the label and of the tag of a sandbox.
 pub fn label_text(ctx: *const Ctx, sb: SandboxInfo) []const u8 {
     return if (sb.warning) ctx.print("!!! {s}", .{sb.name}) else sb.name;
+}
+
+/// The tag of the tab bar of a host window, or the name in the title bar of
+/// a window of a sandbox (tab_tag and title_sandbox of window.zig of kwm):
+/// the name of the sandbox `sb` on its color, or "host" on the shadow of the
+/// bevel for a host window of the host (HW7). null: no sandbox, and not a
+/// host window.
+pub fn tab_tag(ctx: *const Ctx, win: *const Window, sb: ?SandboxInfo) ?tab_row.Sandbox {
+    if (sb) |s| return .{ .name = label_text(ctx, s), .color = s.color, .warning = s.warning };
+    if (hosted(ctx.cfg, win)) return .{ .name = tabs_zig.host_key, .color = 0, .host = true };
+    return null;
 }
 
 /// A host window has a tab bar (HW7), 23 px tall, also with one tab: the
@@ -443,6 +455,7 @@ fn draw_title_bar(ctx: *Ctx, win: *Window, index: usize, name: []const u8, map: 
     const abs_x = ctx.l2p(win.x);
     const abs_y = ctx.l2p(win.y - th);
     const fp = Scene.focused_pane(win);
+    const tag = tab_tag(ctx, win, sb);
 
     c.begin_surface(ctx.print("{s} › title bar", .{name}), abs_x, abs_y, w, h, null);
     defer c.end_surface();
@@ -457,7 +470,7 @@ fn draw_title_bar(ctx: *Ctx, win: *Window, index: usize, name: []const u8, map: 
         const xe = ctx.l2p(q.rect.x + q.rect.w - win.x);
         const active_row = win.focused and q.pane == fp;
         const label = if (rows > 1) ctx.print("row of pane {d}", .{k}) else "row";
-        draw_row(ctx, win, index, q.pane, abs_x + x0, abs_y, xe - x0, h, caption, map, bv, if (k == 0) sb else null, active_row, .top, label);
+        draw_row(ctx, win, index, q.pane, abs_x + x0, abs_y, xe - x0, h, caption, map, bv, if (k == 0) tag else null, active_row, .top, label);
         k += 1;
     }
 }
@@ -466,7 +479,8 @@ fn draw_title_bar(ctx: *Ctx, win: *Window, index: usize, name: []const u8, map: 
 /// caption (the gradient of the title color), the line between it and the
 /// client, and the tabs of `pane` (HW7: a host window shows its tabs, also
 /// one tab, tab_row.zig; another window has the title bar of
-/// title_row.zig). `sb`: the row has the tag or the name of the sandbox.
+/// title_row.zig). `tag`: the tag of the row (HW7), or the name of the
+/// sandbox in a title bar (`tab_tag`); null: none.
 /// `side`: a tab bar below the client (`.bottom`) is upside down: the line
 /// in its first rows, the caption below, the tabs hanging from the line.
 fn draw_row(
@@ -481,7 +495,7 @@ fn draw_row(
     caption: i32,
     map: *const themes_zig.Colors,
     bv: palette.Bevel,
-    sb: ?SandboxInfo,
+    tag: ?tab_row.Sandbox,
     active_row: bool,
     side: tab_bar.Side,
     label: []const u8,
@@ -508,7 +522,7 @@ fn draw_row(
     c.fill(0, line_y, w, h - caption, if (!tabs) bv.face else if (side == .top) bv.highlight else bv.shadow);
     if (tabs) {
         const band_top = ctx.l2p(tab_bar.tab_top);
-        draw_tabs(ctx, win, pane, sb, active_row, colors, bv, 0, w - ctx.l2p(decoration.button_margin), 0, w, .{
+        draw_tabs(ctx, win, pane, tag, active_row, colors, bv, 0, w - ctx.l2p(decoration.button_margin), 0, w, .{
             .top = band_top - ctx.l2p(tab_bar.selected_rise),
             .band_top = band_top,
             .edge = caption,
@@ -516,18 +530,17 @@ fn draw_row(
             .side = side,
         });
     } else {
-        draw_title(ctx, win, index, pane, w, caption, sb, active_row, colors, bv);
+        draw_title(ctx, win, index, pane, w, caption, tag, active_row, colors, bv);
     }
 }
 
 /// The title bar of a window that is in no host window (DC2, DC4):
 /// title_row.zig, and the regions of its parts.
-fn draw_title(ctx: *Ctx, win: *Window, index: usize, pane: *Pane, w: i32, caption: i32, sb: ?SandboxInfo, focused: bool, colors: palette.TitleColors, bv: palette.Bevel) void {
+fn draw_title(ctx: *Ctx, win: *Window, index: usize, pane: *Pane, w: i32, caption: i32, tag: ?tab_row.Sandbox, focused: bool, colors: palette.TitleColors, bv: palette.Bevel) void {
     const c = ctx.c;
     const tab = pane.active_tab() orelse scene_zig.Tab{};
     const id = ctx.print("w{d}", .{index});
     const icon = ctx.cfg.title_bar_icon and tab.app != null;
-    const tag: ?tab_row.Sandbox = if (sb) |s| .{ .name = label_text(ctx, s), .color = s.color, .warning = s.warning } else null;
     const name_rect = title_row.draw(c, .{
         .width = w,
         .caption = caption,
@@ -566,13 +579,14 @@ fn row_hover(ctx: *const Ctx, win: *const Window, pane: *const Pane) tab_row.Hov
 /// The tag and the tabs of `pane` from `x0` to `x1` of the current surface
 /// (tab_row.zig: a title bar, a row inside a pane, or the bar for a window
 /// without title bar), over the caption from `caption_x0` to `caption_x1`,
-/// and the regions of the tag, the tabs and the close button of the active
-/// tab, and the place of the row for the drops.
+/// and the regions of the tag (`tag`: of the sandbox, or "host"), the tabs
+/// and the close button of the active tab, and the place of the row for
+/// the drops.
 fn draw_tabs(
     ctx: *Ctx,
     win: *Window,
     pane: *Pane,
-    sb: ?SandboxInfo,
+    tag: ?tab_row.Sandbox,
     focused: bool,
     colors: palette.TitleColors,
     bv: palette.Bevel,
@@ -589,7 +603,6 @@ fn draw_tabs(
     const active = @min(pane.tabs.active, items.len - 1);
     const pressed = if (ctx.ps.held) |held| held.win == win.id and held.pane == pane.id and held.tab == active and held.over else false;
     const hover = row_hover(ctx, win, pane);
-    const tag: ?tab_row.Sandbox = if (sb) |s| .{ .name = label_text(ctx, s), .color = s.color, .warning = s.warning } else null;
 
     var layout: tab_row.Layout = .{};
     tab_row.draw(c, ctx.frame, .{
@@ -613,7 +626,7 @@ fn draw_tabs(
     if (layout.tag) |t| {
         // The tag takes the whole height of the caption for the pointer.
         const tr = rows.at_side(.{ .x = t.x, .y = 0, .width = t.width, .height = rows.edge });
-        c.region(ctx.print("sandbox tag \"{s}\"{s}", .{ sb.?.name, if (hover == .tag) " (hover)" else "" }), tr.x, tr.y, tr.width, tr.height, .{ .kind = .tag, .win = win.id, .pane = pane.id });
+        c.region(ctx.print("sandbox tag \"{s}\"{s}", .{ tag.?.name, if (hover == .tag) " (hover)" else "" }), tr.x, tr.y, tr.width, tr.height, .{ .kind = .tag, .win = win.id, .pane = pane.id });
     }
     for (layout.places.items, 0..) |place, i| {
         const is_active = i == active;
@@ -884,7 +897,7 @@ fn draw_bar_tabs(ctx: *Ctx, win: *Window, start: i32, end: i32, h: i32) void {
         while (col < width) : (col += 1) c.fill(span.x0 + col, 0, 1, h, decoration.gradient(colors.start, colors.end, col, width));
         c.region(if (count > 1) ctx.print("title (the tabs of pane {d})", .{i}) else "title (the tabs of the window)", span.x0, 0, width, h, .{ .kind = .titlebar, .win = win.id, .pane = q.pane.id });
         c.fill(span.x0, h - unit, width, unit, bv.highlight);
-        draw_tabs(ctx, win, q.pane, if (i == 0) sb else null, active_row, colors, bv, span.x0, span.x1, span.x0, span.x1, .{
+        draw_tabs(ctx, win, q.pane, if (i == 0) tab_tag(ctx, win, sb) else null, active_row, colors, bv, span.x0, span.x1, span.x0, span.x1, .{
             .top = @max(0, band_top - ctx.l2p(tab_bar.selected_rise)),
             .band_top = band_top,
             .edge = h - unit,
@@ -1198,13 +1211,19 @@ fn draw_overlay(ctx: *Ctx) !void {
 }
 
 /// The tooltip of the tag: the sandbox and its windows (kwm: the
-/// capabilities and `sandbox ps`). Of a tab: the whole title, when the tab
-/// cuts it.
+/// capabilities and `sandbox ps`), or the text of kwm for the tag "host"
+/// (HW7). Of a tab: the whole title, when the tab cuts it.
 pub fn tooltip_lines(ctx: *Ctx, h: pointer_zig.Hover) !?[]const []const u8 {
     const win = ctx.sc.window_by_id(h.win) orelse return null;
     switch (h.kind) {
         .tag => {
-            const sb = sandbox_of(ctx.cfg, win) orelse return null;
+            const sb = sandbox_of(ctx.cfg, win) orelse {
+                if (!hosted(ctx.cfg, win)) return null;
+                var lines: std.ArrayListUnmanaged([]const u8) = .empty;
+                var it = mem.splitScalar(u8, sandbox.host_tooltip, '\n');
+                while (it.next()) |line| try lines.append(ctx.frame, line);
+                return lines.items;
+            };
             if (sb.info) |info| return info;
             var hosts: usize = 0;
             var tabs: usize = 0;

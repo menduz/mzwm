@@ -402,7 +402,8 @@
 
     // the host windows: the windows of a sandbox on the same tags share one window, tiled or
     // floating with all its tabs, with a tab for each of them in its title bar (the tag of the
-    // sandbox first); only the active tab shows; a new window joins the host window that had the
+    // sandbox first; the windows of the host share host windows of their own the same way, with
+    // the tag "host", apart from every sandbox); only the active tab shows; a new window joins the host window that had the
     // focus last, with its floating state (a window that changes its state gets one of its own;
     // a window that floats at the top goes down first, so the bar does not hide its tab bar); a drag
     // of a tab out of the tab bar gives it a host window of its own, a drop of a tab or of a

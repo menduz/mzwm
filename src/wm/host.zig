@@ -1,8 +1,9 @@
-//! A host window: the window of a cgroup (a sandbox) in the layout, with a
-//! tree of panes (FEATURES.md HW14): a pane holds tabs, one for each window
-//! of the cgroup in it, and shows the client of its active tab; a split
-//! holds two nodes side by side or one above the other. The tiled windows
-//! of a sandbox on the same tags of an output share one host window. A host
+//! A host window: the window of a cgroup (a sandbox, or the host) in the
+//! layout, with a tree of panes (FEATURES.md HW14): a pane holds tabs, one
+//! for each window of the cgroup in it, and shows the client of its active
+//! tab; a split holds two nodes side by side or one above the other. The
+//! tiled windows of a sandbox on the same tags of an output share one host
+//! window; the windows of the host too, apart from the sandboxes (HW1). A host
 //! window starts with one pane: only the active tab shows, in the place of
 //! the host window, and its title bar (or the bar, for a window without
 //! title bar) shows the tag of the sandbox and the tabs. A window that is
@@ -44,7 +45,8 @@ pub const Rect = split_tree.Rect;
 pub const Direction = split_tree.Direction;
 
 
-/// The cgroup: the name of the sandbox.
+/// The cgroup: the name of the sandbox, or tabs.host_key for the windows of
+/// the host (HW1). Refer to Window.host_key.
 key: []const u8,
 /// The tree of panes (HW14). A new host window has one pane without tabs
 /// until its first tab joins.

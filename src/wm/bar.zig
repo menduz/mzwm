@@ -1231,7 +1231,7 @@ fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window:
         tab_row.draw(&canvas, ctx.gpa, .{
             .tabs = tabs,
             .active = pane.tabs.active,
-            .sandbox = if (i == 0) window.title_sandbox() else null,
+            .sandbox = if (i == 0) window.tab_tag() else null,
             .focused = active_row,
             .colors = colors,
             .bevel = bevel,
