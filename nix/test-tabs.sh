@@ -284,9 +284,14 @@ fi
 # is the only one with the key host, and its only tab now is the window on
 # the host (host2 closed): the windows that joined it, minus the windows
 # that left it (a window whose sandbox came after a first read leaves it).
+# host.zig writes the window of a tab after the host window, without the
+# brackets of a subject ("<host@...> window@... joins as tab 1 of 2",
+# "<host@...> window@... leaves, 1 tabs in pane 1"); the brackets go back
+# on for the comparison with window_ptr. sed prints only the lines that
+# match: a line of another format gives no tab, not the whole line.
 host_host=$(grep -E "created for host" "$work/river.log" | head -1 | sed -E 's/.*(<host@[^>]+>).*/\1/')
-joined=$(grep -F "$host_host" "$work/river.log" | grep -E "joins as tab" | sed -E 's/.*(<window@[^>]+>) joins.*/\1/' | sort -u)
-left=$(grep -F "$host_host" "$work/river.log" | grep -E "leaves, " | sed -E 's/.*(<window@[^>]+>) leaves.*/\1/' | sort -u)
+joined=$(grep -F "$host_host" "$work/river.log" | grep -E " joins as tab " | sed -nE 's/.* (window@[^ ]+) joins as tab .*/<\1>/p' | sort -u)
+left=$(grep -F "$host_host" "$work/river.log" | grep -E " leaves, " | sed -nE 's/.* (window@[^ ]+) leaves, .*/<\1>/p' | sort -u)
 tabs_now=$(comm -23 <(echo "$joined") <(echo "$left") | tr '\n' ' ')
 if [ "$(log_count "created for host")" -eq 1 ] && [ "$tabs_now" = "$(window_ptr host) " ]; then
   echo "ok: the window on the host is the only tab of the host window of the host"
@@ -704,8 +709,8 @@ expect_state w8 "activated=1" "the other tab shows with the focus after the clos
 # In the bar of a maximized host window (HW12): a middle click on a tab
 # there closes its window too. The x of a tab in the bar: its place in
 # the row (the log of tab_row, in the dynamic component of the bar) after
-# the x of that component ("manage (x: X, y: 0)" of component.zig: the
-# width of the tags).
+# the width of the tags before that component (the log of bar.draw_tabs,
+# as the drag from the bar above; the output has the scale 1).
 in_sandbox w9
 expect_state w9 "activated=1" "a new window joins the host window of w8 as the active tab"
 bar_tabs=$(log_count "tabs of pane .* in the bar")
@@ -713,7 +718,7 @@ chord $SUPER $M
 expect_state w9 "maximized=1" "the host window is maximized"
 expect_log_count "tabs of pane .* in the bar" $((bar_tabs + 1)) "the bar shows the tabs of the maximized host window"
 sleep 0.5
-bar_x=$(grep -E "<component@[^>]*> manage \(x: [0-9]+, y: " "$work/river.log" | sed -E 's/.*\(x: ([0-9]+),.*/\1/' | sort -n | tail -1)
+bar_x=$(grep -E "tabs of pane [0-9]+ of .* in the bar, [0-9]+ to [0-9]+, after [0-9]+ of the tags" "$work/river.log" | tail -1 | sed -E 's/.*after ([0-9]+) of the tags.*/\1/')
 echo "middle click on the tab of w8 in the bar at $((bar_x + $(tab_center w8))), 12 (the dynamic component at $bar_x)"
 input "move $((bar_x + $(tab_center w8))) 12"
 input "press middle"
