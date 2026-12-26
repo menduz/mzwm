@@ -439,7 +439,8 @@ window with an outer gap is maximized. With three or more: the tag keeps
 its layout, every window floats, and the windows go into two columns of
 equal width (the left one gets the odd window), each column divided evenly
 with the gaps of tile; the windows then move freely, and a new press
-arranges them again. All windows leave fullscreen.
+arranges them again. A host window is one window of the arrangement and
+floats or is tiled with all its tabs. All windows leave fullscreen.
 
 **LY14. Output rules.** An output rule matches the name of the output
 (the first match wins) and gives `presentation_mode` (vsync or async), a
@@ -1053,8 +1054,9 @@ empty part of the tab bar, or the pointer binding that moves a window
 a tiled host window floats with all its tabs when the pointer goes farther
 than `drag.float_distance`, at the size it had, and a floating host window
 released at an edge of the output (`DR2`) is tiled with all its tabs; the
-tabs keep their host window, and the active tab stays active. Only a press
-on a tab moves the tab alone (`HW9`), and a drag of the title of a window
+tabs keep their host window, and the active tab stays active. `flex`
+(`LY13`) floats and tiles a host window the same way, with all its tabs.
+Only a press on a tab moves the tab alone (`HW9`), and a drag of the title of a window
 in the bar (`BR8`, `DR1`) moves that window alone. A drag from the title
 area of the bar while it shows the tag and the tabs of a host window
 (`HW12`, `HW20`: the host window is maximized or fills the output) moves

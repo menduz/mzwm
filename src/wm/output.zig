@@ -332,7 +332,10 @@ pub fn set_current_layout(self: *Self, layout_t: Layout.Type) void {
 
 /// One or two windows use tile. A larger workspace keeps its layout: each
 /// window floats, and arrange_flex puts them in two columns after the
-/// windows have handled the unfullscreen and maximize events.
+/// windows have handled the unfullscreen and maximize events. A host
+/// window is one window of the arrangement (only its active tab is
+/// visible): it floats or is tiled with all its tabs, which keep it (HW21
+/// of FEATURES.md). Refer to host.zig.
 pub fn prepare_flex(self: *Self) void {
     var count: usize = 0;
     var it = ctx.windows.safeIterator(.forward);
@@ -353,7 +356,7 @@ pub fn prepare_flex(self: *Self) void {
     it = ctx.windows.safeIterator(.forward);
     while (it.next()) |window| {
         if (!window.is_visible_in(self)) continue;
-        window.toggle_floating(!tiled);
+        if (window.host) |host| host.set_floating(!tiled) else window.toggle_floating(!tiled);
         // With smart gaps, the lone tiled window already fills the output
         // and is reported maximized. Explicitly maximize only if gaps would
         // keep it from filling the output.
