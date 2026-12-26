@@ -98,9 +98,9 @@ pub fn stop(data: *Data) void {
 }
 
 
-/// Read the output of a command that runs to its end (nvidia-smi, zfs
-/// list). When the command stopped, return all its output and set `data`
-/// to null. The caller frees the output. null: the command runs.
+/// Read the output of a command that runs to its end (zfs list). When the
+/// command stopped, return all its output and set `data` to null. The
+/// caller frees the output. null: the command runs.
 pub fn read_to_end(data: *Data) ?std.ArrayList(u8) {
     const process = if (data.*) |*p| p else return null;
 

@@ -3,8 +3,8 @@
 //! widget hides.
 //!
 //! With `nvidia_smi`, the widget also shows the NVIDIA GPUs. Their driver
-//! has no hwmon device. nvidia-smi runs in the background (as a script
-//! widget), and the widget uses its last output.
+//! has no hwmon device: nvml.zig reads them in a thread, and the widget uses
+//! its last reading.
 
 const std = @import("std");
 const fmt = std.fmt;
@@ -12,67 +12,17 @@ const mem = std.mem;
 const Io = std.Io;
 
 const common = @import("common.zig");
-const script = @import("script.zig");
+const nvml = @import("nvml.zig");
 const thermal = @import("lib").widgets.thermal;
 const ctx = common.ctx;
 
 /// kwm ignores the sensors after this number.
 const max_readings = 64;
-const max_gpus = 4;
 
-/// stderr goes to /dev/null: without a driver, nvidia-smi writes an error
-/// at each update.
-const nvidia_smi_command =
-    "exec nvidia-smi --query-gpu=name,temperature.gpu --format=csv,noheader,nounits 2>/dev/null";
-
-/// The last output of nvidia-smi.
-pub const Data = struct {
-    gpus: [max_gpus]thermal.Reading = undefined,
-    gpu_count: usize = 0,
-};
-
-
-/// Start nvidia-smi when the widget needs it, it does not run yet, and an
-/// NVIDIA GPU is awake. nvidia-smi wakes a GPU that sleeps (runtime D3),
-/// thus a GPU that sleeps has no reading.
-pub fn start_nvidia_smi(cfg: anytype, data: *Data, process: *script.Data) void {
-    if (!cfg.nvidia_smi or process.* != null) return;
-    if (!nvidia_awake()) {
-        data.gpu_count = 0;
-        return;
-    }
-    process.* = script.start(nvidia_smi_command);
-}
-
-
-/// Read the output of nvidia-smi. Return true when it stopped: `data` then
-/// has its GPUs and `process` is null.
-pub fn read_nvidia_smi(data: *Data, process: *script.Data) bool {
-    var output = script.read_to_end(process) orelse return false;
-    defer output.deinit(ctx.gpa);
-
-    data.gpu_count = 0;
-    var lines = mem.splitScalar(u8, output.items, '\n');
-    while (lines.next()) |line| {
-        if (data.gpu_count == max_gpus) break;
-        const gpu = thermal.parse_nvidia_smi(line) orelse continue;
-        if (!thermal.plausible(gpu.millidegrees)) continue;
-        data.gpus[data.gpu_count] = .init(thermal.nvidia_smi_device, @intCast(data.gpu_count), gpu.millidegrees, "nvidia", gpu.name);
-        data.gpu_count += 1;
-    }
-    return true;
-}
-
-
-pub fn update(cfg: anytype, data: *const Data, out: *common.Output) !void {
-    var readings: [max_readings + max_gpus]thermal.Reading = undefined;
+pub fn update(cfg: anytype, out: *common.Output) !void {
+    var readings: [max_readings + nvml.max_gpus]thermal.Reading = undefined;
     var count = read_sensors(cfg.ignore, readings[0..max_readings]);
-    if (cfg.nvidia_smi) {
-        for (data.gpus[0..data.gpu_count]) |gpu| {
-            readings[count] = gpu;
-            count += 1;
-        }
-    }
+    if (cfg.nvidia_smi) count += nvml.gpus(readings[count..]);
     const all = readings[0..count];
     mem.sort(thermal.Reading, all, {}, thermal.less_than);
 
@@ -145,30 +95,6 @@ fn read_sensors(ignore: []const []const u8, readings: []thermal.Reading) usize {
         }
     }
     return count;
-}
-
-
-/// True when an NVIDIA display controller of /sys/bus/pci is not in runtime
-/// suspend. False without an NVIDIA GPU.
-fn nvidia_awake() bool {
-    var bus = Io.Dir.openDirAbsolute(ctx.io, "/sys/bus/pci/devices", .{ .iterate = true }) catch return false;
-    defer bus.close(ctx.io);
-
-    var devices = bus.iterate();
-    while (devices.next(ctx.io) catch null) |device| {
-        var dir = bus.openDir(ctx.io, device.name, .{}) catch continue;
-        defer dir.close(ctx.io);
-
-        var buffer: [32]u8 = undefined;
-        const vendor = read_text(dir, "vendor", &buffer) orelse continue;
-        if (!mem.eql(u8, vendor, "0x10de")) continue;
-        // Class 0x03: a display controller (not the audio device of the GPU).
-        const class = read_text(dir, "class", &buffer) orelse continue;
-        if (!mem.startsWith(u8, class, "0x03")) continue;
-        const status = read_text(dir, "power/runtime_status", &buffer) orelse return true;
-        if (!mem.eql(u8, status, "suspended")) return true;
-    }
-    return false;
 }
 
 
