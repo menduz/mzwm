@@ -239,6 +239,27 @@ pub fn build(b: *std.Build) void {
         wm_mod.link_libc = true;
         wm_mod.linkSystemLibrary("libghostty-vt", .{});
     }
+    // The menus of the tray are GTK 4 windows (src/wm/tray/menu_window.zig):
+    // the Zig bindings of zig-gobject, and gtk4-layer-shell for the place
+    // of the window. The modules of the bindings link their libraries. The
+    // modules lib, playground and wasm never see GTK.
+    if (tray_enabled) blk: {
+        const gobject = b.lazyDependency("gobject", .{
+            .target = target,
+            .optimize = optimize,
+        }) orelse break :blk;
+        wm_mod.addImport("gobject", gobject.module("gobject2"));
+        wm_mod.addImport("glib", gobject.module("glib2"));
+        wm_mod.addImport("gio", gobject.module("gio2"));
+        wm_mod.addImport("gdk", gobject.module("gdk4"));
+        wm_mod.addImport("gtk", gobject.module("gtk4"));
+        wm_mod.link_libc = true;
+        // gtk4-layer-shell replaces functions of libwayland-client: it must
+        // come before wayland-client and before GTK in the link order. This
+        // module is the root of the tests of wm, and the executable links
+        // it first below.
+        wm_mod.linkSystemLibrary("gtk4-layer-shell-0", .{});
+    }
 
     // Here we define an executable. An executable needs to have a root module
     // which needs to expose a `main` function. While we could add a main function
@@ -285,6 +306,8 @@ pub fn build(b: *std.Build) void {
         .use_lld = use_llvm,
     });
     exe.pie = pie;
+    // Before wayland-client: refer to the tray block above.
+    if (tray_enabled) exe.root_module.linkSystemLibrary("gtk4-layer-shell-0", .{});
     exe.root_module.linkSystemLibrary("wayland-client", .{});
     exe.root_module.linkSystemLibrary("xkbcommon", .{});
     if (bar_enabled) {

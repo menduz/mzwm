@@ -35,6 +35,11 @@
   libspng,
   resvg,
   libghostty-vt,
+  gtk4,
+  gtk4-layer-shell,
+  glib,
+  gsettings-desktop-schemas,
+  wrapGAppsHook4,
   pulseaudio,
   sound-theme-freedesktop,
   kwmSource ? ../.,
@@ -73,7 +78,7 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src;
     # fcft and pixman are lazy dependencies. Only the bar uses them.
     fetchAll = true;
-    hash = "sha256-8FOprauaLZ8J/a7pCUypgbBTzJu6KaH9NrM62f9ZUGM=";
+    hash = "sha256-MI5X7oR13EIz7o26XXhkOUgcGxa+3P60Q+uPyOWro4Y=";
   };
 
   strictDeps = true;
@@ -82,6 +87,10 @@ stdenv.mkDerivation (finalAttrs: {
     pkg-config
     wayland-scanner
     kwmZig
+    # The menus of the tray are GTK windows: the wrapper gives kwm the
+    # GSettings schemas and the data directories of GTK. kwm runs from a
+    # systemd unit, without the environment of a desktop session.
+    wrapGAppsHook4
   ];
 
   buildInputs = [
@@ -94,6 +103,12 @@ stdenv.mkDerivation (finalAttrs: {
     resvg
     # The terminal of the overlay.
     libghostty-vt
+    # The menus of the tray: GTK 4 windows on the overlay layer. Refer to
+    # src/wm/tray/menu_window.zig.
+    gtk4
+    gtk4-layer-shell
+    glib
+    gsettings-desktop-schemas
     wayland
     # build.zig asks pkg-config for the protocol directory of wayland-scanner.
     wayland-scanner
