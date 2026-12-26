@@ -2751,9 +2751,15 @@ fn rwm_window_listener(rwm_window: *river.WindowV1, event: river.WindowV1.Event,
 
             window.content_width = data.width;
 
+            // A floating window takes the size of its client. Not a window
+            // in a pane of a host window with panes (HW15): its client has
+            // the size of its pane, and its geometry is the place of the
+            // host window, which the panes divide; the size of the pane as
+            // the place would halve the host window in each manage
+            // sequence.
             if (
                 window.geometry_undefined
-                or (!window.managed_by_layout() and window.fullscreen != .output and !window.maximize)
+                or (!window.managed_by_layout() and window.fullscreen != .output and !window.maximize and !window.in_pane())
             ) {
                 if (window.output == null) {
                     window.unbound_resize(data.width, data.height);

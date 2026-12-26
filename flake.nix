@@ -110,6 +110,7 @@
           test-sandbox-verify = b.tests.sandbox-verify;
           test-tabs = b.tests.tabs;
           test-panes = b.tests.panes;
+          test-floating-panes = b.tests.floating-panes;
         }
       );
 

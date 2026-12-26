@@ -164,6 +164,7 @@ let
     pinned = mkTest "pinned";
     tabs = mkTest "tabs";
     panes = mkTest "panes";
+    floating-panes = mkTest "floating-panes";
   };
 in
 tests
@@ -192,5 +193,6 @@ tests
     pinned = mkCheck "pinned" "The window rules with sticky: the prompts of OpenSnitch and pinentry float and show on all tags";
     tabs = mkCheck "tabs" "The host windows: the windows of a sandbox share one window with tabs; the keyboard, the pointer and the bar";
     panes = mkCheck "panes" "The panes of a host window: a drop at an edge of a pane splits it, the band resizes the sides, the pointer on a pane without the focus focuses it, a drop at the center joins the tabs, and a pane goes with its last tab";
+    floating-panes = mkCheck "floating-panes" "A floating host window with panes keeps its size and its place through the hovers and the focus changes, and its title bar spans it";
   };
 }

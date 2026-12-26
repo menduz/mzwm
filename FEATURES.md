@@ -1015,7 +1015,8 @@ a drag of the band changes the ratio within these limits.
 **HW16. The rows of tabs of the panes.** The title bar of
 the host window holds a row for each pane of the top row of the tree, over
 the width of the pane, with the tag of the sandbox in the first row; the
-bands go up through the title bar (`HW15`). A pane below the top row has
+bands go up through the title bar (`HW15`), so the rows and the bands span
+the width of the host window. A pane below the top row has
 its row inside its place, at its top; with `split_tabs = bottom` of the
 playground only, at its bottom, below the client, with the tabs upside
 down. A row shows the tabs of its pane, also one tab (`HW7`). Every pane

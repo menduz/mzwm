@@ -321,6 +321,11 @@ fn draw_tabs(self: *Self, canvas: *PixmanCanvas, scale: u32, state: State, host:
             .bottom = h,
         },
     }, &self.tabs);
+    // The width of the row, for the tests: the rows of the panes of the top
+    // row of a host window add up to its width (HW16).
+    log.debug("<{*}> row of pane {} ({s}): {} px wide, {} tabs", .{
+        self, pane.id, if (tabs.len > 0) tabs[pane.tabs.active].app_id orelse "" else "", state.width, tabs.len,
+    });
     if (self.tabs.tag) |tag| {
         self.sandbox_rect = .{
             .x = utils.physics2logical(i32, tag.x, scale),

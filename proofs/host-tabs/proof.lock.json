@@ -1,13 +1,13 @@
 {
-  "because": "HW20: the rows of the panes of the top row of a maximized host window are in the bar: window.has_title_bar passes pane_top and host_maximized to split_tree.pane_has_row; the anchored lines of this model are unchanged.",
+  "because": "floating-panes (8c0e784 rebased on c2fe8cf): the .dimensions event of a window in a pane does not set the geometry of its floating host window; the anchored lines of this model are unchanged.",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "dd06dc145307d2ecc526e1b0d6a8213df6a1f8e2"
+    "kwm": "4d39d1affa089989440784aa3dc141e26975cf46"
   },
   "files": {
     "kwm/src/lib/tabs.zig": "311d44667e220f8a57429deaf7a5817f523fab8d1fc9011ba7ff9e34511c985b",
     "kwm/src/wm/host.zig": "3ad26d5824df4d808ec285d45f11667c8e6e0546eb2d661846338cdda733d0f4",
-    "kwm/src/wm/window.zig": "e4922e10e9a9fab42a59c920d4478a084dbe9fb988828890ce841b9cf90a90d0",
+    "kwm/src/wm/window.zig": "5377c7cb9df629d67eb4ab361d6749f0711e7bdf3282ecf39cc331307c50a7d7",
     "kwm/src/wm/seat.zig": "64f2b5377b82884ca58f3a0d8c7444d9e8bd0a28f4596a4d378fe83484986b78",
     "kwm/src/wm/context.zig": "0c6a282982999745c73397765c5e3377ee918dd39d7c4b0a56081c017e7eaccb"
   },
