@@ -98,9 +98,6 @@ Mod4-Ctrl-s
 Mod4-a
 	Toggle swallow on the window.
 
-Mod1-Mod4-f
-	Switch to the floating layout.
-
 Mod4-t
 	Switch to the tile layout.
 
@@ -110,14 +107,8 @@ Mod4-g
 Mod4-d
 	Switch to the deck layout.
 
-Mod4-m
-	Switch to the monocle layout.
-
 Mod4-s
 	Switch to the scroller layout.
-
-Mod4-u
-	Switch to the centered master layout.
 
 Mod4-Tab
 	Switch to the previous tag.
@@ -155,7 +146,7 @@ Mod1-Mod4-\[hjkl\]
 Mod4-=
 	With one window, select tile layout and maximize it. With two windows,
 	select tile layout and give each half of the workspace. With three or
-	more, select floating layout and arrange two equal-width columns, filling
+	more, float every window and arrange two equal-width columns, filling
 	each column evenly. These windows remain freely movable; press again to
 	arrange them again.
 
@@ -170,9 +161,6 @@ Mod4-Shift-a
 
 Mod4-Shift-g
 	Toggle grid layout's direction.
-
-Mod4-Shift-u
-	Toggle centered master layout's direction.
 
 Mod4-p
 	Spawn _wmenu-run_.

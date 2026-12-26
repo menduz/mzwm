@@ -66,14 +66,7 @@
             .tags = .{ "1", "2", "3", "4", "5", "6", "7", "8", "9" },
             // text color of tags without windows, null to use the scheme color
             .empty_fg = 0x1d2023ff,
-            // the mark of a selected tag shows the layout: two columns (tile), three
-            // columns (centered master), two windows (float) or a window with a title
-            // bar (monocle, as the maximize button of Windows 98); the pointer that
-            // enters a selected tag (or a click on it) shows the menu of the layouts of
-            // `cycle_layouts`, and a click on a line selects the layout; a left or right
-            // click on the shown tag only shows the menu
-            // false: a square, no menu, and the clicks below
-            .layout = true,
+            // a shown tag has a square mark in the place of its label
 
             // click callback
             // each part supports left/right/middle/side/extra/forward/back/task
@@ -99,8 +92,7 @@
                 .left = .{ .switch_mode = .{ .mode = "default" } },
             },
         },
-        // the layout part: a text for each layout; null: no layout part, the mark of
-        // the selected tag shows the layout (refer to `tags.layout`)
+        // the layout part: a text for each layout; null: no layout part
         .layout = null,
         // or:
         // .layout = .{
@@ -118,7 +110,6 @@
         //             .horizontal = "|+|",
         //             .vertical = "|||",
         //         },
-        //         .monocle = "[{{=}}]",
         //         .deck = .{
         //             .left = "[{{D}}]=",
         //             .right = "=[{{D}}]",
@@ -126,20 +117,11 @@
         //             .bottom = "[{{D}}_]",
         //         },
         //         .scroller = "[==]",
-        //         .centered_master = .{
-        //             .horizontal = "=[]=",
-        //             .vertical = "=[V]="
-        //         },
-        //         .float = "><>",
         //     },
         //
-        //     // a click goes to the next layout, a right click to the previous layout
-        //     // the tooltip shows the menu of the layouts
-        //     // or switch between the last two layouts:
-        //     // .left = .switch_to_previous_layout,
+        //     // a click switches between the last two layouts
         //     .click = .{
-        //         .left = .{ .cycle_layout = .{ .direction = .forward } },
-        //         .right = .{ .cycle_layout = .{ .direction = .reverse } },
+        //         .left = .switch_to_previous_layout,
         //     },
         // },
         // set null to disable title part
@@ -273,8 +255,7 @@
     // in a workspace where all windows float, only a click focuses a window
     .sloppy_focus = true,
 
-    // no gap at the edges of the output when one tiled window fills it,
-    // and no gap in the monocle layout
+    // no gap at the edges of the output when one tiled window fills it
     .smart_gaps = true,
 
     // .none
@@ -325,11 +306,8 @@
     .default_attach_mode = .{
         .tile = .top,
         .grid = .top,
-        .monocle = .top,
         .deck = .stack_top,
         .scroller = .below_focused,
-        .centered_master = .top,
-        .float = .top,
     },
 
     // .csd
@@ -437,16 +415,9 @@
 
     // .tile
     // .grid
-    // .monocle
     // .deck
     // .scroller
-    // .centered_master
-    // .float
     .default_layout = .tile,
-    // the layouts of cycle_layout and of the menu of the selected tag, in this order;
-    // the other layouts stay, and switch_layout, default_layout and the rules can
-    // select them
-    .cycle_layouts = .{ .tile, .centered_master, .float, .monocle },
     .layout = .{
         .tile = .{
             .nmaster = 1,
@@ -469,9 +440,6 @@
             // .vertical
             .direction = .horizontal,
         },
-        .monocle = .{
-            .gap = 9,
-        },
         .deck = .{
             .nmaster = 1,
             .mfact = 0.55,
@@ -488,16 +456,6 @@
             .mfact = 0.5,
             .inner_gap = 16,
             .outer_gap = 9,
-        },
-        .centered_master = .{
-            .nmaster = 1,
-            .mfact = 0.55,
-            .inner_gap = 12,
-            .outer_gap = 9,
-
-            // .horizontal
-            // .vertical
-            .direction = .horizontal,
         },
     },
 

@@ -31,14 +31,12 @@ const Host = @import("host.zig");
 /// pixels of the dynamic component, and the places of its tabs.
 pub const PaneTabs = struct { pane: *Host.Pane, x0: i32, x1: i32, layout: tab_row.Layout };
 const tag_mark = @import("lib").bar.tag_mark;
-const tag_menu_zig = @import("lib").bar.tag_menu;
 const bar_update = @import("lib").bar.update;
 const binding = @import("binding.zig");
 const Context = @import("context.zig");
 const Seat = @import("seat.zig");
 const Output = @import("output.zig");
 const Window = @import("window.zig");
-const Layout = @import("layout.zig");
 const ShellSurface = @import("shell_surface.zig");
 const widgets = @import("widgets.zig");
 const tooltip = @import("tooltip.zig");
@@ -50,8 +48,6 @@ const widget_class = @import("lib").widgets.class;
 const ctx = Context.get();
 const color_pattern = mvzr.compile("\\^#([0-9a-zA-Z]{8}|!)").?;
 pub var status_buffer = @as([256]u8, @splat(0));
-/// The menu of the layouts on the tags of all bars. Refer to tag_menu.zig.
-var tag_menu: tag_menu_zig.State = .{};
 
 font: render_.Font = undefined,
 
@@ -211,20 +207,6 @@ pub fn handle_click(self: *Self, seat: *Seat) void {
             for (0.., self.static_splits.items) |i, split| {
                 if (x <= split) {
                     const tag = @as(u32, @intCast(1)) << @as(u5, @intCast(i));
-                    if (area.layout) {
-                        // A click on a selected tag shows the menu of the
-                        // layouts. Refer to tag_menu.zig.
-                        tag_menu.click(.{ .owner = self, .index = i }, self.output.tag & tag != 0);
-                        seat.hover_widget();
-                    }
-                    // A left or right click on the shown tag only shows the
-                    // menu. Refer to tag_menu.zig.
-                    const button: tag_menu_zig.Button = switch (seat.button) {
-                        .left => .left,
-                        .right => .right,
-                        else => .other,
-                    };
-                    if (tag_menu_zig.only_shows_menu(area.layout, button, tag, self.output.tag)) break;
                     const callback_action = area.click.getter.get(seat.button) orelse return;
                     action = switch (callback_action) {
                         .set_window_tag => .{ .set_window_tag = .{ .tag = .{ .tag = tag } } },
@@ -407,22 +389,16 @@ pub fn over_tray(self: *const Self, surface: *wl.Surface, surface_x: i32) bool {
 /// of a sandbox name.
 pub fn widget_at(self: *Self, seat: *const Seat, surface: *wl.Surface, surface_x: i32, surface_y: i32) ?tooltip.Target {
     if (self.hidden) return null;
-    if (surface == self.static_component.wl_surface) return self.selected_tag_at(surface_x, surface_y);
+    // The tags have no tooltip.
     if (surface != self.dynamic_component.wl_surface) return null;
 
     const x = utils.logical2physics(i32, surface_x, self.scale);
-    // The layout area is between the first two splits: the end of the mode
-    // area and the end of the layout area.
     const area: tooltip.Area, const x0: i32 = blk: {
         if (comptime build_options.tray_enabled) {
             if (self.tray_rect_at(x)) |rect| break :blk .{ .{ .tray = rect.item }, rect.x0 };
         }
         if (self.widget_index_at(x)) |rect| {
             break :blk .{ .{ .widget = .{ .side = rect.side, .index = rect.index } }, rect.x0 };
-        }
-        const splits = self.dynamic_splits.items;
-        if (ctx.cfg.bar.layout != null and splits.len >= 2 and x >= splits[0] and x < splits[1]) {
-            break :blk .{ .layout, splits[0] };
         }
         if (self.sandbox_cell) |cell| if (x >= cell.x0 and x < cell.x1) {
             break :blk .{ .{ .sandbox = .{ .window = cell.window, .seat = seat } }, cell.x0 };
@@ -440,62 +416,6 @@ pub fn widget_at(self: *Self, seat: *const Seat, surface: *wl.Surface, surface_x
         .x = self.output.x + utils.physics2logical(i32, self.static_component_width() + x0, self.scale),
         .pointer_x = surface_left + surface_x,
         .pointer_y = surface_top + surface_y,
-    };
-}
-
-
-/// The cell of a tag at `surface_x` of the tags: its index, its left edge
-/// in physical pixels, and true when the tag is selected.
-const TagCell = struct { index: usize, start: i32, selected: bool };
-
-fn tag_cell_at(self: *const Self, surface_x: i32) ?TagCell {
-    const x = utils.logical2physics(i32, surface_x, self.scale);
-    var start: i32 = 0;
-    for (0.., self.static_splits.items) |i, end| {
-        defer start = end;
-        if (x >= end) continue;
-        if (i >= 32 or x < start) return null;
-        const tag = @as(u32, 1) << @as(u5, @intCast(i));
-        return .{ .index = i, .start = start, .selected = self.output.tag & tag != 0 };
-    }
-    return null;
-}
-
-
-/// The pointer is at `surface_x` of `surface`, or on no surface (null).
-/// The menu of the layouts shows when the pointer enters a selected tag.
-/// Call before `widget_at`. Refer to tag_menu.zig.
-pub fn hover_tags(surface: ?*wl.Surface, surface_x: i32) void {
-    var it = ctx.outputs.safeIterator(.forward);
-    while (it.next()) |output| {
-        const bar = &output.bar;
-        if (bar.hidden or surface != bar.static_component.wl_surface) continue;
-        const cell = bar.tag_cell_at(surface_x) orelse break;
-        tag_menu.hover(.{ .owner = bar, .index = cell.index }, cell.selected);
-        return;
-    }
-    tag_menu.hover(null, false);
-}
-
-
-/// The menu of the layouts for a pointer at (`surface_x`, `surface_y`) on
-/// the tags. null: the pointer is not on a selected tag, the pointer did not
-/// enter the tag while the tag was selected (refer to tag_menu.zig), or
-/// `tags.layout` is false.
-fn selected_tag_at(self: *Self, surface_x: i32, surface_y: i32) ?tooltip.Target {
-    const area = ctx.cfg.bar.tags orelse return null;
-    if (!area.layout) return null;
-    const cell = self.tag_cell_at(surface_x) orelse return null;
-    if (!tag_menu.shows(.{ .owner = self, .index = cell.index }, cell.selected)) return null;
-    return .{
-        .bar = self,
-        .area = .layout,
-        .x = self.output.x + utils.physics2logical(i32, cell.start, self.scale),
-        .pointer_x = self.output.x + surface_x,
-        .pointer_y = self.output.y + surface_y + switch (ctx.cfg.bar.position) {
-            .top => 0,
-            .bottom => self.output.height - self.height(true),
-        },
     };
 }
 
@@ -519,9 +439,9 @@ pub fn toggle(self: *Self) void {
 pub fn damage(self: *Self, @"type": enum { all, tags, dynamic, layout, mode, title, status }) void {
     log.debug("<{*}> damage {s}", .{ self, @tagName(@"type") });
 
-    // The tooltip of the layout area shows the current layout.
+    // The tooltip has the colors of the bar.
     switch (@"type") {
-        .all, .tags, .layout => tooltip.damage(),
+        .all => tooltip.damage(),
         else => {},
     }
 
@@ -777,9 +697,6 @@ fn render_static_component(self: *Self) void {
     const buffer = self.next_buffer(.static, w, h) orelse return;
 
     const windows_tag: u32 = self.output.occupied_tags();
-    const shape: tag_mark.Shape = if (area.layout)
-        layout_shape(self.output, std.meta.activeTag(self.output.current_layout()))
-    else .square;
 
     const scheme = theme.bar_scheme(.tags);
     const select_fg = render_.utils.color(scheme.select.fg);
@@ -805,10 +722,9 @@ fn render_static_component(self: *Self) void {
         const tag_width = self.tag_cell_width(text, pad, h);
         defer x += @intCast(tag_width);
 
-        // A selected tag shows a mark in the place of its label: the shape
-        // of the layout, or a square.
+        // A selected tag shows a square mark in the place of its label.
         if (self.output.tag & tag != 0) {
-            self.draw_tag_mark(buffer, &select_fg, shape, x, tag_width, y);
+            self.draw_tag_mark(buffer, &select_fg, x, tag_width, y);
             continue;
         }
 
@@ -828,7 +744,7 @@ fn render_static_component(self: *Self) void {
 }
 
 
-/// The mark of a selected tag: `shape` in the center of the cell of
+/// The mark of a selected tag: a square in the center of the cell of
 /// `cell_width` pixels at `x`. It covers the place of a digit and one
 /// logical pixel more on each side. `y` is the top of the text. Refer to
 /// tag_mark.zig.
@@ -836,77 +752,15 @@ fn draw_tag_mark(
     self: *const Self,
     buffer: *render_.Buffer,
     c: *const pixman.Color,
-    shape: tag_mark.Shape,
     x: i16,
     cell_width: u16,
     y: i16,
 ) void {
-    const mark = self.mark_place();
+    const margin: i32 = @intCast(@max(1, self.scale / 120));
+    const mark = tag_mark.place(self.font.height(), self.font.font.ascent, margin);
     const side: i32 = @min(mark.side, @as(i32, cell_width));
     const left: i32 = @as(i32, x) + @divFloor(@as(i32, cell_width) - side, 2);
-    draw_mark(buffer, c, shape, left, @as(i32, y) + mark.top, side, mark.gap);
-}
-
-
-/// The place of a mark in a line of text of the bar font: the top from the
-/// top of the text, the side, and the gap (1 pixel for each scale of 1).
-pub fn mark_place(self: *const Self) struct { top: i32, side: i32, gap: i32 } {
-    const gap: i32 = @intCast(@max(1, self.scale / 120));
-    const mark = tag_mark.place(self.font.height(), self.font.font.ascent, gap);
-    return .{ .top = mark.top, .side = mark.side, .gap = gap };
-}
-
-
-/// Draw the mark `shape` of `side` pixels with its top left pixel at
-/// (`left`, `top`). Refer to tag_mark.covers.
-pub fn draw_mark(
-    buffer: *render_.Buffer,
-    c: *const pixman.Color,
-    shape: tag_mark.Shape,
-    left: i32,
-    top: i32,
-    side: i32,
-    gap: i32,
-) void {
-    var row: i32 = 0;
-    while (row < side) : (row += 1) {
-        if (top + row < 0) continue;
-        // Fill each run of pixels of the row with one rectangle.
-        var col: i32 = 0;
-        while (col < side) {
-            if (!tag_mark.covers(shape, side, gap, col, row)) {
-                col += 1;
-                continue;
-            }
-            const start = col;
-            while (col < side and tag_mark.covers(shape, side, gap, col, row)) col += 1;
-            fill_rect(buffer, .{ .x = left + start, .y = top + row, .width = col - start, .height = 1 }, c);
-        }
-    }
-}
-
-
-/// The shape of the mark of `layout`, with the settings of the main tag of
-/// `output`. The layouts without a shape of their own give a square.
-pub fn layout_shape(output: *const Output, layout: Layout.Type) tag_mark.Shape {
-    const settings = &output.layouts[@ctz(output.main_tag)];
-    return switch (layout) {
-        .tile => .{ .tile = side_of(settings.tile.master_location) },
-        .deck => .{ .tile = side_of(settings.deck.master_location) },
-        .centered_master => .{ .centered = switch (settings.centered_master.direction) {
-            inline else => |d| @field(tag_mark.Axis, @tagName(d)),
-        } },
-        .float => .float,
-        .monocle => .maximized,
-        .grid, .scroller => .square,
-    };
-}
-
-
-fn side_of(location: types.LayoutMasterLocation) tag_mark.Side {
-    return switch (location) {
-        inline else => |l| @field(tag_mark.Side, @tagName(l)),
-    };
+    fill_rect(buffer, .{ .x = left, .y = @as(i32, y) + mark.top, .width = side, .height = side }, c);
 }
 
 
@@ -971,11 +825,8 @@ fn render_dynamic_component(self: *Self) void {
             const tag = switch (self.output.current_layout()) {
                 .tile => |tile| area.tags.tile.getter.get(tile.master_location),
                 .grid => |grid| area.tags.grid.getter.get(grid.direction),
-                .monocle => area.tags.monocle,
                 .deck => |deck| area.tags.deck.getter.get(deck.master_location),
                 .scroller => area.tags.scroller,
-                .centered_master => |centered_master| area.tags.centered_master.getter.get(centered_master.direction),
-                .float => area.tags.float,
             };
             const left = mem.indexOf(u8, tag, "{{") orelse break :blk tag;
             const right = mem.lastIndexOf(u8, tag, "}}") orelse break :blk tag;

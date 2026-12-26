@@ -52,13 +52,6 @@ tags: ?struct {
     tags: []const []const u8,
     /// Text color of the tags without windows. null uses the color of the scheme.
     empty_fg: ?u32 = null,
-    /// The mark of a selected tag shows the layout of the output. The
-    /// pointer that enters a selected tag shows the menu of the layouts of
-    /// `cycle_layouts`, also a click on a selected tag. A click on a line of
-    /// the menu selects the layout. A left or right click on the shown tag
-    /// only shows the menu. false: a square, no menu, and the clicks of
-    /// `click`. Refer to src/lib/bar/tag_mark.zig and src/lib/bar/tag_menu.zig.
-    layout: bool = true,
     click: meta.enum_struct(
         kwm.Button,
         ?kwm.BindingAction
@@ -85,11 +78,8 @@ layout: ?struct {
     tags: struct {
         tile: meta.enum_struct(kwm.Layout.Tile.MasterLocation, []const u8),
         grid: meta.enum_struct(kwm.Layout.Grid.Direction, []const u8),
-        monocle: []const u8,
         deck: meta.enum_struct(kwm.Layout.Deck.MasterLocation, []const u8),
         scroller: []const u8,
-        centered_master: meta.enum_struct(kwm.Layout.CenteredMaster.Direction, []const u8),
-        float: []const u8,
     },
     click: meta.enum_struct(
         kwm.Button,
@@ -108,7 +98,7 @@ title: ?struct {
     /// Show the title only when the focused window has no title bar of kwm:
     /// a window with client side decorations, a maximized or fullscreen
     /// window, or a tiled window that fills the output (one window with
-    /// smart_gaps, monocle). Refer to src/lib/decoration.zig.
+    /// smart_gaps). Refer to src/lib/decoration.zig.
     only_without_title_bar: bool = true,
     /// The icon of the program before the title, as on a button of the task
     /// bar of Windows 2000, 16 logical pixels as in a title bar (refer to

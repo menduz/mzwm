@@ -167,7 +167,7 @@ if [ "$preset" = maximized-light ]; then
   terminal 'printf "%s\n" "the one window fills the output" "the bar shows its title"' --title=Maximized
 else
   terminal 'kwm -h'
-  terminal 'printf "%s\n" "tags 1-9" "layouts: tile, grid, monocle, deck," "  scroller, centered master, float" "widgets: gauge (memory, cpu), clock," "  battery, disk, scripts, tray"'
+  terminal 'printf "%s\n" "tags 1-9" "layouts: tile, grid, deck, scroller" "widgets: gauge (memory, cpu), clock," "  battery, disk, scripts, tray"'
   terminal 'printf "%s\n" "Super+Return  terminal" "Super+Space   launcher" "Super+1..9    tags" "Super+J/K     focus" "Super+Q       close"'
 fi
 

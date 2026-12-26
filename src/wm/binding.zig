@@ -136,7 +136,6 @@ pub const Action = union(enum) {
     switch_layout: struct { layout: layout.Type },
     flex,
     switch_to_previous_layout,
-    cycle_layout: struct { direction: types.Direction },
     toggle_bar,
 
     modify_nmaster: struct { change: enum { increase, decrease } },
@@ -144,7 +143,6 @@ pub const Action = union(enum) {
     modify_gap: struct { step: i32 },
     modify_master_location: struct { location: types.LayoutMasterLocation },
     toggle_grid_direction,
-    toggle_centered_master_direction,
     toggle_auto_swallow,
 
     reload_config,

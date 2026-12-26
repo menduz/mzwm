@@ -1,5 +1,6 @@
-# Super+= tiles one or two windows and floats larger workspaces. Check the
-# selected workspace, client states, and frame positions for odd counts.
+# Super+= tiles one or two windows and floats the windows of a larger
+# workspace (the tag keeps its layout). Check the selected workspace, client
+# states, and frame positions for odd counts.
 set -euo pipefail
 
 TEST_NAME=flex
@@ -136,7 +137,7 @@ check_tiled a b
 
 open c --decoration
 expect_state c ' activated=1 ' 'the third window has focus'
-# Include a window with its own floating flag, as well as the float layout.
+# Include a window that floats already before the press.
 wtype -s 100 -M logo -M shift -k space -m shift -m logo
 expect_state c ' tiled=0 ' 'the third window is individually floating'
 check_flex a b c
@@ -160,7 +161,7 @@ fi
 check_flex a b c d e
 check_flex a b c d e
 
-# Return from a floating layout with an individually floating window to tile.
+# Return from floating windows to tile.
 close e
 close d
 close b

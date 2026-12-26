@@ -1,13 +1,17 @@
 # Floating windows can cross each output edge without changing size, including
 # after a client commits new dimensions. At least one pixel of the client stays
 # on the output. Explicit snap actions still align their frames with the work
-# area. Run with the environment of tests.nix.
+# area. Window a floats by a window rule. Run with the environment of
+# tests.nix.
 set -euo pipefail
 
 TEST_NAME=offscreen
 TEST_KWM_CONFIG=$(python3 - "$TEST_DEFAULT_CONFIG" <<'PY'
 import sys
-text = open(sys.argv[1]).read().replace(".default_layout = .tile,", ".default_layout = .float,")
+text = open(sys.argv[1]).read()
+rules = "    .window_rules = .{\n"
+assert rules in text
+text = text.replace(rules, rules + '        .{ .title = .{ .str = "a" }, .floating = true },\n', 1)
 bindings = []
 def bind(key, action, shift=False):
     modifiers = ".mod4 = true" + (", .shift = true" if shift else "")
@@ -21,7 +25,6 @@ for key, edge in zip(["F5", "F6", "F7", "F8"], ["left", "right", "top", "bottom"
 for key, axis in [("F9", "horizontal"), ("F10", "vertical")]:
     for shift, step in [(False, 40), (True, -40)]:
         bind(key, f".{{ .resize = .{{ .step = .{{ .{axis} = {step} }} }} }}", shift)
-bind("F12", ".{ .switch_layout = .{ .layout = .tile } }")
 text = text.replace("        .key = .{\n", "        .key = .{\n" + "".join(bindings))
 print(text, end="")
 PY
@@ -159,12 +162,11 @@ y=$((720 - height - 2))
 check_box 'explicit snap bottom'
 drag_to "$home_x" "$home_y"
 
-# The same behavior for an individually floating window in the tile layout.
+# The same behavior for a window that floats by its size hints (WS2).
 close "$active"
-key F12
 active=b
 open "$active" --decoration --fixed
-expect_state "$active" ' tiled=0 .*width=300 height=200$' 'the window floats in a tiled workspace'
+expect_state "$active" ' tiled=0 .*width=300 height=200$' 'the window with a fixed size floats'
 x=$home_x y=$home_y
 drag_to -100 "$home_y"
 check_box 'individual floating window beyond the left edge'

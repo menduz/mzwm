@@ -317,9 +317,8 @@ hidden until its next size event, then centered.
 **WS3. Move, resize and snap.** `move` and `resize` change a floating
 window by a step; `snap` puts it at an edge of the output (the border and
 the title bar included). These actions, `pointer_move` and
-`pointer_resize` make a tiled window floating first, except in the float
-layout. A move keeps at least one pixel of the window on the output, and a
-window never covers the bar.
+`pointer_resize` make a tiled window floating first. A move keeps at least
+one pixel of the window on the output, and a window never covers the bar.
 
 **WS4. Child windows.** A child window (a dialog) goes to the output of
 its parent, gets the tags of the parent (the shown tags when the parent is
@@ -341,14 +340,14 @@ the focus. Else: a normal window becomes fullscreen (fake with
 without it becomes fullscreen, a fullscreen one becomes normal.
 
 **WS8. Maximize.** A maximized window fills the usable area of the output
-less one border width and ignores the layout; a floating window under a
-tiling layout becomes tiled. The state ends when the focus goes to another
-window or with `toggle_floating`.
+less one border width and ignores the layout; a floating window becomes
+tiled. The state ends when the focus goes to another window or with
+`toggle_floating`.
 
 **WS9. The maximize of a client.** A client can ask for maximize only
 when its window is alone: the one tiled window, or the one window when it
-floats; a lone floating window under a tiling layout becomes tiled instead.
-A tiled window that fills the output is told that it is maximized.
+floats; a lone floating window becomes tiled instead. A tiled window that
+fills the output is told that it is maximized.
 
 **WS10. Swallow.** A new window swallows a terminal when it has no
 `disable_swallow`, a parent process of it has a window with `is_terminal`,
@@ -399,9 +398,6 @@ first one gets the rest of the division.
 **LY3. Grid.** The windows go into a grid of ceil(sqrt(n)) columns; the
 last row is centered. `direction = vertical` exchanges the axes.
 
-**LY4. Monocle.** Only the tiled window focused last shows, with the full
-area less `gap`; the other tiled windows hide.
-
 **LY5. Deck.** The master area is as in tile. The stack is an accordion:
 the stack window focused last is open, and the others collapse to their
 title bar and border, in the order of the stack. All stack windows have
@@ -415,48 +411,35 @@ scrolls only when the focused window is out of view. `modify_mfact`
 changes the width of the focused window; a new window takes the value of
 the tag, or the `scroller_mfact` of its rule.
 
-**LY7. Centered master.** The master area is in the center with `mfact`
-of the width; the stack has floor(n/2) windows at the left (one for one
-window) and the rest at the right, the right first. `direction =
-vertical` rotates the arrangement.
-
-**LY8. Float.** The float layout arranges nothing: each window is
-floating.
-
 **LY9. Smart gaps.** With `smart_gaps`, one tiled window alone has no outer
-gap in tile, grid, deck and centered master, and monocle has no gap.
-A tiled window that fills the usable area of the output has no border
-inset.
+gap in tile, grid and deck. A tiled window that fills the usable area of
+the output has no border inset.
 
 **LY10. Attach modes.** A new window goes into the list of windows by the
 `default_attach_mode` of the layout of the current output: `top` (the
 first), `bottom` (the last), `stack_top` (after the master windows, in tile
 and deck), `above_focused` or `below_focused` (next to the focused window).
 The defaults are `stack_top` for deck, `below_focused` for scroller and
-`top` for the rest.
+`top` for tile and grid.
 
-**LY11. The tuning actions.** `modify_nmaster` (at least 1; in tile, deck
-and centered master), `modify_mfact` (a step or a value, in 0..1),
-`modify_gap` (the inner gap, at least two border widths),
-`modify_master_location` (tile and deck), `toggle_grid_direction` and
-`toggle_centered_master_direction` change the state of the tag. When a
+**LY11. The tuning actions.** `modify_nmaster` (at least 1; in tile and
+deck), `modify_mfact` (a step or a value, in 0..1), `modify_gap` (the
+inner gap, at least two border widths), `modify_master_location` (tile and
+deck) and `toggle_grid_direction` change the state of the tag. When a
 master window closes and the master area has more than one window, the
 master area gets one window less.
 
 **LY12. Switch layouts.** `switch_layout` sets the layout of the tag and
 remembers the old one; `switch_to_previous_layout` exchanges the two.
-`cycle_layout` goes through `cycle_layouts` (tile, centered master, float,
-monocle) in order; a layout that is not in the list goes to the first or
-the last one.
 
 **LY13. Flex.** `flex` counts the windows that show on the output,
 floating ones included. With one or two windows: the tag gets the tile
 layout with one master of half the width, and all windows are tiled; one
-window with an outer gap is maximized. With three or more: the tag gets
-the float layout, and the windows go into two columns of equal width (the
-left one gets the odd window), each column divided evenly with the gaps of
-tile; the windows then move freely, and a new press arranges them again.
-All windows leave fullscreen.
+window with an outer gap is maximized. With three or more: the tag keeps
+its layout, every window floats, and the windows go into two columns of
+equal width (the left one gets the odd window), each column divided evenly
+with the gaps of tile; the windows then move freely, and a new press
+arranges them again. All windows leave fullscreen.
 
 **LY14. Output rules.** An output rule matches the name of the output
 (the first match wins) and gives `presentation_mode` (vsync or async), a
@@ -630,12 +613,9 @@ selected colors (the selected tag, the title of the focused output).
 windows.
 
 **BR4. The tag cells.** A cell is a square at least as wide as the bar is
-tall. A shown tag has a mark in place of its label; the shape of the mark
-is the layout of the tag: two columns with a stack of three windows (tile,
-deck), three columns (centered master), two windows (float), a window
-with a title bar (monocle), a square (grid, scroller, or `tags.layout =
-false`). A tag that is not shown has its label, in the empty color when
-it has no window.
+tall. A shown tag has a square mark in place of its label, in every
+layout. A tag that is not shown has its label, in the empty color when it
+has no window.
 
 **BR5. The clicks on a tag.** `tags.click` gives an action for each
 button; `set_output_tag`, `toggle_output_tag`, `set_window_tag` and
@@ -649,7 +629,7 @@ returns to "default").
 **BR7. The layout area.** With `bar.layout`, the area shows the text of
 the layout of the tag; `{{}}` in the text is the number of tiled windows
 that show, and `{{text}}` is that number or `text` without windows. `null`
-(the default) removes the area: the mark of `BR4` shows the layout.
+(the default) removes the area: the bar shows no layout.
 
 **BR8. The title area.** The area shows the focused window of the output.
 With `only_without_title_bar`, it shows only when that window has no title
@@ -701,14 +681,6 @@ or when it has click commands (`TT2`). It never exceeds the output.
 
 **TT4. Colored lines.** A line that starts with `^#RRGGBBAA` has that
 color; `^#!` at the end of a line is not shown.
-
-**TT5. The menu of the layouts.** The tooltip of a shown tag (`BR4`) and
-of the layout area (`BR7`) is the menu of `cycle_layouts`: a line with the
-mark and the name of each layout, the current one marked, and a click on
-a line selects the layout for the tag. The menu shows when the pointer
-enters a shown tag or clicks on one; a click that selects a tag below the
-pointer does not show it, and a left or right click on the one shown tag
-only shows the menu (no action of `BR5`).
 
 ## 14. Widgets (WG)
 
@@ -878,7 +850,7 @@ bar is under the pointer. A fullscreen window does not move.
 tiled: at the edge of the master area, or on the bar of the output, as a
 master window; at the opposite edge, as the first window of the stack; at
 the two other edges, it stays floating. A layout without a master side
-takes the left side; at a corner, left and right win.
+(grid, scroller) takes the left side; at a corner, left and right win.
 
 **DR3. The preview.** While the pointer holds a window at such an edge,
 the other windows show their places after the drop, and a placeholder (the
@@ -892,12 +864,11 @@ decrease).
 
 **DR5. A resize by the border.** A press on the border of a floating
 window moves that edge, or the two edges within 16 px of a corner, with
-the pointer. For a tiled window in tile, deck or centered master, only the
-edge that faces the next column moves: `mfact` changes, the heights do not
-(centered master keeps the master centered); the other layouts do not
-resize from the border. The limits of `WS12` apply, each column keeps the
-minimum width plus the border, and an axis whose minimum hint is the
-maximum does not move.
+the pointer. For a tiled window in tile or deck, only the edge that faces
+the next column moves: `mfact` changes, the heights do not; the other
+layouts do not resize from the border. The limits of `WS12` apply, each
+column keeps the minimum width plus the border, and an axis whose minimum
+hint is the maximum does not move.
 
 **DR6. The resize of a client.** A client with client side decorations
 asks for a resize from its frame; kwm applies the rules of `DR5`.
@@ -1339,8 +1310,8 @@ tests that `zig build test` runs; the files with Wayland objects
 **VF2. The headless tests.** `nix/test-*.sh` run kwm in a headless river
 (`nix build .#checks.x86_64-linux.<name>`): maximize, focus, bar,
 title-bar, drag, border-resize, offscreen, tray, gauge, badge, theme,
-deck, csd-margin, tooltip, layout-menu, flex, overlay, sandbox-verify,
-notify, pinned, tabs. The tests of the sandboxes use a fake sandbox
+deck, csd-margin, tooltip, flex, overlay, sandbox-verify, notify, pinned,
+tabs. The tests of the sandboxes use a fake sandbox
 (`KWM_TEST_SANDBOX_PROC`, `KWM_TEST_SANDBOX_CONFIG`).
 
 **VF3. The Rocq models.** `proofs/host-tabs/` proves 46 claims on `HW2`

@@ -988,7 +988,7 @@ fn csd_margin(self: *const Self) i32 {
 
 
 /// True when the layout gives a tiled window all of the output, for example
-/// the one window with smart_gaps, or the monocle layout with smart_gaps.
+/// the one window with smart_gaps.
 fn fills_output(self: *const Self) bool {
     if (!self.managed_by_layout()) return false;
     const output = self.output orelse return false;
@@ -1004,7 +1004,6 @@ fn fills_output(self: *const Self) bool {
 fn workspace_place(self: *Self) maximize_zig.Place {
     var result: maximize_zig.Place = .{
         .tiled = self.managed_by_layout(),
-        .tiling_layout = if (self.output) |output| output.current_layout() != .float else true,
         .fills_output = self.fills_output(),
         .other_tiled = false,
         .other_window = false,
@@ -1536,14 +1535,6 @@ fn remove_sandbox_label(self: *Self) void {
 }
 
 
-pub fn ensure_floating(self: *Self) void {
-    if (self.output) |output| {
-        if (output.current_layout() == .float) return;
-    }
-    self.toggle_floating(true);
-}
-
-
 /// The pointer moves a tiled window far enough: the window becomes floating,
 /// with the size that it had in the layout. With `whole_host`, the move is
 /// of the host window (a press on its tag or on the empty part of its tab
@@ -1728,13 +1719,9 @@ pub fn toggle_maximize(self: *Self, flag: ?bool) void {
 
     log.debug("<{*}> toggle maximize: {}", .{ self, self.maximize });
 
-    // In a tiling layout, a maximized window is not floating. It stays tiled
-    // after it loses the maximized state.
-    if (self.maximize and self.floating) {
-        if (self.output) |output| {
-            if (output.current_layout() != .float) self.set_floating(false, .own);
-        }
-    }
+    // A maximized window is not floating. It stays tiled after it loses the
+    // maximized state.
+    if (self.maximize and self.floating) self.set_floating(false, .own);
 
     self.append_event(.{ .maximize = self.maximize });
 
@@ -1851,19 +1838,6 @@ pub fn column_plan(self: *Self, edges: ResizeDirection) ?struct {
             }) + @divFloor(@max(0, deck.inner_gap), 2)) orelse return null;
             return .{ .layout = .deck, .plan = plan, .mfact = deck.mfact };
         },
-        .centered_master => |centered| {
-            // The same space as layout/centered_master.zig.
-            const gap = Layout.outer_gap(centered.outer_gap, @intCast(count));
-            const axis: border_resize.Axis, const usable = switch (centered.direction) {
-                .horizontal => .{ .horizontal, @max(0, width - 2 * gap) },
-                .vertical => .{ .vertical, @max(0, height - 2 * gap) },
-            };
-            const stacks = border_resize.centered_stacks(count - centered.nmaster);
-            const column = border_resize.centered_column(i, centered.nmaster, stacks.right);
-            // The master column has half of the gap at each side.
-            const plan = border_resize.centered(axis, column, stacks.left, stacks.right, edges, usable, min_column(axis) + @max(0, centered.inner_gap)) orelse return null;
-            return .{ .layout = .centered_master, .plan = plan, .mfact = centered.mfact };
-        },
         else => return null,
     }
 }
@@ -1874,7 +1848,7 @@ pub fn column_plan(self: *Self, edges: ResizeDirection) ?struct {
 pub fn set_column_mfact(self: *Self, layout: Layout.Type, mfact: f32) void {
     const output = self.output orelse return;
     switch (output.current_layout()) {
-        inline .tile, .deck, .centered_master => |current, tag| {
+        inline .tile, .deck => |current, tag| {
             if (tag == layout) current.mfact = mfact;
         },
         else => {},
@@ -1882,13 +1856,10 @@ pub fn set_column_mfact(self: *Self, layout: Layout.Type, mfact: f32) void {
 }
 
 
-// if the window is managed by any layout
+/// True when the layout of its output places the window: it has an output
+/// and it is not floating.
 pub fn managed_by_layout(self: *const Self) bool {
-    return
-        if (self.output) |output|
-            if (output.current_layout() == .float) false
-            else !self.floating
-        else false;
+    return self.output != null and !self.floating;
 }
 
 
@@ -2211,8 +2182,8 @@ pub fn handle_events(self: *Self) void {
                                 .start_height = self.height,
                                 .pointer_x = data.seat.pointer_position.x,
                                 .pointer_y = data.seat.pointer_position.y,
-                                // A maximized window of the float layout,
-                                // and a host window whose tabs the bar shows,
+                                // A maximized window moved by the bar, and
+                                // a host window whose tabs the bar shows,
                                 // also stay in their place until the distance.
                                 .tiled = self.managed_by_layout() or (data.from_bar and (self.maximize or data.bar_tabs)),
                                 .detach = data.from_bar,

@@ -467,7 +467,7 @@ test "bar_window: the window that holds the bar, else the focused window (BR12)"
     // A window that fills the output holds the bar too, behind two others.
     it = .{ .items = &.{ .{ .focus = 0 }, .{ .focus = 1 }, .{ .focus = 2, .fills_output = true } } };
     try testing.expectEqual(@as(u8, 2), bar_window(W, &it, W.holds).?.focus);
-    // Of several (the monocle layout), the one that had the focus last.
+    // Of several, the one that had the focus last.
     it = .{ .items = &.{ .{ .focus = 0 }, .{ .focus = 1, .fills_output = true }, .{ .focus = 2, .fills_output = true } } };
     try testing.expectEqual(@as(u8, 1), bar_window(W, &it, W.holds).?.focus);
     // The focused window holds the bar itself.

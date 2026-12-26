@@ -9,8 +9,8 @@
 //!   widths together: the `mfact` of the layout changes. The height of a
 //!   window in a column does not change. With the master area at the top or
 //!   at the bottom, the columns are rows, and only the height changes.
-//! - The layouts with a master area and columns: tile, deck and
-//!   centered_master. The other layouts do not resize from the border.
+//! - The layouts with a master area and columns: tile and deck. The other
+//!   layouts do not resize from the border.
 //!
 //! A client with client side decorations asks for a resize from its frame
 //! (xdg_toplevel.resize). kwm uses the same rules for it.
@@ -211,48 +211,6 @@ pub fn tile(location: MasterLocation, master: bool, has_stack: bool, e: Edges, s
 }
 
 
-pub const CenteredColumn = enum { left, master, right };
-
-/// The stack windows of the centered_master layout at each side of the
-/// master column. Refer to layout/centered_master.zig.
-pub fn centered_stacks(nstack: i32) struct { left: i32, right: i32 } {
-    const left: i32 = if (nstack <= 0) 0 else if (nstack == 1) 1 else @divFloor(nstack, 2);
-    return .{ .left = left, .right = @max(0, nstack - left) };
-}
-
-/// The column of the window at `index` in the centered_master layout. The
-/// master windows come first, then the right stack, then the left stack.
-pub fn centered_column(index: i32, nmaster: i32, n_right: i32) CenteredColumn {
-    if (index < nmaster) return .master;
-    if (index < nmaster + n_right) return .right;
-    return .left;
-}
-
-
-/// The centered_master layout: a stack column at each side of the master
-/// column. The master column stays at the center, thus a motion of 1 pixel of
-/// an edge changes the master column by 2 pixels. `usable`: the logical
-/// pixels of the three columns. The master column has `mfact` x `usable`,
-/// and each stack column half of the rest. `min_column`: the minimum of each
-/// column, in pixels of `usable`. null: the edges do not face an other
-/// column.
-pub fn centered(axis: Axis, column: CenteredColumn, n_left: i32, n_right: i32, e: Edges, usable: i32, min_column: i32) ?Plan {
-    const edge = on_axis(axis, e) orelse return null;
-    const grows_master: Direction = switch (column) {
-        .master => blk: {
-            if (edge == .forward and n_right <= 0) return null;
-            if (edge == .reverse and n_left <= 0) return null;
-            break :blk edge;
-        },
-        .right => if (edge == .reverse) .forward else return null,
-        .left => if (edge == .forward) .reverse else return null,
-    };
-    if (usable <= 0) return null;
-    const limit = ratio(min_column, usable);
-    return plan_for(axis, edge, grows_master, @divFloor(usable, 2), limit, 1 - 2 * limit);
-}
-
-
 test "edges: the sides and the corners of a border" {
     // A border of 3 pixels around 100 x 200.
     const w = 106;
@@ -346,62 +304,6 @@ test "tile: the edge follows the pointer" {
     const small = tile(.left, true, true, right, 1000, 600).?;
     try testing.expectApproxEqAbs(@as(f32, 0.6), small.mfact(0.6, 100, 0), 0.0001);
     try testing.expectApproxEqAbs(@as(f32, 0.5), small.mfact(0.6, -300, 0), 0.0001);
-}
-
-
-test "centered: the stacks at the two sides" {
-    try testing.expectEqual(@as(i32, 0), centered_stacks(0).left);
-    try testing.expectEqual(@as(i32, 0), centered_stacks(0).right);
-    try testing.expectEqual(@as(i32, 1), centered_stacks(1).left);
-    try testing.expectEqual(@as(i32, 0), centered_stacks(1).right);
-    try testing.expectEqual(@as(i32, 1), centered_stacks(3).left);
-    try testing.expectEqual(@as(i32, 2), centered_stacks(3).right);
-
-    try testing.expectEqual(CenteredColumn.master, centered_column(0, 1, 2));
-    try testing.expectEqual(CenteredColumn.right, centered_column(2, 1, 2));
-    try testing.expectEqual(CenteredColumn.left, centered_column(3, 1, 2));
-}
-
-
-test "centered: the master column stays at the center" {
-    const right: Edges = .{ .horizontal = .forward, .vertical = null };
-    const left: Edges = .{ .horizontal = .reverse, .vertical = null };
-
-    // 1000 pixels: an edge that moves 100 pixels changes the master column by
-    // 200 pixels, 0.2 of mfact.
-    const master_right = centered(.horizontal, .master, 1, 1, right, 1000, 50).?;
-    try testing.expectApproxEqAbs(@as(f32, 0.7), master_right.mfact(0.5, 100, 0), 0.0001);
-    const master_left = centered(.horizontal, .master, 1, 1, left, 1000, 50).?;
-    try testing.expectApproxEqAbs(@as(f32, 0.7), master_left.mfact(0.5, -100, 0), 0.0001);
-    // A stack window moves the same edge as the master window.
-    const right_stack = centered(.horizontal, .right, 1, 1, left, 1000, 50).?;
-    try testing.expectApproxEqAbs(@as(f32, 0.7), right_stack.mfact(0.5, 100, 0), 0.0001);
-    try testing.expectApproxEqAbs(@as(f32, 0.3), right_stack.mfact(0.5, -100, 0), 0.0001);
-    const left_stack = centered(.horizontal, .left, 1, 1, right, 1000, 50).?;
-    try testing.expectApproxEqAbs(@as(f32, 0.7), left_stack.mfact(0.5, -100, 0), 0.0001);
-    try testing.expectApproxEqAbs(@as(f32, 0.3), left_stack.mfact(0.5, 100, 0), 0.0001);
-
-    // The outer edges do not face a column.
-    try testing.expectEqual(@as(?Plan, null), centered(.horizontal, .right, 1, 1, right, 1000, 50));
-    try testing.expectEqual(@as(?Plan, null), centered(.horizontal, .left, 1, 1, left, 1000, 50));
-
-    // One stack window: it is at the left, and the right edge of the master
-    // column is at the edge of the output.
-    try testing.expectEqual(@as(?Plan, null), centered(.horizontal, .master, 1, 0, right, 1000, 50));
-    try testing.expect(centered(.horizontal, .master, 1, 0, left, 1000, 50) != null);
-
-    // No vertical resize.
-    try testing.expectEqual(@as(?Plan, null), centered(.horizontal, .master, 1, 1, .{ .horizontal = null, .vertical = .forward }, 1000, 50));
-}
-
-
-test "centered: each column keeps its minimum" {
-    const right: Edges = .{ .horizontal = .forward, .vertical = null };
-    // 1000 pixels, columns of 100 pixels or more: the master column has
-    // 0.1 or more, and each stack column (1 - mfact) / 2, thus 0.8 or less.
-    const master = centered(.horizontal, .master, 1, 1, right, 1000, 100).?;
-    try testing.expectApproxEqAbs(@as(f32, 0.8), master.mfact(0.5, 1000, 0), 0.0001);
-    try testing.expectApproxEqAbs(@as(f32, 0.1), master.mfact(0.5, -1000, 0), 0.0001);
 }
 
 

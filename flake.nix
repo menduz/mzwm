@@ -104,7 +104,6 @@
           test-deck = b.tests.deck;
           test-csd-margin = b.tests.csd-margin;
           test-tooltip = b.tests.tooltip;
-          test-layout-menu = b.tests.layout-menu;
           test-flex = b.tests.flex;
           test-overlay = b.tests.overlay;
           test-sandbox-verify = b.tests.sandbox-verify;

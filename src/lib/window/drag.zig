@@ -109,8 +109,7 @@ pub const Place = enum {
 
 /// The place of a window that the pointer releases at `side`, in a layout
 /// with its master area at `master`. null: the window stays floating. A
-/// layout without a master side (grid, monocle, scroller, centered_master)
-/// uses .left. Refer to `drop_window` in context.zig.
+/// layout without a master side (grid, scroller) uses .left. Refer to `drop_window` in context.zig.
 pub fn place(side: MasterLocation, master: MasterLocation) ?Place {
     if (side == master) return .master;
     if (side == opposite(master)) return .stack;

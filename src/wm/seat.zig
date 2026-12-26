@@ -348,11 +348,7 @@ pub fn manage(self: *Self) void {
         })) ctx.focus(window, window.managed_by_layout());
     }
 
-    const had_actions = self.unhandled_actions.items.len > 0;
     self.handle_actions();
-    // The actions can change the tags under the pointer: the menu of the
-    // layouts follows without a move of the pointer. Refer to tag_menu.zig.
-    if (had_actions) self.hover_widget();
 
     // modifiers_watch is part of the manage sequence. river 0.5 has it in
     // version 3 of river_xkb_bindings_v1.
@@ -681,7 +677,7 @@ fn handle_actions(self: *Self) void {
             },
             .move => |data| {
                 if (ctx.focused_window()) |window| {
-                    window.ensure_floating();
+                    window.toggle_floating(true);
                     switch (data.step) {
                         .horizontal => |offset| window.move(window.x+offset, null),
                         .vertical => |offset| window.move(null, window.y+offset),
@@ -690,7 +686,7 @@ fn handle_actions(self: *Self) void {
             },
             .resize => |data| {
                 if (ctx.focused_window()) |window| {
-                    window.ensure_floating();
+                    window.toggle_floating(true);
                     // The limits of a resize by the user, and only the
                     // directions that the client lets change. Refer to
                     // border_resize.zig.
@@ -711,14 +707,14 @@ fn handle_actions(self: *Self) void {
             .pointer_move => {
                 if (self.window_below_pointer.window) |window| {
                     self.window_interaction(window);
-                    window.ensure_floating();
+                    window.toggle_floating(true);
                     window.prepare_move(.{ .start = .{ .seat = self } });
                 }
             },
             .pointer_resize => {
                 if (self.window_below_pointer.window) |window| {
                     self.window_interaction(window);
-                    window.ensure_floating();
+                    window.toggle_floating(true);
                     window.prepare_resize(.{
                         .start = .{
                             .seat = self,
@@ -732,7 +728,7 @@ fn handle_actions(self: *Self) void {
             },
             .snap => |data| {
                 if (ctx.focused_window()) |window| {
-                    window.ensure_floating();
+                    window.toggle_floating(true);
                     window.snap_to(data.edge);
                 }
             },
@@ -859,7 +855,7 @@ fn handle_actions(self: *Self) void {
 
                     if (window.output) |output| {
                         switch (output.current_layout()) {
-                            .tile, .deck, .centered_master => {
+                            .tile, .deck => {
                                 if (!data.swap) {
                                     ctx.focus(window, true);
                                     ctx.shift_to_head(window);
@@ -888,7 +884,7 @@ fn handle_actions(self: *Self) void {
                     if (window.floating) continue;
                     if (window.output) |output| {
                         switch (output.current_layout()) {
-                            .tile, .deck, .centered_master => {
+                            .tile, .deck => {
                                 const master = output.master_window() orelse continue;
                                 ctx.focus(
                                     if (window != master) master
@@ -914,11 +910,6 @@ fn handle_actions(self: *Self) void {
                     output.switch_to_previous_layout();
                 }
             },
-            .cycle_layout => |data| {
-                if (ctx.current_output) |output| {
-                    output.cycle_layout(data.direction);
-                }
-            },
             .toggle_bar => {
                 if (comptime build_options.bar_enabled) {
                     if (ctx.current_output) |output| {
@@ -939,10 +930,6 @@ fn handle_actions(self: *Self) void {
                         .deck => |deck| switch (data.change) {
                             .increase => deck.nmaster += 1,
                             .decrease => deck.nmaster = @max(1, deck.nmaster-1),
-                        },
-                        .centered_master => |centered_master| switch (data.change) {
-                            .increase => centered_master.nmaster += 1,
-                            .decrease => centered_master.nmaster = @max(1, centered_master.nmaster-1),
                         },
                         else => {}
                     }
@@ -974,13 +961,6 @@ fn handle_actions(self: *Self) void {
                                 window.scroller_mfact = @min(1, @max(0, mfact));
                             }
                         },
-                        .centered_master => |centered_master| {
-                            const mfact = switch (data.change) {
-                                .set => |mfact| mfact,
-                                .step => |step| centered_master.mfact + step,
-                            };
-                            centered_master.mfact = @min(1, @max(0, mfact));
-                        },
                         else => {},
                     }
                 }
@@ -990,11 +970,8 @@ fn handle_actions(self: *Self) void {
                     switch (output.current_layout()) {
                         .tile => |tile| tile.inner_gap = @max(ctx.cfg.border.width*2, tile.inner_gap+data.step),
                         .grid => |grid| grid.inner_gap = @max(ctx.cfg.border.width*2, grid.inner_gap+data.step),
-                        .monocle => |monocle| monocle.gap = @max(ctx.cfg.border.width*2, monocle.gap+data.step),
                         .deck => |deck| deck.inner_gap = @max(ctx.cfg.border.width*2, deck.inner_gap+data.step),
                         .scroller => |scroller| scroller.inner_gap = @max(ctx.cfg.border.width*2, scroller.inner_gap+data.step),
-                        .centered_master => |centered_master| centered_master.inner_gap = @max(ctx.cfg.border.width*2, centered_master.inner_gap+data.step),
-                        .float => {},
                     }
                 }
             },
@@ -1015,22 +992,6 @@ fn handle_actions(self: *Self) void {
                     switch (output.current_layout()) {
                         .grid => |grid| {
                             grid.direction = switch (grid.direction) {
-                                .horizontal => .vertical,
-                                .vertical => .horizontal,
-                            };
-                            if (comptime build_options.bar_enabled) {
-                                output.bar.damage(.layout);
-                            }
-                        },
-                        else => {}
-                    }
-                }
-            },
-            .toggle_centered_master_direction => {
-                if (ctx.current_output) |output| {
-                    switch (output.current_layout()) {
-                        .centered_master => |centered_master| {
-                            centered_master.direction = switch (centered_master.direction) {
                                 .horizontal => .vertical,
                                 .vertical => .horizontal,
                             };
@@ -1615,7 +1576,7 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
                 const target = seat.widget_under_pointer() orelse return;
                 switch (target.area) {
                     .widget => |w| widgets.scroll(w.side, w.index, data.value.toDouble()),
-                    .layout, .sandbox => {},
+                    .sandbox => {},
                     .tray => |ptr| if (comptime build_options.tray_enabled) {
                         const tray = @import("tray.zig");
                         if (tray.find(ptr)) |item| tray.scroll(item, data.value.toDouble());
@@ -1702,7 +1663,6 @@ pub fn hover_widget(self: *const Self) void {
             return tooltip.pointer(self.pointer_surface_y);
         };
         tooltip.pointer(null);
-        @import("bar.zig").hover_tags(self.pointer_surface, self.pointer_surface_x);
         tooltip.hover(self.widget_under_pointer());
         if (comptime build_options.tray_enabled) @import("tray.zig").hover(self.bar_with_tray_under_pointer());
     }

@@ -55,8 +55,7 @@ pub const Config = struct {
     /// src/lib/focus/hover.zig.
     sloppy_focus: bool,
 
-    /// No gap at the edges of the output when one tiled window fills it, and
-    /// no gap in the monocle layout.
+    /// No gap at the edges of the output when one tiled window fills it.
     smart_gaps: bool,
 
     cursor_warp: enum {
@@ -248,12 +247,6 @@ pub const Config = struct {
 
     default_layout: kwm.Layout.Type,
     layout: kwm.Layout,
-
-    /// The layouts of cycle_layout and of the menu of the selected tag in the
-    /// bar, in this order. The other layouts stay: switch_layout,
-    /// default_layout and the rules can select them. Refer to
-    /// src/lib/layout/cycle.zig.
-    cycle_layouts: []const kwm.Layout.Type = &.{ .tile, .centered_master, .float, .monocle },
 
     bindings: struct {
         repeat_info: struct {

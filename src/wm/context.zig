@@ -881,7 +881,6 @@ pub fn window_closing(self: *Self, window: *Window) void {
     const nmaster: *i32 = switch (output.current_layout()) {
         .tile => |tile| &tile.nmaster,
         .deck => |deck| &deck.nmaster,
-        .centered_master => |centered_master| &centered_master.nmaster,
         else => return,
     };
 
@@ -918,8 +917,6 @@ pub fn drop_target(self: *Self, window: *Window, x: i32, y: i32) ?DropTarget {
     if (window.maximize or window.fullscreen != .none) return null;
     const output = window.output orelse return null;
     const layout = output.current_layout();
-    if (layout == .float) return null;
-
     const master_location: types.LayoutMasterLocation = switch (layout) {
         .tile => |tile| tile.master_location,
         .deck => |deck| deck.master_location,
@@ -1176,7 +1173,7 @@ pub fn begin_drop_preview(self: *Self, output: *Output) ?DropPreviewState {
     const preview = self.drop_preview orelse return null;
     if (preview.target.output != output) return null;
     const window = preview.window;
-    if (!window.floating or !window.is_visible_in(output) or output.current_layout() == .float) return null;
+    if (!window.floating or !window.is_visible_in(output)) return null;
 
     var state: DropPreviewState = .{
         .window = window,

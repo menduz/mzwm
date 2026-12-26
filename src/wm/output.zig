@@ -14,11 +14,9 @@ const config = @import("config");
 
 const utils = @import("utils.zig");
 const Layout = @import("layout.zig");
-const layout_cycle = @import("lib").layout.cycle;
 const floating = @import("lib").window.floating;
 const Context = @import("context.zig");
 const Window = @import("window.zig");
-const types = @import("types.zig");
 
 pub const State = struct {
     layouts: [32]Layout,
@@ -293,17 +291,13 @@ pub fn toggle_tag(self: *Self, mask: u32) void {
 pub fn current_layout(self: *Self) union(Layout.Type) {
     tile: *Layout.Tile,
     grid: *Layout.Grid,
-    monocle: *Layout.Monocle,
     deck: *Layout.Deck,
     scroller: *Layout.Scroller,
-    centered_master: *Layout.CenteredMaster,
-    float,
 } {
     std.debug.assert(self.main_tag != 0 and self.main_tag & (self.main_tag-1) == 0);
 
     const i = @ctz(self.main_tag);
     return switch (self.layout_tag[i]) {
-        .float => .float,
         inline else => |t| @unionInit(
             @TypeOf(self.current_layout()),
             @tagName(t),
@@ -336,8 +330,9 @@ pub fn set_current_layout(self: *Self, layout_t: Layout.Type) void {
 }
 
 
-/// One or two windows use tile; larger workspaces get a floating arrangement
-/// after the windows have handled unfullscreen/maximize events.
+/// One or two windows use tile. A larger workspace keeps its layout: each
+/// window floats, and arrange_flex puts them in two columns after the
+/// windows have handled the unfullscreen and maximize events.
 pub fn prepare_flex(self: *Self) void {
     var count: usize = 0;
     var it = ctx.windows.safeIterator(.forward);
@@ -346,7 +341,7 @@ pub fn prepare_flex(self: *Self) void {
     }
 
     const tiled = count == 1 or count == 2;
-    self.set_current_layout(if (tiled) .tile else .float);
+    if (tiled) self.set_current_layout(.tile);
     self.flex_tag = if (tiled) null else self.tag;
     const tile = &self.layouts[@ctz(self.main_tag)].tile;
     if (tiled) {
@@ -358,7 +353,7 @@ pub fn prepare_flex(self: *Self) void {
     it = ctx.windows.safeIterator(.forward);
     while (it.next()) |window| {
         if (!window.is_visible_in(self)) continue;
-        if (tiled) window.toggle_floating(false);
+        window.toggle_floating(!tiled);
         // With smart gaps, the lone tiled window already fills the output
         // and is reported maximized. Explicitly maximize only if gaps would
         // keep it from filling the output.
@@ -371,7 +366,7 @@ pub fn prepare_flex(self: *Self) void {
 fn arrange_flex(self: *Self) void {
     const tag = self.flex_tag orelse return;
     self.flex_tag = null;
-    if (tag != self.tag or self.current_layout() != .float) return;
+    if (tag != self.tag) return;
 
     var count: usize = 0;
     var it = ctx.windows.safeIterator(.forward);
@@ -403,21 +398,6 @@ pub fn switch_to_previous_layout(self: *Self) void {
 }
 
 
-pub fn cycle_layout(self: *Self, direction: types.Direction) void {
-    log.debug("<{*}> tag {b} cycle layout {s}", .{ self, self.main_tag, @tagName(direction) });
-
-    const i = @ctz(self.main_tag);
-    // Only the layouts of `cycle_layouts`. Refer to layout/cycle.zig.
-    const next = layout_cycle.next(
-        Layout.Type,
-        ctx.cfg.cycle_layouts,
-        self.layout_tag[i],
-        direction == .forward,
-    ) orelse return;
-    self.set_current_layout(next);
-}
-
-
 pub fn manage(self: *Self) void {
     // The deck layout collapses windows again in each manage sequence.
     {
@@ -438,7 +418,6 @@ pub fn manage(self: *Self) void {
     defer if (preview) |*state| ctx.end_drop_preview(self, state);
 
     switch (self.current_layout()) {
-        .float => {},
         inline else => |layout| layout.arrange(self) catch |err| {
             log.err("<{*}> arrange windows with {*} failed: {}", .{ self, &layout, err });
             return;

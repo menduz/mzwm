@@ -20,7 +20,6 @@ pub const BorderStyle = enum { raised, flat };
 pub const Outline = enum { none, theme };
 pub const SplitTabs = enum { top, bottom };
 pub const SplitBorder = enum { etched, flat };
-pub const Mark = enum { square, tile, centered, float, maximized };
 
 
 /// The values of the controls. The page gives them as JSON with these
@@ -71,7 +70,6 @@ pub const Config = struct {
     tags: []const u8 = "1 2 3 4 5 6 7 8 9",
     selected_tag: i32 = 1,
     occupied: []const u8 = "1 2 4",
-    layout: Mark = .tile,
     bar_title: bool = true,
     output_focused: bool = true,
     widgets: []const u8 = "*♪ Song  CPU 12%  !BAT 9%  Fri 19 Dec 23:45",
@@ -216,9 +214,6 @@ pub const groups: []const Group = &.{
         .{ .key = "tags", .label = "tags", .type = .text, .def = .{ .str = defaults.tags } },
         .{ .key = "selected_tag", .label = "selected tag (1 is the first)", .type = .number, .def = .{ .int = defaults.selected_tag }, .min = 1 },
         .{ .key = "occupied", .label = "tags with windows", .type = .text, .def = .{ .str = defaults.occupied } },
-        .{ .key = "layout", .label = "layout of the mark", .type = .select, .def = .{ .str = "tile" }, .options = &.{
-            opt("square", "square"), opt("tile", "tile"), opt("centered", "centered master"), opt("float", "float"), opt("maximized", "monocle"),
-        } },
         .{ .key = "bar_title", .label = "the bar shows the title", .type = .bool, .def = .{ .flag = true } },
         .{ .key = "output_focused", .label = "the output has the focus", .type = .bool, .def = .{ .flag = true } },
         .{ .key = "widgets", .label = "widgets (!critical, *accent)", .type = .text, .def = .{ .str = defaults.widgets } },
@@ -309,7 +304,7 @@ fn theme_default(defs: Config, key: []const u8) []const u8 {
 
 test "parse: the keys of the page, the defaults for the missing ones, unknown keys ignored" {
     const parsed = try Config.parse(testing.allocator,
-        \\{"output_width": 800, "scale": 240, "border_style": "flat", "layout": "float", "font": "Iosevka", "unknown": 1, "zoom": 2}
+        \\{"output_width": 800, "scale": 240, "border_style": "flat", "font": "Iosevka", "unknown": 1, "zoom": 2}
     );
     defer parsed.deinit();
     const c = parsed.value;
@@ -317,7 +312,6 @@ test "parse: the keys of the page, the defaults for the missing ones, unknown ke
     try testing.expectEqual(@as(i32, 720), c.output_height);
     try testing.expectEqual(@as(u32, 240), c.scale);
     try testing.expectEqual(BorderStyle.flat, c.border_style);
-    try testing.expectEqual(Mark.float, c.layout);
     try testing.expectEqualStrings("Iosevka", c.font);
     try testing.expectEqual(@as(u32, 0x008080ff), Config.color(c.sandbox_color, 0));
     try testing.expectEqual(@as(u32, 1), Config.color("bad", 1));

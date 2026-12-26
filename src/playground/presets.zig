@@ -82,9 +82,9 @@ pub const default_scene =
     \\}
 ;
 
-/// A workspace with one host window that fills the output (the monocle
-/// layout, or one window with smart_gaps): no border, no title bar, and
-/// the bar holds its tag and its tabs in place of the title.
+/// A workspace with one host window that fills the output (one window
+/// with smart_gaps): no border, no title bar, and the bar holds its tag
+/// and its tabs in place of the title.
 pub const fullscreen_scene =
     \\{
     \\  "windows": [
@@ -97,12 +97,12 @@ pub const fullscreen_scene =
     \\            "$ zig build test",
     \\            "All 412 tests passed.",
     \\            "",
-    \\            "The host window fills the output (the monocle layout, or alone",
-    \\            "with smart_gaps): no border, no title bar. The bar holds the tag",
-    \\            "and the tabs in place of the title; the active tab is joined to",
-    \\            "the window. A tab dragged out of the bar gives a host window of",
-    \\            "the size of before, not maximized (a second maximized window",
-    \\            "would hide this one); the close button of the active tab closes it."
+    \\            "The host window fills the output (one window with smart_gaps):",
+    \\            "no border, no title bar. The bar holds the tag and the tabs in",
+    \\            "place of the title; the active tab is joined to the window. A tab",
+    \\            "dragged out of the bar gives a host window of the size of before,",
+    \\            "not maximized (a second maximized window would hide this one);",
+    \\            "the close button of the active tab closes it."
     \\          ]
     \\        },
     \\        {"title": "menduz/kwm: a window manager for river — Brave", "app": "brave", "content": ["github.com/menduz/kwm"]},
@@ -177,8 +177,8 @@ pub const splits_scene =
     \\}
 ;
 
-/// The host window with panes fills the output (the monocle layout): every
-/// pane keeps its row of tabs inside; the bar shows the title.
+/// The host window with panes fills the output: every pane keeps its row
+/// of tabs inside; the bar shows the title.
 pub const splits_fullscreen_scene =
     \\{
     \\  "windows": [

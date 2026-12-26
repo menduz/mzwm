@@ -72,8 +72,8 @@ pub const Window = struct {
     h: i32 = 100,
     focused: bool = false,
     floating: bool = false,
-    /// The monocle layout, one window with smart_gaps, or maximized: no
-    /// border and no title bar, the window fills the output below the bar.
+    /// One window with smart_gaps, or maximized: no border and no title
+    /// bar, the window fills the output below the bar.
     maximized: bool = false,
     decorations: Decorations = .ssd,
     sandbox: Sandbox = .none,

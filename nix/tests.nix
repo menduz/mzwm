@@ -156,7 +156,6 @@ let
     deck = mkTest "deck";
     csd-margin = mkTest "csd-margin";
     tooltip = mkTest "tooltip";
-    layout-menu = mkTest "layout-menu";
     flex = mkTest "flex";
     overlay = mkTest "overlay";
     sandbox-verify = mkTest "sandbox-verify";
@@ -185,7 +184,6 @@ tests
     deck = mkCheck "deck" "The stack of the deck layout is an accordion";
     csd-margin = mkCheck "csd-margin" "The margin of a window with client side decorations";
     tooltip = mkCheck "tooltip" "The pointer goes straight down into a tooltip with click commands";
-    layout-menu = mkCheck "layout-menu" "The mark of the selected tag shows the layout, and its menu selects the layout";
     flex = mkCheck "flex" "Super+= tiles one or two windows and arranges larger workspaces in floating columns";
     overlay = mkCheck "overlay" "Super down shows the band of the key bindings, and other modifiers filter it";
     sandbox-verify = mkCheck "sandbox-verify" "A window whose cgroup and Wayland security context do not agree shows a red warning";

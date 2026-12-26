@@ -7,8 +7,8 @@ const testing = std.testing;
 
 
 /// True when a tiled window covers all of the exclusive area of its output,
-/// for example the one window with smart_gaps, or the monocle layout with
-/// smart_gaps. The coordinates are relative to the exclusive area.
+/// for example the one window with smart_gaps. The coordinates are relative
+/// to the exclusive area.
 pub fn fills_area(x: i32, y: i32, width: i32, height: i32, area_width: i32, area_height: i32) bool {
     return x == 0 and y == 0 and width == area_width and height == area_height;
 }
@@ -17,11 +17,8 @@ pub fn fills_area(x: i32, y: i32, width: i32, height: i32, area_width: i32, area
 /// The place of a window in its workspace: the windows on the visible tags
 /// of its output.
 pub const Place = struct {
-    /// The layout tiles the window: it is not floating, and the output does
-    /// not use the float layout.
+    /// The layout tiles the window: it is not floating.
     tiled: bool,
-    /// The output uses a layout that tiles windows, not the float layout.
-    tiling_layout: bool,
     /// The layout gives the window all of the output.
     fills_output: bool,
     /// Another window that the layout tiles shows in the workspace.
@@ -53,8 +50,8 @@ pub const Action = enum {
     /// focus.
     maximize,
     unmaximize,
-    /// The window stops floating. In a tiling layout a maximized window is
-    /// not floating: it is the only tiled window, thus it fills the output.
+    /// The window stops floating. A maximized window is not floating: it is
+    /// the only tiled window, thus it fills the output.
     tile,
 };
 
@@ -117,7 +114,7 @@ pub const State = struct {
 fn maximize_action(place: Place) Action {
     if (!can_maximize(place)) return .none;
     if (place.tiled) return if (place.fills_output) .none else .maximize;
-    return if (place.tiling_layout) .tile else .maximize;
+    return .tile;
 }
 
 
@@ -130,17 +127,15 @@ test "fills_area: only the full exclusive area" {
     try testing.expect(!fills_area(0, 1, 1280, 695, 1280, 696));
 }
 
-/// A place for the tests: a window alone in a tiling layout.
+/// A place for the tests: a tiled window alone.
 fn test_place(fields: struct {
     tiled: bool = true,
-    tiling_layout: bool = true,
     fills_output: bool = false,
     other_tiled: bool = false,
     other_window: bool = false,
 }) Place {
     return .{
         .tiled = fields.tiled,
-        .tiling_layout = fields.tiling_layout,
         .fills_output = fields.fills_output,
         .other_tiled = fields.other_tiled,
         .other_window = fields.other_window or fields.other_tiled,
@@ -185,15 +180,9 @@ test "request: a tiled window does not maximize itself next to another tiled win
     try testing.expectEqual(Action.none, state.request(true, test_place(.{ .other_tiled = true })));
 }
 
-test "request: a floating window alone stops floating in a tiling layout" {
+test "request: a floating window alone stops floating" {
     var state: State = .{ .initialized = true };
     try testing.expectEqual(Action.tile, state.request(true, test_place(.{ .tiled = false })));
-}
-
-test "request: a floating window alone in the float layout is maximized" {
-    var state: State = .{ .initialized = true };
-    const place = test_place(.{ .tiled = false, .tiling_layout = false });
-    try testing.expectEqual(Action.maximize, state.request(true, place));
 }
 
 test "request: a floating window with other windows does not maximize itself" {

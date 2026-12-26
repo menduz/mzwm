@@ -30,13 +30,10 @@ configuration file.
 | Mod4-Shift-space | Toggle floating on the window |
 | Mod4-Ctrl-s | Toggle sticky on the window |
 | Mod4-a | Toggle swallow on the window |
-| Mod1-Mod4-f | Switch to the floating layout |
 | Mod4-t | Switch to the tile layout |
 | Mod4-g | Switch to the grid layout |
 | Mod4-d | Switch to the deck layout |
-| Mod4-m | Switch to the monocle layout |
 | Mod4-s | Switch to the scroller layout |
-| Mod4-u | Switch to the centered master layout |
 | Mod4-Tab | Switch to the previous tag |
 | Mod4-\[';\] | Shift output's each tag to the next/previous occupied output tag |
 | Mod4-Shift-\[';\] | Shift window's each tag to the next/previous unoccupied output tag |
@@ -47,12 +44,11 @@ configuration file.
 | Mod4-Ctrl-Shift-[1-9] | Toggle the window tag |
 | Mod4-\[hl\] | Decrease/increase the master area size |
 | Mod1-Mod4-\[hjkl\] | Set tile layout's master location to left/bottom/top/right |
-| Mod4-= | One window: tile and maximize. Two: tile in equal halves. Three or more: float in two equal-width columns, filling each evenly |
+| Mod4-= | One window: tile and maximize. Two: tile in equal halves. Three or more: float every window in two equal-width columns, filling each evenly |
 | Mod4-Shift-\[hl\] | Increase/decrease the number of windows in master area |
 | Mod1-Mod4-\[-=\] | Decrease/increase the gaps |
 | Mod4-Shift-a | Toggle auto swallow |
 | Mod4-Shift-g | Toggle grid layout's direction |
-| Mod4-Shift-u | Toggle centered master layout's direction |
 | Mod4-p | Spawn *wmenu-run* |
 | Mod4-Shift-Return | Spawn *foot* |
 

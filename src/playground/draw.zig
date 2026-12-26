@@ -680,16 +680,6 @@ fn draw_label(ctx: *Ctx, r: LRect, win: *Window, name: []const u8, inset: i32, s
 
 // The bar.
 
-fn mark_shape(layout: state_zig.Mark) tag_mark.Shape {
-    return switch (layout) {
-        .square => .square,
-        .tile => .{ .tile = .left },
-        .centered => .{ .centered = .horizontal },
-        .float => .float,
-        .maximized => .maximized,
-    };
-}
-
 /// bar.zig: the tags, the title and the widgets. Returns the logical
 /// height.
 fn draw_bar(ctx: *Ctx) !i32 {
@@ -717,19 +707,12 @@ fn draw_bar(ctx: *Ctx) !i32 {
         const tw = font.text_width(label);
         const cell = @max(tw + pad, h);
         if (i + 1 == cfg.selected_tag) {
-            const gap = ctx.unit();
-            const mark = tag_mark.place(font.height(), font.ascent(), gap);
+            // The square mark of a shown tag (bar.zig draw_tag_mark).
+            const mark = tag_mark.place(font.height(), font.ascent(), ctx.unit());
             const side = @min(mark.side, cell);
             const left = x + @divFloor(cell - side, 2);
-            const top = text_y + mark.top;
-            var my: i32 = 0;
-            while (my < side) : (my += 1) {
-                var mx: i32 = 0;
-                while (mx < side) : (mx += 1) {
-                    if (tag_mark.covers(mark_shape(cfg.layout), side, gap, mx, my)) c.fill(left + mx, top + my, 1, 1, select_fg);
-                }
-            }
-            c.region(ctx.print("tag {s} (selected, mark: {s})", .{ label, @tagName(cfg.layout) }), x, 0, cell, h, null);
+            c.fill(left, text_y + mark.top, side, side, select_fg);
+            c.region(ctx.print("tag {s} (selected)", .{label}), x, 0, cell, h, null);
         } else {
             const occupied = tag_occupied(cfg.occupied, i + 1);
             _ = c.text(label, x + @divFloor(cell - tw, 2), text_y, if (occupied) fg else empty_fg);
