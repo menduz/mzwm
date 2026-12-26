@@ -1029,10 +1029,13 @@ and the focus of a tab (`FO`) focuses its pane. The row of the focused
 pane has the active colors of `DC3`, the other rows the inactive colors.
 The active tab of another pane shows in its pane, without the focus:
 the layouts and the focus stack skip it (`HW2`), and a click on it focuses
-it (`FO`). The keyboard of the tabs (`HW6`) acts on the focused pane:
-`tab_focus` goes around its tabs, and `tab_detach` needs two tabs or more
-in the host window. A key binding that moves the focus between the panes
-is not defined yet.
+it (`FO`). The client and the row (`HW16`) of the active tab of every pane
+take the pointer, with or without the focus, and the focus by the pointer
+(`FO6`) applies to each pane: a press on it, or the pointer on it with
+`sloppy_focus`, focuses it. The keyboard of the tabs (`HW6`) acts on the
+focused pane: `tab_focus` goes around its tabs, and `tab_detach` needs two
+tabs or more in the host window. A key binding that moves the focus
+between the panes is not defined yet.
 
 **HW18. A drop on a pane.** A tab taken out by a drag (`HW9`, also the
 lone tab of a host window) that `HW10` allows, over the client of a pane

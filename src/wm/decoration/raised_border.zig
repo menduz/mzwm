@@ -74,6 +74,14 @@ pub fn init(self: *Self, window: *Window) !void {
     const rwm_decoration = try window.rwm_window.getDecorationBelow(wl_surface);
     errdefer rwm_decoration.destroy();
 
+    // The decoration is transparent (`begin`): only the strips show, and
+    // only they take the pointer. The frame of a host window with panes goes
+    // around the whole place, over the panes of the other windows (HW15):
+    // the pointer goes through it to their clients and their rows (HW17).
+    const wl_region = try ctx.wl_compositor.createRegion();
+    defer wl_region.destroy();
+    wl_surface.setInputRegion(wl_region);
+
     self.* = .{
         .wl_surface = wl_surface,
         .wp_viewport = wp_viewport,
@@ -102,7 +110,8 @@ pub fn deinit(self: *Self) void {
 
 /// The edges of the border under the pointer at (`x`, `y`) on `surface`.
 /// null: `surface` is not a part of this border, or the pointer is not on
-/// the border. Refer to border_resize.zig.
+/// the border. The pointer is on a strip (the decoration itself takes no
+/// input, `init`); the strips fill the border. Refer to border_resize.zig.
 pub fn edges_at(self: *const Self, surface: *wl.Surface, x: i32, y: i32) ?border_resize.Edges {
     const d = self.drawn orelse return null;
     // The coordinates on a strip are relative to the strip.

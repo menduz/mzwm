@@ -1,7 +1,8 @@
 # Tests the panes of a host window of kwm (FEATURES.md HW14 to HW20): a tab
 # dropped near an edge of the client of a pane splits the pane, the band
-# between the panes resizes them, a tab dropped near the center of a pane
-# joins its tabs, and a pane goes with its last tab. Refer to
+# between the panes resizes them, the pointer on the pane without the focus
+# focuses it, a tab dropped near the center of a pane joins its tabs, and a
+# pane goes with its last tab. Refer to
 # src/lib/tabs/split_tree.zig and src/wm/host.zig. Run it with the
 # environment of `kwm-test-panes` in tests.nix, with a river that has
 # river_window_security_context_v1 (as test-tabs.sh):
@@ -192,6 +193,35 @@ grim "$work/panes.png"
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
   cp "$work/panes.png" "$TEST_SCREENSHOT_DIR/"
 fi
+
+# The pointer on the pane without the focus (HW17): the client and the row of
+# the active tab of every pane take the pointer, and the focus follows the
+# pointer (sloppy_focus of config.def.zon) onto the client of w1, back onto
+# the client of w2, and a click on the tab of w1 in its row focuses w1. Until
+# 2026-12-25 the frame of the host window (the raised border around the whole
+# place, a decoration of the window in the layout, HW15) took the pointer over
+# the other panes: w1 got no motion and no press.
+read -r a_x a_y a_w a_h <<<"$(pane_place w1)"
+read -r b_x b_y b_w b_h <<<"$(pane_place w2)"
+input "move $((a_x + a_w / 2)) $((bar_height + a_y + a_h / 2))"
+expect_state w1 "activated=1" "the pointer on the client of the pane of w1 focuses w1"
+expect_state w2 "activated=0" "w2 loses the focus to the pane of w1"
+input "move $((b_x + b_w / 2)) $((bar_height + b_y + b_h / 2))"
+expect_state w2 "activated=1" "the pointer on the client of the pane of w2 focuses w2 again"
+expect_state w1 "activated=0" "w1 loses the focus to the pane of w2"
+read -r t0 t1 <<<"$(tab_place w1)"
+input "move $((a_x + (t0 + t1) / 2)) $((bar_height + a_y + 12))"
+input "press"
+input "release"
+expect_state w1 "activated=1" "a click on the tab of w1 in its row focuses w1"
+expect_state w2 "activated=0" "w2 loses the focus to the click on the row of w1"
+# A click on the client of w2 gives the focus back to its pane: the steps
+# below add a window to the focused pane, the one of w2.
+input "move $((b_x + b_w / 2)) $((bar_height + b_y + b_h / 2))"
+input "press"
+input "release"
+expect_state w2 "activated=1" "a click on the client of w2 focuses its pane again"
+expect_state w1 "activated=0" "w1 shows in its pane without the focus"
 
 # A drag of the band to the left by 60 px: the left pane is 60 narrower,
 # the right one wider (HW15).
