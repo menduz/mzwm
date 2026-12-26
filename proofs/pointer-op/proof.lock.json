@@ -1,12 +1,12 @@
 {
-  "because": "floating-panes (8c0e784 rebased on c2fe8cf): the .dimensions event of a window in a pane does not set the geometry of its floating host window; the anchored lines of this model are unchanged.",
+  "because": "integration of the queue branches of 2026-12-26 (HW24, HW21 bar drag, TR8 GTK menu, the layouts removal): the anchored lines moved, the texts are the same",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "4d39d1affa089989440784aa3dc141e26975cf46"
+    "kwm": "4aed849d7071e289ea524e1d7162ade70f3c4b69"
   },
   "files": {
-    "kwm/src/wm/seat.zig": "64f2b5377b82884ca58f3a0d8c7444d9e8bd0a28f4596a4d378fe83484986b78",
-    "kwm/src/wm/window.zig": "5377c7cb9df629d67eb4ab361d6749f0711e7bdf3282ecf39cc331307c50a7d7"
+    "kwm/src/wm/seat.zig": "bdc95a425e5942dc7b0790457bc04a66b05baf599a24bbfecf27dac2fb549de7",
+    "kwm/src/wm/window.zig": "1004f5e1bf77773d8b84362541d0662bd3885d89b39dafa28abe6312a4376563"
   },
   "claims": {
     "C01": {

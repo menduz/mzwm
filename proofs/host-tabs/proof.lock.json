@@ -1,15 +1,16 @@
 {
-  "because": "floating-panes (8c0e784 rebased on c2fe8cf): the .dimensions event of a window in a pane does not set the geometry of its floating host window; the anchored lines of this model are unchanged.",
+  "because": "integration of the queue branches of 2026-12-26 (HW24, HW21 bar drag, TR8 GTK menu, the layouts removal): the anchored lines moved, the texts are the same",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "4d39d1affa089989440784aa3dc141e26975cf46"
+    "kwm": "4aed849d7071e289ea524e1d7162ade70f3c4b69"
   },
   "files": {
-    "kwm/src/lib/tabs.zig": "311d44667e220f8a57429deaf7a5817f523fab8d1fc9011ba7ff9e34511c985b",
-    "kwm/src/wm/host.zig": "3ad26d5824df4d808ec285d45f11667c8e6e0546eb2d661846338cdda733d0f4",
-    "kwm/src/wm/window.zig": "5377c7cb9df629d67eb4ab361d6749f0711e7bdf3282ecf39cc331307c50a7d7",
-    "kwm/src/wm/seat.zig": "64f2b5377b82884ca58f3a0d8c7444d9e8bd0a28f4596a4d378fe83484986b78",
-    "kwm/src/wm/context.zig": "0c6a282982999745c73397765c5e3377ee918dd39d7c4b0a56081c017e7eaccb"
+    "kwm/src/lib/tabs.zig": "ef6c979d1ef8f6609fe32f5e7cc809d2737d0427a572bff1c9ea1988eb95031d",
+    "kwm/src/wm/host.zig": "65ceb9339134b7417567672019cfbe3e87309badf85a6c8160f18140999486ee",
+    "kwm/src/wm/window.zig": "1004f5e1bf77773d8b84362541d0662bd3885d89b39dafa28abe6312a4376563",
+    "kwm/src/lib/window/drag.zig": "3abbf9b135c0a0d1194d5dc1b3342a9bea96c55aa468609a43a984babdc88c5d",
+    "kwm/src/wm/seat.zig": "bdc95a425e5942dc7b0790457bc04a66b05baf599a24bbfecf27dac2fb549de7",
+    "kwm/src/wm/context.zig": "1c000113bf952d8b2de12e251336f2bef57417d65f478edad82571287372eb88"
   },
   "claims": {
     "C01": {
@@ -408,12 +409,12 @@
       "Model.set_all": "e6641d225ae2ba22"
     },
     "C42": {
-      "Findings.shipped_whole_host_iff": "38e24da4878ce039",
-      "Shipped.shipped_whole_host": "4fde502060e12840"
+      "Findings.shipped_whole_host_iff": "2a98c370f2228807",
+      "Shipped.shipped_whole_host": "80f3beae127a520e"
     },
     "C43": {
-      "Findings.drag_edges": "0b944c2fa07a9607",
-      "Shipped.shipped_whole_host": "4fde502060e12840",
+      "Findings.drag_edges": "c28a5db959524e36",
+      "Shipped.shipped_whole_host": "80f3beae127a520e",
       "Model.grip_of": "571a98d4a6506474",
       "Model.grip": "775093f1ab957465",
       "Model.drag_float": "6b3ca7d089293fe8",

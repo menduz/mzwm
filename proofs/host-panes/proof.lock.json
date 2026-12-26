@@ -1,13 +1,13 @@
 {
-  "because": "HW24: a middle click on a tab closes the window of the tab; seat.zig keeps the middle press (tabs.MiddleClick) and closes in the manage sequence, window.zig clears it on destroy, host.zig gets TabHit, tabs.zig gets MiddleClick; the anchored lines of this model are unchanged",
+  "because": "integration of the queue branches of 2026-12-26 (HW24, HW21 bar drag, TR8 GTK menu, the layouts removal): the anchored lines moved, the texts are the same",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "c2fe8cf8e908394c82fa45e6e503ef233fb81672"
+    "kwm": "4aed849d7071e289ea524e1d7162ade70f3c4b69"
   },
   "files": {
     "kwm/src/lib/tabs/split_tree.zig": "bc04a0c13e66915310e66f6003dd66d249bc19158be1a40003b2300dd24741a0",
-    "kwm/src/wm/host.zig": "4371b5ad6ab84b8a590dbe28d6ba121d5c3ef170ee871e85f16266195c26e779",
-    "kwm/src/wm/context.zig": "0c6a282982999745c73397765c5e3377ee918dd39d7c4b0a56081c017e7eaccb"
+    "kwm/src/wm/host.zig": "65ceb9339134b7417567672019cfbe3e87309badf85a6c8160f18140999486ee",
+    "kwm/src/wm/context.zig": "1c000113bf952d8b2de12e251336f2bef57417d65f478edad82571287372eb88"
   },
   "claims": {
     "C01": {
