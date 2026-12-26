@@ -135,6 +135,16 @@ pub fn index_of(self: *const Self, window: *Window) ?usize {
 }
 
 
+/// The tabs under the pointer: on the tab bar of a host window
+/// (title_bar.zig), or on a row of the panes in the title area of the bar
+/// (bar.zig). The seat gives them to the middle click of tabs.zig (HW24).
+pub const TabHit = struct {
+    /// The window of the tab under the pointer. null: the tag, or the
+    /// empty part of the tab bar.
+    tab: ?*Window,
+};
+
+
 /// The tabs of `pane`.
 pub fn windows_of(pane: *const Pane) []const *Window {
     return pane.tabs.items.items;

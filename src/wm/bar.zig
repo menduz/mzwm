@@ -274,23 +274,29 @@ pub fn handle_click(self: *Self, seat: *Seat) void {
                     };
                     const y = utils.logical2physics(i32, pointer_y - top, self.scale);
                     // The row of the pane under the pointer (HW20).
-                    if (self.pane_tabs_at(x)) |row| switch (row.layout.hover_at(x, y)) {
-                        .tab => |index| {
-                            const windows = Host.windows_of(row.pane);
-                            if (index < windows.len) {
-                                ctx.focus(windows[index], true);
-                                ctx.manage_dirty(@src());
-                            }
-                            return;
-                        },
-                        .close => {
-                            // The close button of the active tab of the pane.
-                            const windows = Host.windows_of(row.pane);
-                            if (row.pane.tabs.active < windows.len) windows[row.pane.tabs.active].close_button();
-                            return;
-                        },
-                        else => {},
-                    };
+                    if (self.pane_tabs_at(x)) |row| {
+                        // A middle press on a row waits for its release: the
+                        // seat closes the window of the tab at a middle click
+                        // (HW24). Refer to seat.zig.
+                        if (seat.button == .middle) return;
+                        switch (row.layout.hover_at(x, y)) {
+                            .tab => |index| {
+                                const windows = Host.windows_of(row.pane);
+                                if (index < windows.len) {
+                                    ctx.focus(windows[index], true);
+                                    ctx.manage_dirty(@src());
+                                }
+                                return;
+                            },
+                            .close => {
+                                // The close button of the active tab of the pane.
+                                const windows = Host.windows_of(row.pane);
+                                if (row.pane.tabs.active < windows.len) windows[row.pane.tabs.active].close_button();
+                                return;
+                            },
+                            else => {},
+                        }
+                    }
                 }
                 action = area.click.getter.get(seat.button) orelse return;
                 return;
@@ -337,14 +343,25 @@ pub fn title_window_at(self: *const Self, surface: *wl.Surface, surface_x: i32, 
     if (!decoration.bar_shows_title(area.only_without_title_bar, window.host_title_bar())) return null;
     // The tabs of a host window: a press on a tab moves the window of the
     // tab (the row of the pane under the pointer, HW20).
-    if (self.tabs_window == window) {
-        const y = utils.logical2physics(i32, surface_y, self.scale);
-        if (self.pane_tabs_at(x)) |row| if (row.layout.tab_at(x, y)) |index| {
-            const windows = Host.windows_of(row.pane);
-            if (index < windows.len) return windows[index];
-        };
-    }
+    if (self.tabs_at(surface, surface_x, surface_y)) |hit| if (hit.tab) |tab| return tab;
     return window;
+}
+
+
+/// The rows of the panes in the title area (HW12, HW20) at (`surface_x`,
+/// `surface_y`) of `surface`: the window of the tab there, or null for the
+/// tag or the empty part of the row. null: no row there. The seat gives it
+/// to the middle click of tabs.zig (HW24).
+pub fn tabs_at(self: *const Self, surface: *wl.Surface, surface_x: i32, surface_y: i32) ?Host.TabHit {
+    if (self.hidden or surface != self.dynamic_component.wl_surface) return null;
+    const window = self.tabs_window orelse return null;
+    if (ctx.bar_window_in(self.output) != window) return null;
+    const x = utils.logical2physics(i32, surface_x, self.scale);
+    const row = self.pane_tabs_at(x) orelse return null;
+    const y = utils.logical2physics(i32, surface_y, self.scale);
+    const index = row.layout.tab_at(x, y) orelse return .{ .tab = null };
+    const windows = Host.windows_of(row.pane);
+    return .{ .tab = if (index < windows.len) windows[index] else null };
 }
 
 

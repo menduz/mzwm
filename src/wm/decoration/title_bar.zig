@@ -19,7 +19,8 @@
 //! kwm gets the pointer events of its own surfaces, as for the bar: a press
 //! on the close button shows the pressed button, and a release on it closes
 //! the window. A press on a tab shows the window of the tab; the seat can
-//! then move that window (refer to seat.zig).
+//! then move that window, and a middle click on a tab closes its window
+//! (refer to seat.zig and HW24 of FEATURES.md).
 //!
 //! The title bar uses the font and the scale of the bar of the output.
 
@@ -383,19 +384,29 @@ fn physical(self: *const Self, x: i32, y: i32) struct { x: i32, y: i32 } {
 }
 
 
-/// The window of the tab at `x`, `y` (in logical pixels) of the tab bar
-/// with the surface `surface`. null: not a tab bar, or no tab there. A
-/// press on a tab moves that window (refer to seat.zig).
-pub fn tab_window_at(surface: *wl.Surface, x: i32, y: i32) ?*Window {
+/// The tabs at `x`, `y` (in logical pixels) of the tab bar with the surface
+/// `surface`: the window of the tab there, or null for the tag or the empty
+/// part. null: not a tab bar. The seat gives it to the middle click of
+/// tabs.zig (HW24).
+pub fn tabs_at(surface: *wl.Surface, x: i32, y: i32) ?Host.TabHit {
     const found = find(surface) orelse return null;
     const self = found.title_bar;
     if (!self.is_tabs()) return null;
     const host = found.window.host orelse return null;
     const pane = host.pane_of(found.window) orelse return null;
     const p = self.physical(x, y);
-    const index = self.tabs.tab_at(p.x, p.y) orelse return null;
+    const index = self.tabs.tab_at(p.x, p.y) orelse return .{ .tab = null };
     const windows = Host.windows_of(pane);
-    return if (index < windows.len) windows[index] else null;
+    return .{ .tab = if (index < windows.len) windows[index] else null };
+}
+
+
+/// The window of the tab at `x`, `y` (in logical pixels) of the tab bar
+/// with the surface `surface`. null: not a tab bar, or no tab there. A
+/// press on a tab moves that window (refer to seat.zig).
+pub fn tab_window_at(surface: *wl.Surface, x: i32, y: i32) ?*Window {
+    const hit = tabs_at(surface, x, y) orelse return null;
+    return hit.tab;
 }
 
 

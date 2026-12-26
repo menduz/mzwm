@@ -1,8 +1,9 @@
 # Tests the host windows of kwm: the tiled windows of a sandbox on the same
 # tags share one window in the layout, with a tab for each of them in its
-# title bar; only the active tab shows. Refer to src/wm/host.zig, tabs.zig
-# and tab_bar.zig. Run it with the environment of `kwm-test-tabs` in
-# tests.nix.
+# title bar; only the active tab shows. The keyboard, the pointer (a click,
+# a drag, a middle click that closes a tab) and the tabs in the bar. Refer
+# to src/wm/host.zig, tabs.zig and tab_bar.zig. Run it with the environment
+# of `kwm-test-tabs` in tests.nix.
 #
 # The sandbox of the test: kwm reads the cgroup of a client from
 # KWM_TEST_SANDBOX_PROC/<pid>/cgroup (test-client.py writes it, with
@@ -558,6 +559,84 @@ else
   echo "FAIL: the tab bar shows w8, w6, w7 in their order (got: $tabs_after)"
   failed=1
 fi
+
+# A middle click on a tab closes the window of the tab (FEATURES.md HW24):
+# a press and a release of the middle button on the same tab, on an
+# inactive tab (the active tab stays) and on the active tab (the other tab
+# shows, HW5). A middle press starts no move and shows no tab, a release on
+# another tab closes nothing, and a middle click on the tag does nothing.
+# The test clients stop at the close request. The host window of w8, w6
+# and w7 (w7 active) is tiled, with its tab bar.
+# tab_center <name>: the x of the center of the tab of <name> in the last
+# row that the log has (the title bar, or the bar).
+tab_center() {
+  grep -E "tab [0-9]+ \($1\) at [0-9]+-[0-9]+" "$work/river.log" | tail -1 | sed -E 's/.* at ([0-9]+)-([0-9]+).*/\1 \2/' | awk '{ print int(($1 + $2) / 2) }'
+}
+# expect_runs <name> <description>: the client of the window still runs.
+expect_runs() {
+  sleep 0.5
+  if kill -0 "${client[$1]}" 2>/dev/null; then
+    echo "ok: $2"
+  else
+    echo "FAIL: $2 (the client of window $1 stopped)"
+    failed=1
+  fi
+}
+read -r w7_x w7_y <<<"$(window_place w7)"
+ops=$(log_count "op begin for")
+# The press on the tab of w6, the release on the tab of w7.
+input "move $((w7_x + $(tab_center w6))) $((bar_height + w7_y + 12))"
+input "press middle"
+input "move $((w7_x + $(tab_center w7))) $((bar_height + w7_y + 12))"
+input "release middle"
+expect_runs w6 "a middle release on another tab than the pressed one closes nothing"
+expect_state w6 "activated=0" "a middle press shows no tab: w6 stays hidden"
+expect_state w7 "activated=1" "the active tab stays active"
+# A middle click on the inactive tab of w6.
+input "move $((w7_x + $(tab_center w6))) $((bar_height + w7_y + 12))"
+input "press middle"
+input "release middle"
+expect_exit w6 "a middle click on an inactive tab closes its window"
+expect_state w7 "activated=1" "the active tab stays after the close of an inactive tab"
+# A middle press on the tag, the pointer far away, the release: no move.
+t0=$(grep -E "tab 0 \([a-z0-9]+\) at [0-9]+-[0-9]+" "$work/river.log" | tail -1 | sed -E 's/.* at ([0-9]+)-.*/\1/')
+input "move $((w7_x + t0 / 2)) $((bar_height + w7_y + 12))"
+input "press middle"
+input "move $((w7_x + 60)) $((bar_height + 300))"
+input "release middle"
+expect_state w7 "tiled=1.*activated=1|activated=1.*tiled=1" "a middle press on the tag moves nothing: the host window stays tiled"
+if [ "$(log_count "op begin for")" -eq "$ops" ]; then
+  echo "ok: the middle presses started no operation"
+else
+  echo "FAIL: a middle press started an operation"
+  failed=1
+fi
+# A middle click on the active tab of w7: w8 shows.
+input "move $((w7_x + $(tab_center w7))) $((bar_height + w7_y + 12))"
+input "press middle"
+input "release middle"
+expect_exit w7 "a middle click on the active tab closes its window"
+expect_state w8 "activated=1" "the other tab shows with the focus after the close of the active tab (HW5)"
+
+# In the bar of a maximized host window (HW12): a middle click on a tab
+# there closes its window too. The x of a tab in the bar: its place in
+# the row (the log of tab_row, in the dynamic component of the bar) after
+# the x of that component ("manage (x: X, y: 0)" of component.zig: the
+# width of the tags).
+in_sandbox w9
+expect_state w9 "activated=1" "a new window joins the host window of w8 as the active tab"
+bar_tabs=$(log_count "tabs of pane .* in the bar")
+chord $SUPER $M
+expect_state w9 "maximized=1" "the host window is maximized"
+expect_log_count "tabs of pane .* in the bar" $((bar_tabs + 1)) "the bar shows the tabs of the maximized host window"
+sleep 0.5
+bar_x=$(grep -E "<component@[^>]*> manage \(x: [0-9]+, y: " "$work/river.log" | sed -E 's/.*\(x: ([0-9]+),.*/\1/' | sort -n | tail -1)
+echo "middle click on the tab of w8 in the bar at $((bar_x + $(tab_center w8))), 12 (the dynamic component at $bar_x)"
+input "move $((bar_x + $(tab_center w8))) 12"
+input "press middle"
+input "release middle"
+expect_exit w8 "a middle click on a tab in the bar closes its window (HW12)"
+expect_state w9 "activated=1" "the other tab keeps the focus"
 
 # With TEST_SCREENSHOT_DIR, the log of kwm goes there too.
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then

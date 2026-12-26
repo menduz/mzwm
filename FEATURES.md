@@ -1095,6 +1095,20 @@ output, in their order, the active tab stays active, and the host window
 stays one host window: no tab leaves it, and none joins another host
 window.
 
+**HW24. A middle click on a tab.** A middle click (a press and a
+release of the middle pointer button on the same tab) on a tab of a host
+window closes the window of that tab, as the close button of the active
+tab does (`HW8`, `DC6`, `WS14`). It works on the active tab and on an
+inactive tab, in the tab bar (`HW7`), in the row of a pane (`HW16`) and
+in the bar of a maximized host window (`HW12`, `HW20`); when the active
+tab closes, `HW5` gives the next tab. A middle press on a tab bar starts
+no move and shows no tab (`HW9`, `HW21`). A release on another tab than
+the pressed one, or off the tabs, closes nothing, and a middle click on
+the tag or on the empty part of the tab bar does nothing. This is a rule
+of the pointer protocol without a new look: a Zig test (`tabs.zig`) and
+the headless test `nix/test-tabs.sh` verify it in place of a Rocq claim,
+and it has no playground step.
+
 ## 19. Present a window (PR)
 
 **PR1. PresentAppId.** River ignores xdg-activation, so a program cannot

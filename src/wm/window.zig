@@ -346,6 +346,9 @@ pub fn destroy(self: *Self) void {
                 if (pressed.window == self) seat.decoration_resize = null;
             }
             if (seat.decoration_press == self) seat.decoration_press = null;
+            // A middle click on a tab of this window (HW24).
+            if (seat.tab_close == self) seat.tab_close = null;
+            seat.tab_middle.forget(self);
             // The operation of this window ends: river runs it until op_end.
             // Refer to pointer_op.zig and FEATURES.md DR7.
             seat.op_cancel(self);

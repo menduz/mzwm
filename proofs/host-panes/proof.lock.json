@@ -1,12 +1,12 @@
 {
-  "because": "HW20: the rows of the panes of the top row of a maximized host window are in the bar: window.has_title_bar passes pane_top and host_maximized to split_tree.pane_has_row; the anchored lines of this model are unchanged.",
+  "because": "HW24: a middle click on a tab closes the window of the tab; seat.zig keeps the middle press (tabs.MiddleClick) and closes in the manage sequence, window.zig clears it on destroy, host.zig gets TabHit, tabs.zig gets MiddleClick; the anchored lines of this model are unchanged",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "dd06dc145307d2ecc526e1b0d6a8213df6a1f8e2"
+    "kwm": "c2fe8cf8e908394c82fa45e6e503ef233fb81672"
   },
   "files": {
     "kwm/src/lib/tabs/split_tree.zig": "bc04a0c13e66915310e66f6003dd66d249bc19158be1a40003b2300dd24741a0",
-    "kwm/src/wm/host.zig": "3ad26d5824df4d808ec285d45f11667c8e6e0546eb2d661846338cdda733d0f4",
+    "kwm/src/wm/host.zig": "4371b5ad6ab84b8a590dbe28d6ba121d5c3ef170ee871e85f16266195c26e779",
     "kwm/src/wm/context.zig": "0c6a282982999745c73397765c5e3377ee918dd39d7c4b0a56081c017e7eaccb"
   },
   "claims": {

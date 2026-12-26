@@ -30,6 +30,7 @@ const refocus_zig = @import("lib").focus.refocus;
 const decoration_zig = @import("lib").decoration;
 const drag_zig = @import("lib").window.drag;
 const split_tree = @import("lib").tabs.split_tree;
+const tabs_zig = @import("lib").tabs;
 const pointer_op = @import("lib").window.pointer_op;
 const hover_focus = @import("lib").focus.hover;
 const SandboxLabel = if (build_options.bar_enabled) @import("decoration/sandbox_label.zig") else void;
@@ -95,6 +96,11 @@ decoration_band: ?struct { window: *Window, band: Window.Host.Tree.Band } = null
 /// maximized): the next manage sequence shows the window. Refer to HW9 of
 /// FEATURES.md.
 decoration_press: ?*Window = null,
+/// A middle click on a tab: the tab under the press of the middle button,
+/// and the window to close after the release on the same tab; the next
+/// manage sequence closes it. Refer to tabs.zig and HW24 of FEATURES.md.
+tab_middle: tabs_zig.MiddleClick(*Window) = .{},
+tab_close: ?*Window = null,
 /// The interactive pointer operation and the window that owns it. River
 /// runs the operation until op_end in a manage sequence, so the events of
 /// the operation go to this window, never to the focused one, and the
@@ -292,6 +298,13 @@ pub fn manage(self: *Self) void {
     if (self.decoration_press) |window| {
         self.decoration_press = null;
         self.window_interaction(window);
+    }
+
+    // A middle click on a tab closes the window of the tab (HW24), as the
+    // close button does.
+    if (self.tab_close) |window| {
+        self.tab_close = null;
+        window.close_button();
     }
 
     // A press on a decoration of a floating window moves it.
@@ -1452,6 +1465,23 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
                 if (@import("notify/view.zig").pointer_button(surface, seat.pointer_surface_x, seat.pointer_surface_y, seat.button, pressed)) return;
             }
 
+            // A middle click on a tab closes the window of the tab (HW24):
+            // a middle press on a tab bar starts no move and shows no tab,
+            // and the release on the pressed tab closes it in the next
+            // manage sequence. Refer to tabs.zig.
+            if (comptime build_options.bar_enabled) {
+                const hit = seat.tabs_under_pointer(surface);
+                const tab: ?*Window = if (hit) |h| h.tab else null;
+                if (pressed) {
+                    if (hit != null and seat.tab_middle.press(seat.button, tab) == .wait) return;
+                } else if (seat.tab_middle.release(seat.button, tab)) |window| {
+                    log.debug("<{*}> middle click on the tab of {*}: close it", .{ seat, window });
+                    seat.tab_close = window;
+                    ctx.manage_dirty(@src());
+                    return;
+                }
+            }
+
             // The close button of a title bar.
             if (comptime build_options.bar_enabled) {
                 if (TitleBar.pointer_button(surface, seat.pointer_surface_x, seat.pointer_surface_y, pressed)) return;
@@ -1560,6 +1590,8 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
             if (comptime build_options.bar_enabled) {
                 if (seat.pointer_surface) |surface| TitleBar.pointer_leave(surface);
             }
+            // A middle press on a tab bar is over. Refer to tabs.zig.
+            seat.tab_middle.cancel();
             seat.pointer_surface = null;
             seat.border_cursor = null;
             seat.hover_widget();
@@ -1606,6 +1638,19 @@ fn widget_under_pointer(self: *const Self) ?tooltip.Target {
         .pointer_x = self.pointer_position.x,
         .pointer_y = self.pointer_position.y,
     };
+}
+
+
+/// The tabs under the pointer on `surface`: the tab bar of a host window
+/// (title_bar.zig), or the rows of the panes in the title area of the bar
+/// (bar.zig). null: no tabs there. Refer to HW24 of FEATURES.md.
+fn tabs_under_pointer(self: *const Self, surface: *wl.Surface) ?Window.Host.TabHit {
+    if (TitleBar.tabs_at(surface, self.pointer_surface_x, self.pointer_surface_y)) |hit| return hit;
+    var it = ctx.outputs.safeIterator(.forward);
+    while (it.next()) |output| {
+        if (output.bar.tabs_at(surface, self.pointer_surface_x, self.pointer_surface_y)) |hit| return hit;
+    }
+    return null;
 }
 
 

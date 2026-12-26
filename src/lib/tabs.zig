@@ -17,11 +17,13 @@
 //! one only by a drop on its tab bar, or with tab_attach. A host window that
 //! the pointer moves by its tag or by the empty part of its tab bar moves
 //! with all its tabs (HW21), and all of them join the host window of a drop
-//! (HW22).
+//! (HW22). A middle click on a tab closes the window of the tab (HW24).
 
 const std = @import("std");
 const testing = std.testing;
 const mem = std.mem;
+
+const Button = @import("types.zig").Button;
 
 /// The geometry and the pixels of the tab bar, and its row of tabs.
 pub const tab_bar = @import("tabs/tab_bar.zig");
@@ -84,6 +86,69 @@ pub fn moved_index(from: usize, to: usize, len: usize) ?usize {
 pub fn merged_active(at: usize, active: usize, len: usize) usize {
     std.debug.assert(active < len);
     return at + active;
+}
+
+
+/// What a press of a pointer button on a tab bar does. Refer to
+/// `MiddleClick`.
+pub const Press = enum {
+    /// The press acts at once: it shows the tab and can move it (HW9), or
+    /// it moves the host window by the tag or the empty part (HW21).
+    act,
+    /// The middle button: the press waits for its release on the same tab
+    /// (HW24); it starts no move and shows no tab.
+    wait,
+};
+
+
+/// A middle click on a tab closes the window of the tab (HW24): a press
+/// and a release of the middle button on the same tab, as the close button
+/// of the active tab. The press starts no move and shows no tab; a release
+/// on another tab, or off the tabs, closes nothing; a middle click on the
+/// tag or on the empty part does nothing. The seat keeps one for its
+/// pointer and gives it the presses and the releases on a tab bar: the
+/// title bar of a host window, the row of a pane, or the rows in the bar.
+/// `T` is the window.
+pub fn MiddleClick(comptime T: type) type {
+    return struct {
+        const Self = @This();
+
+        /// The tab under the press of the middle button. null: no middle
+        /// press, or a press on the tag or on the empty part.
+        pressed: ?T = null,
+
+        /// `button` went down on a tab bar, on the tab `tab` (null: the tag
+        /// or the empty part).
+        pub fn press(self: *Self, button: Button, tab: ?T) Press {
+            if (button != .middle) return .act;
+            self.pressed = tab;
+            return .wait;
+        }
+
+        /// `button` came up, on the tab `tab` (null: not on a tab). The
+        /// window to close: the pressed tab, when the release is on it.
+        /// null: nothing closes. A release of the middle button ends the
+        /// press.
+        pub fn release(self: *Self, button: Button, tab: ?T) ?T {
+            if (button != .middle) return null;
+            defer self.pressed = null;
+            const pressed = self.pressed orelse return null;
+            const released = tab orelse return null;
+            return if (pressed == released) pressed else null;
+        }
+
+        /// The pointer left the tab bar: the press is over.
+        pub fn cancel(self: *Self) void {
+            self.pressed = null;
+        }
+
+        /// The tab `tab` closed: a press on it is over.
+        pub fn forget(self: *Self, tab: T) void {
+            if (self.pressed) |pressed| if (pressed == tab) {
+                self.pressed = null;
+            };
+        }
+    };
 }
 
 
@@ -308,6 +373,62 @@ test "Tabs: a merge puts the tabs at the gap, in their order, with the active on
     try two.insert(testing.allocator, 5, 1);
     try testing.expectEqualSlices(u32, two.items.items, one.items.items);
     try testing.expectEqual(two.active, one.active);
+}
+
+test "MiddleClick: a press and a release of the middle button on the same tab close it (HW24)" {
+    var click: MiddleClick(u8) = .{};
+    try testing.expectEqual(Press.wait, click.press(.middle, 2));
+    try testing.expectEqual(@as(?u8, 2), click.release(.middle, 2));
+    // The click is over: a second release closes nothing.
+    try testing.expectEqual(@as(?u8, null), click.release(.middle, 2));
+    // The rule does not know the active tab: any tab closes.
+    try testing.expectEqual(Press.wait, click.press(.middle, 0));
+    try testing.expectEqual(@as(?u8, 0), click.release(.middle, 0));
+}
+
+test "MiddleClick: a release on another tab, or off the tabs, closes nothing (HW24)" {
+    var click: MiddleClick(u8) = .{};
+    try testing.expectEqual(Press.wait, click.press(.middle, 1));
+    try testing.expectEqual(@as(?u8, null), click.release(.middle, 2));
+    // The release ended the press.
+    try testing.expectEqual(@as(?u8, null), click.release(.middle, 1));
+    try testing.expectEqual(Press.wait, click.press(.middle, 1));
+    try testing.expectEqual(@as(?u8, null), click.release(.middle, null));
+}
+
+test "MiddleClick: a middle press on the tag or on the empty part waits and closes nothing (HW24)" {
+    var click: MiddleClick(u8) = .{};
+    try testing.expectEqual(Press.wait, click.press(.middle, null));
+    try testing.expectEqual(@as(?u8, null), click.release(.middle, null));
+    try testing.expectEqual(Press.wait, click.press(.middle, null));
+    try testing.expectEqual(@as(?u8, null), click.release(.middle, 0));
+}
+
+test "MiddleClick: the other buttons act at once and close nothing (HW9, HW21, HW24)" {
+    var click: MiddleClick(u8) = .{};
+    try testing.expectEqual(Press.act, click.press(.left, 1));
+    try testing.expectEqual(@as(?u8, null), click.release(.left, 1));
+    try testing.expectEqual(Press.act, click.press(.right, null));
+    try testing.expectEqual(@as(?u8, null), click.release(.right, null));
+    // A release of another button does not end a middle press.
+    try testing.expectEqual(Press.wait, click.press(.middle, 1));
+    try testing.expectEqual(@as(?u8, null), click.release(.left, 1));
+    try testing.expectEqual(@as(?u8, 1), click.release(.middle, 1));
+}
+
+test "MiddleClick: the pointer leaves, or the pressed tab closes: the press is over (HW24)" {
+    var click: MiddleClick(u8) = .{};
+    _ = click.press(.middle, 1);
+    click.cancel();
+    try testing.expectEqual(@as(?u8, null), click.release(.middle, 1));
+    // Another tab closes: the press stays.
+    _ = click.press(.middle, 1);
+    click.forget(2);
+    try testing.expectEqual(@as(?u8, 1), click.release(.middle, 1));
+    // The pressed tab closes.
+    _ = click.press(.middle, 1);
+    click.forget(1);
+    try testing.expectEqual(@as(?u8, null), click.release(.middle, 1));
 }
 
 test "Tabs: the steps around the end" {
