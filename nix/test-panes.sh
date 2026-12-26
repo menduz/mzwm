@@ -321,11 +321,26 @@ else
 fi
 chord $SUPER $M
 expect_state w4 "maximized=0" "the host window is tiled again"
+# The rows come back into the title bar of the host window: the counts
+# below start after that render.
+sleep 1
 
 # A change of the tags of a tab of a host window with panes (HW23): the
 # three tabs of the two panes go to the tag 2 together, the panes stay, and
 # the active tab keeps the focus there; then back on the tag 1.
+#
+# Alone on the tag 2, the host window fills the output: the bar shows the
+# rows of its two panes, and no pane draws a row of its own (HW12, HW20);
+# back on the tag 1, beside the window of the host, the rows are in the
+# title bar of the host window again. Until 2026-12-26 the panes drew their
+# rows also: Window.has_title_bar gave split_tree.pane_has_row only the
+# maximized state, not "fills the output", and the pane without the focus
+# read "fills the output" from its own geometry, which stays the place of
+# the host window of before the change of tags (the row twice, in the bar
+# and in the window).
 panes_gone=$(log_count "pane [0-9]+ goes")
+rows=$(log_count "row of pane")
+bar_tabs=$(log_count "tabs of pane .* in the bar")
 chord $SUPER $SHIFT $KEY_2
 expect_log_count "set tag: 10$" 3 "the three tabs of the two panes take the tag 2"
 chord $SUPER $KEY_2
@@ -336,9 +351,71 @@ else
   echo "FAIL: a pane went on the change of tags"
   failed=1
 fi
+expect_log_count "tabs of pane .* in the bar" $((bar_tabs + 2)) "alone on the tag 2, the host window fills the output: the bar shows the rows of its two panes (HW12, HW20)"
+sleep 0.5
+if [ "$(log_count "row of pane")" -eq "$rows" ]; then
+  echo "ok: no pane of the host window that fills the output draws a row of its own (HW20)"
+else
+  echo "FAIL: a pane of the host window that fills the output drew a row of its own ($(($(log_count "row of pane") - rows)) rows; HW20)"
+  failed=1
+fi
 chord $SUPER $SHIFT $KEY_1
 chord $SUPER $KEY_1
 expect_state w4 "activated=1" "the host window is back on the tag 1 with its active tab"
+expect_log_count "row of pane" $((rows + 2)) "back on the tag 1, beside the window of the host, the two panes draw their rows in the title bar again (HW16)"
+
+# The maximize of a tab of a floating host window with panes (HW20, WS8):
+# a press on the tag of the sandbox (in the row of w4, the first pane) and
+# a drag far enough float the host window with its three tabs (HW21); then
+# Super+M tiles the host window with all its tabs, which keep it, and
+# maximizes it with both panes: the bar shows the rows of the two panes,
+# and no pane draws a row of its own. Until 2026-12-26 the maximized tab
+# left the host window for one of its own (as toggle_floating, HW11): the
+# bar showed its tab, and the other tabs stayed floating above it with
+# their rows (the rows in the bar and in the window). Super+M again: the
+# host window stays tiled (WS8), beside the window of the host, with the
+# rows in its title bar.
+read -r a_x a_y a_w a_h <<<"$(pane_place w4)"
+read -r t0 t1 <<<"$(tab_place w4)"
+tag_x=$((a_x + t0 / 2))
+tag_y=$((bar_height + a_y + 12))
+echo "press on the tag of the row of w4 at $tag_x, $tag_y (the first tab at $t0)"
+input "move $tag_x $tag_y"
+input "press"
+input "move $((tag_x + 20)) $((tag_y + 100))"
+expect_state w4 "tiled=0" "the host window floats when the pointer moves its tag far enough (HW21)"
+input "move $((tag_x + 60)) $((tag_y + 60))"
+input "release"
+expect_log "floating: true with 3 tabs" "the host window floats with its three tabs (HW21)"
+expect_state w3 "tiled=0" "the other pane floats with it"
+expect_state w4 "activated=1" "the press on the tag focused w4, the active tab of the first pane"
+sleep 1
+rows=$(log_count "row of pane")
+bar_tabs=$(log_count "tabs of pane .* in the bar")
+leaves=$(log_count "leaves, ")
+chord $SUPER $M
+expect_state w4 "maximized=1" "the tab is maximized"
+expect_log "floating: false with 3 tabs" "the host window is tiled with its three tabs for the maximize (HW20)"
+expect_state w4 "tiled=1" "the maximized tab is tiled"
+expect_state w3 "tiled=1" "the other pane is tiled with it"
+if [ "$(log_count "leaves, ")" -eq "$leaves" ]; then
+  echo "ok: no tab leaves the host window on the maximize"
+else
+  echo "FAIL: a tab left the host window on the maximize"
+  failed=1
+fi
+expect_log_count "tabs of pane .* in the bar" $((bar_tabs + 2)) "the bar shows the rows of the two panes of the maximized host window (HW20)"
+sleep 0.5
+if [ "$(log_count "row of pane")" -eq "$rows" ]; then
+  echo "ok: no pane of the maximized host window draws a row of its own (HW20)"
+else
+  echo "FAIL: a pane of the maximized host window drew a row of its own ($(($(log_count "row of pane") - rows)) rows; HW20)"
+  failed=1
+fi
+chord $SUPER $M
+expect_state w4 "maximized=0" "the host window is not maximized"
+expect_state w4 "tiled=1" "the host window stays tiled after the maximize (WS8)"
+expect_log_count "row of pane" $((rows + 2)) "beside the window of the host, the two panes draw their rows in the title bar again (HW16)"
 
 # tab_detach of the only tab of a pane (HW6, HW19): the pane of w4 goes,
 # the sibling takes its place, and w4 gets a host window of its own. The

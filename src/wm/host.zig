@@ -341,9 +341,10 @@ pub fn step(self: *const Self, steps: i32) *Window {
 
 /// The host window floats or is tiled with all its tabs: a move by the
 /// pointer of the host window (its tag, the empty part of its tab bar, or
-/// the pointer binding; HW21 of FEATURES.md). Each tab takes the state and
-/// keeps the host window; `toggle_floating` of one tab would take it out
-/// (HW11). Refer to window.zig.
+/// the pointer binding; HW21 of FEATURES.md), or the maximize of a tab of a
+/// floating host window under a tiling layout (HW20, Window.toggle_maximize).
+/// Each tab takes the state and keeps the host window; `toggle_floating` of
+/// one tab would take it out (HW11). Refer to window.zig.
 pub fn set_floating(self: *Self, floating: bool) void {
     log.debug("<{*}> floating: {} with {} tabs", .{ self, floating, self.tab_count() });
     const list = self.all_windows(ctx.gpa) catch |err| {

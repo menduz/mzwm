@@ -839,7 +839,7 @@ pub fn host_title_bar(self: *const Self) bool {
     return decoration_zig.has_title_bar(.{
         .ssd = !self.uses_csd(),
         .maximized = self.host_maximized(),
-        .fills_output = self.fills_output(),
+        .fills_output = self.host_fills_output(),
         .fullscreen = self.fullscreen != .none,
     });
 }
@@ -851,21 +851,21 @@ pub fn host_title_bar(self: *const Self) bool {
 pub fn holds_bar(self: *const Self) bool {
     return decoration_zig.holds_bar(.{
         .maximized = self.host_maximized(),
-        .fills_output = self.fills_output(),
+        .fills_output = self.host_fills_output(),
     });
 }
 
 
 /// True when the window has a title bar of its own: the title bar of its
 /// host window (or of the window alone), or the row of its pane in a host
-/// window with panes; when that host window is maximized or fills the
-/// output, the bar shows the rows of the panes of the top row, and only a
-/// pane below it has a row of its own (HW16, HW20).
+/// window with panes; when that host window holds the bar (it is maximized
+/// or fills the output), the bar shows the rows of the panes of the top
+/// row, and only a pane below it has a row of its own (HW16, HW20).
 pub fn has_title_bar(self: *const Self) bool {
     if (self.host_title_bar()) return true;
     if (comptime !build_options.bar_enabled) return false;
     const host = self.host orelse return false;
-    return split_tree.pane_has_row(ctx.cfg.title_bar, !self.uses_csd(), self.fullscreen != .none, host.pane_count(), self.pane_top, self.host_maximized());
+    return split_tree.pane_has_row(ctx.cfg.title_bar, !self.uses_csd(), self.fullscreen != .none, host.pane_count(), self.pane_top, self.holds_bar());
 }
 
 
@@ -876,6 +876,19 @@ fn host_maximized(self: *const Self) bool {
     const host = self.host orelse return false;
     const active = host.active_window() orelse return false;
     return active.maximize;
+}
+
+
+/// True when the window fills the output, or the window of its host window
+/// in the layout does: a host window that fills the output is so with all
+/// its panes (HW20). Only the window in the layout has the geometry of the
+/// place from the layout; the active tab of another pane keeps the geometry
+/// of the place of before (host.take_place), so its own `fills_output` is
+/// not the state of the host window.
+fn host_fills_output(self: *const Self) bool {
+    const host = self.host orelse return self.fills_output();
+    const active = host.active_window() orelse return self.fills_output();
+    return active.fills_output();
 }
 
 
@@ -1736,16 +1749,23 @@ fn show_title_bar(self: *Self) void {
 
 
 pub fn toggle_maximize(self: *Self, flag: ?bool) void {
-    self.maximize =
-        if (flag) |maximize| (if (self.maximize != maximize) maximize else return)
-        else !self.maximize;
+    const maximize = flag orelse !self.maximize;
+    if (self.maximize == maximize) return;
 
-    log.debug("<{*}> toggle maximize: {}", .{ self, self.maximize });
+    log.debug("<{*}> toggle maximize: {}", .{ self, maximize });
 
     // A maximized window is not floating. It stays tiled after it loses the
-    // maximized state.
-    if (self.maximize and self.floating) self.set_floating(false, .own);
+    // maximized state. A host window is tiled or floating with all its tabs:
+    // the maximize of a tab of a floating host window tiles the host window
+    // with all of them, which keep it, and the host window is maximized with
+    // all its panes (HW20, HW21). The host window is tiled before the window
+    // is maximized: `toggle_floating_in_host` ends the maximized state of
+    // each tab, which this window does not have yet.
+    if (maximize and self.floating) {
+        if (self.host) |host| host.set_floating(false) else self.set_floating(false, .own);
+    }
 
+    self.maximize = maximize;
     self.append_event(.{ .maximize = self.maximize });
 
     if (self.swallowing_border) |*border| {
