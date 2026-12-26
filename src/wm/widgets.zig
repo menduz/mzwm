@@ -23,6 +23,7 @@ const mem_widget = @import("widgets/mem.zig");
 const net = @import("widgets/net.zig");
 const script = @import("widgets/script.zig");
 const temperature = @import("widgets/temperature.zig");
+const nvml = @import("widgets/nvml.zig");
 const gauge_widget = @import("widgets/gauge.zig");
 const gauge = @import("lib").widgets.gauge;
 const widget_class = @import("lib").widgets.class;
@@ -67,10 +68,8 @@ pub const State = struct {
 
     cpu: cpu.Data = .{},
     net: net.Data = .{},
-    /// The command of a script widget, nvidia-smi for a temperature
-    /// widget, or zfs list for a disk widget.
+    /// The command of a script widget, or zfs list for a disk widget.
     script: script.Data = null,
-    temperature: temperature.Data = .{},
     disk: disk.Data = .{},
 
     fn deinit(self: *State) void {
@@ -192,8 +191,10 @@ fn update(item: *const Widget, state: *State, now: i64) bool {
         .cpu => |*cfg| cpu.update(cfg, &state.cpu, &out),
         .gauge => |*cfg| gauge_widget.update(cfg, &state.cpu, &out),
         .temperature => |*cfg| temp: {
-            temperature.start_nvidia_smi(cfg, &state.temperature, &state.script);
-            break :temp temperature.update(cfg, &state.temperature, &out);
+            // A widget without the option does not hide the GPUs of
+            // another widget.
+            if (cfg.nvidia_smi) nvml.tick(true);
+            break :temp temperature.update(cfg, &out);
         },
         .clock => |*cfg| clock.update(cfg, &out),
         .disk => |*cfg| disk: {
@@ -361,9 +362,31 @@ pub fn damage_bars() void {
 
 // Scripts --------------------------------------------------------------------
 
-/// The file descriptors of the running scripts, for poll.
+/// Update the temperature widgets after a reading of NVML.
+fn update_temperatures() void {
+    inline for (sides) |side| {
+        for (items(side), states(side)) |*item, *state| {
+            if (item.* != .temperature) continue;
+            var out: common.Output = .{};
+            defer out.deinit();
+            temperature.update(&item.temperature, &out) catch |err| {
+                log.warn("update widget temperature failed: {}", .{ err });
+                continue;
+            };
+            if (set(state, &out)) damage_bars();
+        }
+    }
+}
+
+
+/// The file descriptors of the running scripts and of a reading of NVML, for
+/// poll.
 pub fn script_fds(buffer: []posix.fd_t) []posix.fd_t {
     var len: usize = 0;
+    if (nvml.fd()) |fd| {
+        buffer[0] = fd;
+        len = 1;
+    }
     for (side_states) |list| {
         for (list.items) |state| {
             const process = state.script orelse continue;
@@ -378,6 +401,11 @@ pub fn script_fds(buffer: []posix.fd_t) []posix.fd_t {
 
 /// Read the output of the script with this file descriptor.
 pub fn handle_script_fd(fd: posix.fd_t) void {
+    if (nvml.fd() == fd) {
+        // The reading of NVML ended: show its GPUs at once.
+        if (nvml.handle()) update_temperatures();
+        return;
+    }
     inline for (sides) |side| {
         for (items(side), states(side)) |*item, *state| {
             const process = state.script orelse continue;
@@ -385,16 +413,6 @@ pub fn handle_script_fd(fd: posix.fd_t) void {
 
             var out: common.Output = .{};
             defer out.deinit();
-            if (item.* == .temperature) {
-                // nvidia-smi stopped: show its GPUs at once.
-                if (!temperature.read_nvidia_smi(&state.temperature, &state.script)) return;
-                temperature.update(&item.temperature, &state.temperature, &out) catch |err| {
-                    log.warn("update widget temperature failed: {}", .{ err });
-                    return;
-                };
-                if (set(state, &out)) damage_bars();
-                return;
-            }
             if (item.* == .disk) {
                 // zfs list stopped: show the space of the pools at once.
                 if (!disk.read_zfs_list(&state.disk, &state.script)) return;

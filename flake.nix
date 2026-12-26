@@ -111,6 +111,7 @@
           test-panes = b.tests.panes;
           test-floating-panes = b.tests.floating-panes;
           test-activity = b.tests.activity;
+          test-nvml = b.tests.nvml;
         }
       );
 

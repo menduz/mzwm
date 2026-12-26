@@ -1,0 +1,222 @@
+{
+  "scope": "When the temperature widget of kwm reads NVML, and what it shows and logs after a reading (src/lib/widgets/nvml.zig: tick, read, done; FEATURES.md WG11): no reading without the option or while the NVIDIA GPUs sleep, one reading at a time, dlopen one time, nvmlShutdown after each nvmlInit so that kwm keeps no GPU awake, the GPUs only after a reading that succeeds, and each cause logged one time.",
+  "roots": {
+    "kwm": "../.."
+  },
+  "anchors": [
+    [
+      "N01",
+      "kwm",
+      "src/lib/widgets/nvml.zig",
+      "pub fn tick(",
+      "tick: an update asks for a reading, or not"
+    ],
+    [
+      "N02",
+      "kwm",
+      "src/lib/widgets/nvml.zig",
+      "pub fn done(",
+      "done: show the GPUs, or log the cause"
+    ],
+    [
+      "N03",
+      "kwm",
+      "src/lib/widgets/nvml.zig",
+      "pub fn read(",
+      "read: the thread loads the library, opens NVML, reads it and closes it"
+    ],
+    [
+      "N04",
+      "kwm",
+      "src/lib/widgets/nvml.zig",
+      "pub const State = struct {",
+      "the state of the main thread: busy, shown, logged"
+    ],
+    [
+      "N05",
+      "kwm",
+      "src/wm/widgets/nvml.zig",
+      "pub fn tick(enabled: bool) void {",
+      "the wm side of tick: the option and the sysfs state of the GPUs"
+    ],
+    [
+      "N06",
+      "kwm",
+      "src/wm/widgets/nvml.zig",
+      "fn run() void {",
+      "the thread: one rules.read for each request, the result to the pipe"
+    ]
+  ],
+  "claims": [
+    {
+      "id": "C01",
+      "theorem": "Claims.closed",
+      "anchors": [
+        "N03",
+        "N06"
+      ],
+      "says": "kwm closes NVML at the end of each reading: between two updates NVML is never open in kwm (WG11)."
+    },
+    {
+      "id": "C02",
+      "theorem": "Claims.sleeps",
+      "anchors": [
+        "N03",
+        "N06"
+      ],
+      "says": "The widget keeps no GPU awake: when no other program uses the GPU, the driver can put it in runtime D3 (WG11)."
+    },
+    {
+      "id": "C03",
+      "theorem": "Claims.no_reading_asleep",
+      "anchors": [
+        "N01",
+        "N05"
+      ],
+      "says": "Without the option, or while the GPUs sleep, an update asks for no reading and the widget shows no GPUs (WG11)."
+    },
+    {
+      "id": "C04",
+      "theorem": "Claims.one_at_a_time_holds",
+      "anchors": [
+        "N01",
+        "N02",
+        "N05"
+      ],
+      "says": "At most one reading runs at a time (WG11)."
+    },
+    {
+      "id": "C05",
+      "theorem": "Claims.loads_once",
+      "anchors": [
+        "N03",
+        "N06"
+      ],
+      "says": "kwm loads the library one time (WG11)."
+    },
+    {
+      "id": "C06",
+      "theorem": "Claims.shown_iff_ok",
+      "anchors": [
+        "N02"
+      ],
+      "says": "After a reading, the widget shows the GPUs only when the reading succeeded (WG11)."
+    },
+    {
+      "id": "C07",
+      "theorem": "Claims.recovers",
+      "anchors": [
+        "N01",
+        "N02",
+        "N03"
+      ],
+      "says": "An error gives no readings only until a reading succeeds: with the library and the driver, the next update shows the GPUs again, whatever failed before (WG11)."
+    },
+    {
+      "id": "C08",
+      "theorem": "Claims.logs_once",
+      "anchors": [
+        "N02"
+      ],
+      "says": "kwm logs a cause one time: the same cause again adds no line to the log (WG11)."
+    },
+    {
+      "id": "C09",
+      "theorem": "Claims.logs_new",
+      "anchors": [
+        "N02"
+      ],
+      "says": "A cause that kwm did not log last gives a line in the log (WG11)."
+    },
+    {
+      "id": "C10",
+      "theorem": "Claims.ok_clears",
+      "anchors": [
+        "N02"
+      ],
+      "says": "A reading that succeeds clears the last cause, so the next error is logged again (WG11)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F01",
+      "priority": "P1",
+      "status": "repaired",
+      "evidence": "model",
+      "title": "An NVML that stays open while the GPU is awake keeps the GPU awake for ever",
+      "trigger": "The first text of WG11 (2026-12-26): kwm opens NVML while an NVIDIA GPU is awake and closes it when all GPUs sleep, on a laptop whose NVIDIA GPU can go to runtime D3.",
+      "consequence": "The driver puts the GPU in runtime D3 only when no program uses the driver (README of the NVIDIA driver 595.71.05, chapter Dynamic Power Management: 'when no applications are running that use the nvidia driver stack'). The open NVML of kwm is such a program, so the GPU never sleeps, and kwm never sees it sleep to close NVML.",
+      "anchors": [
+        "N03"
+      ],
+      "counterexample": "Findings.never_sleeps",
+      "repair": "Each reading opens NVML, reads the GPUs and closes NVML (nvmlInit, the reads, nvmlShutdown: about 20 ms on an RTX 3060 Laptop GPU), in a thread of its own so that the main loop of kwm does not wait; WG11 says so.",
+      "test": "The Zig test 'a reading closes NVML again' of src/lib/widgets/nvml.zig counts nvmlInit and nvmlShutdown of a fake driver.",
+      "claim": "C02"
+    }
+  ],
+  "trusted": [],
+  "generate": [
+    {
+      "module": "Shipped",
+      "run": [
+        "python3",
+        "bind.py"
+      ]
+    }
+  ],
+  "checks": [],
+  "mutants": [
+    {
+      "why": "a reading starts while the GPUs sleep",
+      "in": "kwm:src/lib/widgets/nvml.zig",
+      "find": "if (!enabled or !awake) {",
+      "replace": "if (!enabled) {"
+    },
+    {
+      "why": "a second reading starts while one runs",
+      "in": "kwm:src/lib/widgets/nvml.zig",
+      "find": "    if (s.busy) return false;\n",
+      "replace": ""
+    },
+    {
+      "why": "kwm calls dlopen at each reading",
+      "in": "kwm:src/lib/widgets/nvml.zig",
+      "find": "if (library.* == .untried) library.* = if (driver.load()) .loaded else .missing;",
+      "replace": "library.* = if (driver.load()) .loaded else .missing;"
+    },
+    {
+      "why": "NVML stays open after a reading",
+      "in": "kwm:src/lib/widgets/nvml.zig",
+      "find": "    defer driver.shutdown();\n",
+      "replace": ""
+    },
+    {
+      "why": "kwm logs the same cause at each update",
+      "in": "kwm:src/lib/widgets/nvml.zig",
+      "find": "            if (s.logged == cause) return null;\n",
+      "replace": ""
+    },
+    {
+      "why": "the model ignores the option",
+      "in": "Model.v",
+      "find": "if negb enabled || (guard_awake p && negb (awake s)) then",
+      "replace": "if guard_awake p && negb (awake s) then"
+    },
+    {
+      "why": "a sleeping GPU in the model ignores the NVML of kwm",
+      "in": "Model.v",
+      "find": "(open s) (open s) (loads s).",
+      "replace": "(open s) false (loads s)."
+    }
+  ],
+  "uncovered": [
+    "The names and the temperatures of the GPUs (nvmlDeviceGetName, nvmlDeviceGetTemperature) and their order in the tooltip: the Zig of src/wm/widgets/nvml.zig and the tests of thermal.zig.",
+    "A GPU that goes to runtime D3 between the update that asks for a reading and the reading in the thread: the reading wakes it one time. The thread starts at once, so the window is short.",
+    "Whether a reading at each update (2 s) keeps a GPU from runtime D3 because the driver waits for a longer idle time: the model lets the GPU sleep at any time between two readings.",
+    "The thread itself (the pipes, a reading that never ends): the model makes a reading one step."
+  ],
+  "budget": {
+    "lines": 300
+  }
+}

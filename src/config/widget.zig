@@ -42,9 +42,10 @@ pub const Temperature = clickable(struct {
     /// The names of hwmon devices (the file "name") to ignore, for example
     /// .{ "legion_hwmon" } for a sensor that gives wrong values.
     ignore: []const []const u8 = &.{},
-    /// Also show the NVIDIA GPUs with nvidia-smi. Their driver has no hwmon
-    /// device. kwm does not start nvidia-smi while the GPUs sleep (runtime
-    /// D3), because nvidia-smi wakes them.
+    /// Also show the NVIDIA GPUs. Their driver has no hwmon device: kwm
+    /// reads them from NVML, the library of the driver (the name of the
+    /// option is from when kwm started nvidia-smi). kwm does not read NVML
+    /// while the GPUs sleep (runtime D3), because NVML wakes them.
     nvidia_smi: bool = false,
     /// Degrees Celsius: the widget shows only when the hottest sensor is at
     /// this temperature or more. null: always.

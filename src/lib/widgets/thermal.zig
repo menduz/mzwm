@@ -10,11 +10,11 @@ const testing = std.testing;
 /// The maximum length of a sensor name and of a label. kwm cuts longer ones.
 const max_text = 64;
 
-/// The `hwmon` of the GPUs of nvidia-smi. They come after the hwmon devices.
-pub const nvidia_smi_device = std.math.maxInt(u32);
+/// The `hwmon` of the NVIDIA GPUs of NVML. They come after the hwmon devices.
+pub const nvidia_device = std.math.maxInt(u32);
 
 /// One temp<index>_input file of /sys/class/hwmon/hwmon<hwmon>, or GPU
-/// <index> of nvidia-smi.
+/// <index> of NVML.
 pub const Reading = struct {
     hwmon: u32,
     index: u32,
@@ -79,20 +79,6 @@ pub fn ignored(name: []const u8, ignore: []const []const u8) bool {
         if (mem.eql(u8, i, name)) return true;
     }
     return false;
-}
-
-
-/// A line of `nvidia-smi --query-gpu=name,temperature.gpu
-/// --format=csv,noheader,nounits`, for example
-/// "NVIDIA GeForce RTX 3060 Laptop GPU, 37". null: another line, for example
-/// an error or "[N/A]".
-pub fn parse_nvidia_smi(line: []const u8) ?struct { name: []const u8, millidegrees: i64 } {
-    const comma = mem.lastIndexOf(u8, line, ", ") orelse return null;
-    const name = mem.trim(u8, line[0..comma], " ");
-    const value = mem.trim(u8, line[comma + 2 ..], " \r");
-    if (name.len == 0) return null;
-    const celsius = fmt.parseInt(i64, value, 10) catch return null;
-    return .{ .name = name, .millidegrees = celsius * 1000 };
 }
 
 
@@ -193,19 +179,9 @@ test "the ignore list has hwmon names" {
     try testing.expect(!ignored("legion_hwmon", &.{}));
 }
 
-test "the GPU lines of nvidia-smi" {
-    const gpu = parse_nvidia_smi("NVIDIA GeForce RTX 3060 Laptop GPU, 37").?;
-    try testing.expectEqualStrings("NVIDIA GeForce RTX 3060 Laptop GPU", gpu.name);
-    try testing.expectEqual(37_000, gpu.millidegrees);
-    try testing.expectEqual(37_000, parse_nvidia_smi("A, B, 37\r").?.millidegrees);
-    try testing.expectEqual(null, parse_nvidia_smi("NVIDIA GeForce RTX 3060 Laptop GPU, [N/A]"));
-    try testing.expectEqual(null, parse_nvidia_smi("NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver."));
-    try testing.expectEqual(null, parse_nvidia_smi(", 37"));
-}
-
-test "the GPUs of nvidia-smi come after the hwmon devices" {
+test "the NVIDIA GPUs come after the hwmon devices" {
     var readings = [_]Reading {
-        .init(nvidia_smi_device, 0, 37_000, "nvidia", "NVIDIA GeForce RTX 3060 Laptop GPU"),
+        .init(nvidia_device, 0, 37_000, "nvidia", "NVIDIA GeForce RTX 3060 Laptop GPU"),
         .init(5, 1, 45_000, "k10temp", "Tctl"),
     };
     mem.sort(Reading, &readings, {}, less_than);

@@ -74,6 +74,14 @@ let
       ${./test-spawn-preload.c}
   '';
 
+  # A fake libnvidia-ml.so.1 for test-nvml.sh: one GPU, a mode file and the
+  # counts of the calls (fake-nvml.c).
+  fakeNvml = runCommandCC "kwm-test-fake-nvml" { } ''
+    mkdir -p $out/lib
+    $CC -shared -fPIC -O2 -Wall -Wextra -Wl,-soname,libnvidia-ml.so.1 \
+      -o $out/lib/libnvidia-ml.so.1 ${./fake-nvml.c}
+  '';
+
   # kwm with the solid background, for the tests of the desktop color. The
   # package of the flake has no background. The tests of the package ran
   # already.
@@ -126,6 +134,7 @@ let
         export TEST_NOTIFY=${./test-notify.py}
         export TEST_LOCK=${./test-lock.py}
         export TEST_SPAWN_PRELOAD=${spawnPreload}/lib/kwm-test-spawn-preload.so
+        export TEST_FAKE_NVML=${fakeNvml}/lib
         export TEST_DEFAULT_CONFIG=${../config.def.zon}
         export TEST_NOTIFY_THEMES=${lib.makeSearchPath "share" notifyThemes}
         export TEST_ICON=${se98}/share/icons/SE98/devices/32/drive-harddisk.png
@@ -175,6 +184,7 @@ let
     floating-panes = mkTest "floating-panes";
     activity = mkTest "activity";
     spawn = mkTest "spawn";
+    nvml = mkTest "nvml";
   };
 in
 tests
@@ -205,5 +215,6 @@ tests
     floating-panes = mkCheck "floating-panes" "A floating host window with panes keeps its size and its place through the hovers and the focus changes, and its title bar spans it";
     activity = mkCheck "activity" "The activity of the windows: busy with an idle inhibitor or a lock of the Inhibit portal, activity without the focus, attention for a foreign activation token, and the token of a notification that presents the window";
     spawn = mkCheck "spawn" "A process that kwm starts leaves no copy of kwm: the copies exit without the exit handlers of kwm";
+    nvml = mkCheck "nvml" "The NVIDIA GPUs of the temperature widget: NVML only for a reading and only while a GPU is awake, each cause logged one time, the GPUs again after a reading that succeeds";
   };
 }

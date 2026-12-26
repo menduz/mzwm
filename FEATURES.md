@@ -712,8 +712,8 @@ the warning or critical color; two bars share the border between them.
 **WG4. Temperature.** `temperature` shows the hottest sensor of
 `/sys/class/hwmon` as a meter between `low` (40) and `high` (80) °C, or in
 degrees; it hides without a sensor or below `show`. `ignore` skips hwmon
-devices by name; `nvidia_smi` adds the NVIDIA GPUs from `nvidia-smi` in the
-background, not while they sleep. The tooltip lists all sensors.
+devices by name; `nvidia_smi` adds the NVIDIA GPUs, not while they sleep.
+The tooltip lists all sensors.
 
 **WG5. Clock.** `clock` shows the local time in a strftime `format`, with
 a strftime `tooltip`.
@@ -750,6 +750,20 @@ this order of precedence. `blink` makes the widget flash each 150 ms;
 `badge` fills the widget with the color and writes the text in
 `badge_text` (white), and a flashing badge changes between its fill and no
 fill. `blink` or `badge` without a color class is critical (red).
+
+**WG11. The NVIDIA GPUs without a process.** This refines `WG4`:
+with `nvidia_smi`, kwm reads the name and the temperature of each NVIDIA GPU
+from NVML, the library of the NVIDIA driver, in a thread of its own, and
+starts no process for them. kwm loads the library one time, at run time:
+without an NVIDIA GPU, without the library or without the driver, the widget
+shows only the hwmon sensors, and kwm logs each cause one time. An update
+asks for a reading only while an NVIDIA GPU is awake, and only when no
+reading runs. Each reading opens NVML, reads it and closes it, because an
+open NVML keeps the GPU awake. An error of NVML (for example a library of
+another version than the kernel module) gives no GPU readings until a
+reading that succeeds. The claims are in `proofs/nvml-session/`, the
+headless test is `nix/test-nvml.sh`; the feature has no look, thus no
+playground step.
 
 ## 15. The tray (TR)
 
