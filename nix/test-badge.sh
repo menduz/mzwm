@@ -15,7 +15,9 @@ set -euo pipefail
 
 TEST_NAME=badge
 
-# config.def.zon with only a flashing badge at the right end.
+# config.def.zon with only a flashing badge at the right end: no right
+# widgets (the temperature widget of config.def.zon is there since the
+# center widgets went, and shows the sensors of the build machine).
 TEST_KWM_CONFIG=$(python3 - "$TEST_DEFAULT_CONFIG" <<'PY'
 import json
 import re
@@ -29,6 +31,11 @@ config, count = re.subn(r"^        \.end = \.\{\n.*?^        \},\n",
                         open(sys.argv[1]).read(), count=1, flags=re.M | re.S)
 if count != 1:
     sys.exit("kwm-test-badge: config.def.zon has no end widgets")
+config, count = re.subn(r"^        \.right = \.\{\n.*?^        \},\n",
+                        lambda _: "        .right = .{},\n",
+                        config, count=1, flags=re.M | re.S)
+if count != 1:
+    sys.exit("kwm-test-badge: config.def.zon has no right widgets")
 print(config, end="")
 PY
 )

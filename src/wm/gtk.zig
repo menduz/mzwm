@@ -24,6 +24,7 @@ const std = @import("std");
 const log = std.log.scoped(.gtk);
 
 const glib = @import("glib");
+const gobject = @import("gobject");
 const gtk = @import("gtk");
 
 /// The most file descriptors of the main context that kwm polls. GTK has a
@@ -53,7 +54,32 @@ pub fn init() bool {
     }
     context = c;
     log.info("GTK started", .{});
+    apply_theme();
     return true;
+}
+
+
+/// The theme of the desktop that kwm follows (FEATURES.md TH1, TH3, TH4)
+/// for GTK: the GTK theme, the icon theme and the color scheme, as the
+/// GtkSettings of the default display. The menus of kwm then have the theme
+/// of mzde, also when kwm runs without the GSettings of the session (the
+/// environment of a systemd user service). A value that kwm does not know
+/// stays as GTK has it. Refer to TR8.
+pub fn apply_theme() void {
+    if (context == null) return;
+    const settings = gtk.Settings.getDefault() orelse return;
+    const object = settings.as(gobject.Object);
+    var buffer: [256]u8 = undefined;
+    if (@import("theme.zig").gtk_theme_name()) |name| if (std.fmt.bufPrintSentinel(&buffer, "{s}", .{name}, 0)) |z| {
+        object.set("gtk-theme-name", z.ptr, @as(?*anyopaque, null));
+        log.info("GTK theme: {s}", .{z});
+    } else |_| {};
+    const icon_theme = @import("icons.zig").app_theme_name();
+    if (icon_theme.len > 0) if (std.fmt.bufPrintSentinel(&buffer, "{s}", .{icon_theme}, 0)) |z| {
+        object.set("gtk-icon-theme-name", z.ptr, @as(?*anyopaque, null));
+    } else |_| {};
+    const dark: c_int = @intFromBool(@import("theme.zig").prefer_dark);
+    object.set("gtk-application-prefer-dark-theme", dark, @as(?*anyopaque, null));
 }
 
 

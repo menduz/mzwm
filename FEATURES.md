@@ -804,7 +804,10 @@ the item has only a menu, or when `Activate` is unknown), a middle click
 "vertical")`.
 
 **TR8. The menus.** The menu of an item (dbusmenu) is a window of kwm on
-the overlay layer, drawn with GTK in the GTK theme of the session, at the
+the overlay layer, drawn with GTK in the GTK theme, the icon theme and the
+color scheme that kwm follows (`TH1`, `TH3`, `TH4`): kwm gives them to GTK
+at its start and after each change, so a menu has the theme of the desktop
+also when the session gives GTK no settings. The menu shows at the
 item: below a top bar or above a bottom bar, at the left edge of the icon,
 or ending at its right edge when the icon is nearer to the right edge of
 the output. The menu has one row per entry of the dbusmenu: a submenu is a
@@ -1428,7 +1431,9 @@ tests that `zig build test` runs; the files with Wayland objects
 (`nix build .#checks.x86_64-linux.<name>`): maximize, focus, bar,
 title-bar, drag, border-resize, offscreen, tray, gauge, badge, theme,
 deck, csd-margin, tooltip, flex, overlay, sandbox-verify, notify, pinned,
-tabs, panes, floating-panes, activity. The tests of the sandboxes use a fake sandbox
+tabs, panes, floating-panes, activity, and wm-restart (the restart key of
+the river fork: Super+Ctrl+Alt+F12 runs `RIVER_WM_RESTART_COMMAND`, also
+while kwm hangs). The tests of the sandboxes use a fake sandbox
 (`KWM_TEST_SANDBOX_PROC`, `KWM_TEST_SANDBOX_CONFIG`).
 
 **VF3. The Rocq models.** `proofs/host-tabs/` proves 47 claims on `HW1`

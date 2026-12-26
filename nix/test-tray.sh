@@ -38,8 +38,41 @@ print(text.replace(tabs, tabs.replace("true", "false")), end="")
 PY
 )
 
+# The settings portal of test-portal.py gives the GTK theme "Windows
+# Standard" of win-classic-theme (the face #d4d0c8), and "Teal" (the face
+# #c0c0c0) at SIGUSR1: the menu of kwm has the theme that kwm follows
+# (TR8), also without the GSettings of a session.
+export XDG_DATA_DIRS=$TEST_NOTIFY_THEMES${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}
+before_river() {
+  python3 "$TEST_PORTAL" "$work/portal.ready" win-classic-standard win-classic-teal 2>"$work/portal.log" &
+  portal=$!
+  pids+=("$portal")
+  for _ in $(seq 50); do
+    [ -s "$work/portal.ready" ] && return
+    sleep 0.1
+  done
+  echo "kwm-test-tray: test-portal.py did not start" >&2
+  exit 1
+}
+
 # shellcheck source=test-lib.sh
 source "$TEST_LIB"
+
+# face <png> <x0> <y0> <x1> <y1>: the color of most pixels of the box that
+# are not the color of the bar (#000000), as rrggbb.
+face() {
+  python3 - "$@" <<'PY'
+import collections, sys
+from PIL import Image
+img = Image.open(sys.argv[1]).convert("RGB")
+x0, y0, x1, y1 = (int(v) for v in sys.argv[2:6])
+count = collections.Counter(
+    img.getpixel((x, y)) for x in range(max(0, x0), min(img.width, x1)) for y in range(max(0, y0), min(img.height, y1))
+)
+count.pop((0, 0, 0), None)
+print("%02x%02x%02x" % count.most_common(1)[0][0] if count else "none")
+PY
+}
 
 icons=$HOME/.local/share/icons/hicolor
 mkdir -p "$icons/scalable/apps"
@@ -341,6 +374,13 @@ else
     failed=1
   fi
   if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then cp "$work/menu.png" "$TEST_SCREENSHOT_DIR/tray-menu.png"; fi
+  menu_face=$(face "$work/menu.png" "${box[@]}")
+  if [ "$menu_face" = d4d0c8 ]; then
+    echo "ok: the menu has the face of the GTK theme of the portal, Windows Standard (TR8)"
+  else
+    echo "FAIL: the menu has the face of the GTK theme of the portal (#$menu_face for #d4d0c8; TR8)"
+    failed=1
+  fi
 
   # Escape closes the menu without a choice: the item gets "closed".
   input key 1 down
@@ -357,8 +397,11 @@ else
     failed=1
   fi
 
-  # The menu again: the first row has the keyboard focus, Return chooses
-  # it, and the item gets "clicked" for Open (id 1), then "closed".
+  # The menu again, after a change of the GTK theme to Teal: the menu has
+  # the new theme (TR8). The first row has the keyboard focus, Return
+  # chooses it, and the item gets "clicked" for Open (id 1), then "closed".
+  kill -USR1 "$portal"
+  expect_log "GTK theme: win-classic-teal" "kwm gives GTK the new theme of the portal"
   : >"$work/menu-events"
   input press right
   input release right
@@ -373,6 +416,14 @@ else
     failed=1
   fi
   sleep 0.5
+  grim "$work/menu-teal.png"
+  menu_face=$(face "$work/menu-teal.png" "${box[@]}")
+  if [ "$menu_face" = c0c0c0 ]; then
+    echo "ok: the menu has the face of the new theme, Teal (TR8)"
+  else
+    echo "FAIL: the menu has the face of the new theme (#$menu_face for #c0c0c0; TR8)"
+    failed=1
+  fi
   input key 28 down
   input key 28 up
   expect_event "menu clicked 1" "Return chooses the first row: the item gets clicked for it"

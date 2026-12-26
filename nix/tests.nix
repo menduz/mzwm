@@ -183,6 +183,7 @@ let
     panes = mkTest "panes";
     floating-panes = mkTest "floating-panes";
     activity = mkTest "activity";
+    wm-restart = mkTest "wm-restart";
     spawn = mkTest "spawn";
     nvml = mkTest "nvml";
   };
@@ -213,6 +214,7 @@ tests
     tabs = mkCheck "tabs" "The host windows: the windows of a sandbox share one window with tabs; the keyboard, the pointer and the bar";
     panes = mkCheck "panes" "The panes of a host window: a drop at an edge of a pane splits it, the band resizes the sides, the pointer on a pane without the focus focuses it, a drop at the center joins the tabs, and a pane goes with its last tab";
     floating-panes = mkCheck "floating-panes" "A floating host window with panes keeps its size and its place through the hovers and the focus changes, and its title bar spans it";
+    wm-restart = mkCheck "wm-restart" "The restart key of the river fork: Super+Ctrl+Alt+F12 runs RIVER_WM_RESTART_COMMAND, also while kwm hangs";
     activity = mkCheck "activity" "The activity of the windows: busy with an idle inhibitor or a lock of the Inhibit portal, activity without the focus, attention for a foreign activation token, and the token of a notification that presents the window";
     spawn = mkCheck "spawn" "A process that kwm starts leaves no copy of kwm: the copies exit without the exit handlers of kwm";
     nvml = mkCheck "nvml" "The NVIDIA GPUs of the temperature widget: NVML only for a reading and only while a GPU is awake, each cause logged one time, the GPUs again after a reading that succeeds";

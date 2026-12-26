@@ -21,6 +21,7 @@
 //! requested size. The images and the themes stay in a cache until `reset`.
 
 const std = @import("std");
+const build_options = @import("build_options");
 const mem = std.mem;
 const Io = std.Io;
 const log = std.log.scoped(.icons);
@@ -155,10 +156,17 @@ pub fn app(app_id: []const u8, size: i32, color: u32) ?Icon {
 
 /// The icon theme of the desktop changed. The bars show the icons of the new
 /// theme.
+/// The icon theme of the programs that kwm follows (TH3). Empty: none yet.
+pub fn app_theme_name() []const u8 {
+    return app_theme;
+}
+
+
 pub fn set_app_theme(name: []const u8) void {
     if (mem.eql(u8, name, app_theme) or name.len > app_theme_buffer.len) return;
     @memcpy(app_theme_buffer[0..name.len], name);
     app_theme = app_theme_buffer[0..name.len];
+    if (comptime build_options.tray_enabled) @import("gtk.zig").apply_theme();
     ctx.bar_colors_changed();
     ctx.manage_dirty(@src());
 }

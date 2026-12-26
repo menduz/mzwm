@@ -98,6 +98,11 @@ with open(fifo) as commands:
         elif words[0] == "key":
             # wlroots updates the modifiers from the keys of the keymap.
             keyboard.key(now(), int(words[1]), 1 if words[2] == "down" else 0)
+        elif words[0] == "mods":
+            # The modifiers of the keyboard as a mask of xkb (4 Control,
+            # 8 Mod1, 64 Mod4): the state of the built-in keys of river
+            # (the keys of a VT, the restart key) follows only them.
+            keyboard.modifiers(int(words[1]), 0, 0, 0)
         else:
             sys.exit(f"test-input.py: unknown command: {line.strip()}")
         pointer.frame()
