@@ -58,6 +58,22 @@ before_river() {
 # shellcheck source=test-lib.sh
 source "$TEST_LIB"
 
+# count <png> <rrggbb> <x0> <y0> <x1> <y1>: the pixels of that color in the
+# box.
+count() {
+  python3 - "$@" <<'PY'
+import sys
+from PIL import Image
+img = Image.open(sys.argv[1]).convert("RGB")
+color = tuple(int(sys.argv[2][i:i + 2], 16) for i in (0, 2, 4))
+x0, y0, x1, y1 = (int(v) for v in sys.argv[3:7])
+print(sum(
+    1 for x in range(max(0, x0), min(img.width, x1)) for y in range(max(0, y0), min(img.height, y1))
+    if img.getpixel((x, y)) == color
+))
+PY
+}
+
 # face <png> <x0> <y0> <x1> <y1>: the color of most pixels of the box that
 # are not the color of the bar (#000000), as rrggbb.
 face() {
@@ -381,6 +397,31 @@ else
     echo "FAIL: the menu has the face of the GTK theme of the portal (#$menu_face for #d4d0c8; TR8)"
     failed=1
   fi
+  # The items are the items of a GTK menu of the theme (TR8): no item has
+  # the selection color when the menu opens; the pointer on an item (the
+  # second one, "Checked") gives it the selection color of Windows Standard
+  # (#0a246a) over the width of the menu.
+  selected=$(count "$work/menu.png" 0a246a "${box[@]}")
+  if [ "$selected" -eq 0 ]; then
+    echo "ok: no item has the selection color when the menu opens"
+  else
+    echo "FAIL: an item has the selection color when the menu opens ($selected pixels)"
+    failed=1
+  fi
+  input move $((red_x - 20)) 50
+  sleep 0.5
+  grim "$work/menu-hover.png"
+  if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then cp "$work/menu-hover.png" "$TEST_SCREENSHOT_DIR/tray-menu-hover.png"; fi
+  selected=$(count "$work/menu-hover.png" 0a246a "${box[@]}")
+  if [ "$selected" -gt 1000 ]; then
+    echo "ok: the item under the pointer has the selection color of the theme ($selected pixels; TR8)"
+  else
+    echo "FAIL: the item under the pointer has the selection color of the theme ($selected pixels; TR8)"
+    failed=1
+  fi
+  # Back on the tray: the pointer left it, and the tray collapses without
+  # it; the pointer on the blue item gives the state of before.png.
+  input move $((blue_x + 6)) 8
 
   # Escape closes the menu without a choice: the item gets "closed".
   input key 1 down
@@ -403,6 +444,7 @@ else
   kill -USR1 "$portal"
   expect_log "GTK theme: win-classic-teal" "kwm gives GTK the new theme of the portal"
   : >"$work/menu-events"
+  input move $((red_x + 6)) 8
   input press right
   input release right
   for _ in $(seq 50); do

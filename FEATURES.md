@@ -807,8 +807,13 @@ the item has only a menu, or when `Activate` is unknown), a middle click
 the overlay layer, drawn with GTK in the GTK theme, the icon theme and the
 color scheme that kwm follows (`TH1`, `TH3`, `TH4`): kwm gives them to GTK
 at its start and after each change, so a menu has the theme of the desktop
-also when the session gives GTK no settings. The menu shows at the
-item: below a top bar or above a bottom bar, at the left edge of the icon,
+also when the session gives GTK no settings. The menu has the nodes of a
+GTK menu (`popover.menu`, `contents`, `modelbutton`, a `label.title` for
+the name of a submenu), so the theme draws it as its own menus: their
+frame, the sizes and margins of their items, and the color of the item
+under the pointer or with the keyboard focus; the indentation of a submenu
+is inside its items, and the color of an item spans the menu. The menu
+shows at the item: below a top bar or above a bottom bar, at the left edge of the icon,
 or ending at its right edge when the icon is nearer to the right edge of
 the output. The menu has one row per entry of the dbusmenu: a submenu is a
 heading that cannot be chosen, with its entries indented below it; a check

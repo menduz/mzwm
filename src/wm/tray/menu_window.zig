@@ -1,8 +1,12 @@
 //! The window of a menu: a GTK 4 window on the overlay layer, at the place
 //! of a tray item or of a notification, with one widget for each row of
-//! lib.tray.menu_rows (FEATURES.md TR8). The look is the GTK theme of the
-//! session: kwm sets no theme and no color, only the CSS class `kwm-menu`
-//! on the window for the style sheet of the user. One window at a time.
+//! lib.tray.menu_rows (FEATURES.md TR8). The look is the GTK theme that kwm
+//! follows (gtk.apply_theme): kwm sets no color. The widgets have the CSS
+//! nodes of a GTK menu (`popover.menu > contents`, `modelbutton`,
+//! `label.title`), so the rules of the theme for its menus apply: the frame,
+//! the sizes, the margins and the color of the item under the pointer. The
+//! window also has the CSS class `kwm-menu` for the style sheet of the user.
+//! One window at a time.
 //! menu.zig gives the rows and gets the choice back through `Callbacks`.
 //!
 //! The keyboard: the layer surface takes the keyboard (exclusive) while it
@@ -37,12 +41,56 @@ pub const Callbacks = struct {
     dismissed: *const fn () void,
 };
 
-/// The indentation of the rows of a submenu, for each level, in pixels.
+/// The indentation of the rows of a submenu, for each level, in pixels: in
+/// the item, so the color of the item spans the menu.
 const indent = 16;
-/// The padding of a button of the theme, about: a heading starts where the
-/// text of an entry starts.
-const text_start = 10;
 const icon_size = 16;
+
+
+/// A GTK class `Parent` whose widgets have the CSS node `css_name`: the
+/// nodes of a GTK menu that the rules of a theme name (`popover`,
+/// `contents`, `modelbutton`). Only the name changes.
+fn Node(comptime ParentType: type, comptime type_name: [:0]const u8, comptime css_name: [:0]const u8) type {
+    return extern struct {
+        parent_instance: ParentType,
+
+        pub const Parent = ParentType;
+        const Self = @This();
+
+        pub const getGObjectType = gobject.ext.defineClass(Self, .{
+            .name = type_name,
+            .classInit = &Class.init,
+        });
+
+        pub fn new() *Self {
+            return gobject.ext.newInstance(Self, .{});
+        }
+
+        pub fn as(self: *Self, comptime T: type) *T {
+            return gobject.ext.as(T, self);
+        }
+
+        pub const Class = extern struct {
+            parent_class: ParentType.Class,
+
+            pub const Instance = Self;
+
+            fn init(class: *Class) callconv(.c) void {
+                gtk.WidgetClass.setCssName(gobject.ext.as(gtk.WidgetClass, class), css_name);
+            }
+
+            pub fn as(class: *Class, comptime T: type) *T {
+                return gobject.ext.as(T, class);
+            }
+        };
+    };
+}
+
+/// The node `popover` (with the classes `menu` and `background`), its child
+/// `contents`, and an item `modelbutton`.
+const Popover = Node(gtk.Box, "KwmMenuPopover", "popover");
+const Contents = Node(gtk.Box, "KwmMenuContents", "contents");
+const ModelButton = Node(gtk.Button, "KwmMenuItem", "modelbutton");
 
 const RowData = struct { index: usize };
 
@@ -108,7 +156,12 @@ pub fn open(title: []const u8, rows: []const Row, place: Place, mnemonics: bool,
     window.setResizable(0);
     window.as(gtk.Widget).addCssClass("kwm-menu");
 
-    const box = gtk.Box.new(.vertical, 0);
+    // The nodes of a GTK menu: popover.menu > contents > the items.
+    const popover = Popover.new();
+    popover.as(gtk.Widget).addCssClass("menu");
+    popover.as(gtk.Widget).addCssClass("background");
+    const box = Contents.new();
+    box.as(gtk.Orientable).setOrientation(.vertical);
     var first: ?*gtk.Widget = null;
     for (rows, 0..) |row, i| {
         const widget = switch (row.kind) {
@@ -116,11 +169,11 @@ pub fn open(title: []const u8, rows: []const Row, place: Place, mnemonics: bool,
             .heading => try heading(w, row),
             .entry => try entry(w, row, i, mnemonics),
         };
-        widget.setMarginStart(@intCast(row.depth * indent + @as(usize, if (row.kind == .heading) text_start else 0)));
-        box.append(widget);
+        box.as(gtk.Box).append(widget);
         if (first == null and menu_rows.choosable(rows, i)) first = widget;
     }
-    window.setChild(box.as(gtk.Widget));
+    popover.as(gtk.Box).append(box.as(gtk.Widget));
+    window.setChild(popover.as(gtk.Widget));
 
     const keys = gtk.EventControllerKey.new();
     _ = gtk.EventControllerKey.signals.key_pressed.connect(keys, ?*anyopaque, on_key, null, .{});
@@ -154,37 +207,41 @@ pub fn is_open() bool {
 
 // The widgets of the rows.
 
+/// A separator: the theme gives its margins (`popover.menu separator`).
 fn separator() *gtk.Widget {
-    const widget = gtk.Separator.new(.horizontal).as(gtk.Widget);
-    widget.setMarginTop(2);
-    widget.setMarginBottom(2);
-    return widget;
+    return gtk.Separator.new(.horizontal).as(gtk.Widget);
 }
 
 
-/// The name of a submenu: a label that cannot be chosen.
+/// The name of a submenu: a label that cannot be chosen, the title of a
+/// section of a GTK menu (`popover.menu label.title`), at the place of the
+/// text of the items of its level.
 fn heading(w: *Window, row: Row) !*gtk.Widget {
     const a = w.arena.allocator();
     const label = gtk.Label.new(try a.dupeSentinel(u8, try menu_rows.plain_label(a, row.label), 0));
     label.setXalign(0);
     const widget = label.as(gtk.Widget);
-    widget.addCssClass("heading");
-    widget.addCssClass("dim-label");
-    widget.setMarginTop(4);
-    widget.setMarginBottom(2);
-    widget.setMarginEnd(text_start);
+    widget.addCssClass("title");
+    widget.setMarginStart(@intCast(row.depth * indent + title_start));
+    widget.setMarginEnd(title_start);
     if (!row.enabled) widget.setSensitive(0);
     return widget;
 }
 
+/// The side padding of an item of the theme, about: a title starts where
+/// the text of an item starts (`popover.menu modelbutton` of win-classic:
+/// 6 px).
+const title_start = 6;
 
-/// An entry: a flat button with the state of a check or radio entry, the
-/// icon and the label.
+
+/// An entry: an item of a GTK menu (`modelbutton`) with the state of a
+/// check or radio entry, the icon and the label; the indentation of a
+/// submenu is inside the item.
 fn entry(w: *Window, row: Row, index: usize, mnemonics: bool) !*gtk.Widget {
     const a = w.arena.allocator();
-    const button = gtk.Button.new();
-    button.setHasFrame(0);
+    const button = ModelButton.new().as(gtk.Button);
     const line = gtk.Box.new(.horizontal, 6);
+    line.as(gtk.Widget).setMarginStart(@intCast(row.depth * indent));
 
     switch (row.toggle_type) {
         .none => {},
@@ -227,7 +284,30 @@ fn entry(w: *Window, row: Row, index: usize, mnemonics: bool) !*gtk.Widget {
     const data = try a.create(RowData);
     data.* = .{ .index = index };
     _ = gtk.Button.signals.clicked.connect(button, *RowData, on_clicked, data, .{});
+
+    // The item with the keyboard focus has the state selected, as the
+    // active item of a GTK menu: the theme gives it the color of the item
+    // under the pointer (`modelbutton:selected`). Only after a key: the
+    // first item has the focus when the menu opens, without a color.
+    const focus = gtk.EventControllerFocus.new();
+    _ = gtk.EventControllerFocus.signals.enter.connect(focus, ?*anyopaque, on_focus_enter, null, .{});
+    _ = gtk.EventControllerFocus.signals.leave.connect(focus, ?*anyopaque, on_focus_leave, null, .{});
+    button.as(gtk.Widget).addController(focus.as(gtk.EventController));
     return button.as(gtk.Widget);
+}
+
+
+fn on_focus_enter(focus: *gtk.EventControllerFocus, _: ?*anyopaque) callconv(.c) void {
+    const widget = focus.as(gtk.EventController).getWidget() orelse return;
+    const w = current orelse return;
+    if (w.window.getFocusVisible() == 0) return;
+    widget.setStateFlags(.{ .selected = true }, 0);
+}
+
+
+fn on_focus_leave(focus: *gtk.EventControllerFocus, _: ?*anyopaque) callconv(.c) void {
+    const widget = focus.as(gtk.EventController).getWidget() orelse return;
+    widget.unsetStateFlags(.{ .selected = true });
 }
 
 
