@@ -534,6 +534,19 @@ test "bar: a maximized host window with panes shows the rows of its top row in t
     try testing.expect(region_ending(c, "pane 1 › row") == null);
     try testing.expect(region_ending(c, "pane 2 › row") != null);
     try testing.expectEqual(@as(i32, 23), region_ending(c, "pane 0 › client").?.rect.y);
+    // The rows line up with the panes below them: the row of the left pane
+    // ends where its client ends, the band between the rows is above the
+    // band between the panes, and the row of the right pane starts where
+    // its client starts.
+    const left_client = region_ending(c, "pane 0 › client").?.rect;
+    const right_client = region_ending(c, "pane 1 › client").?.rect;
+    const left_row = region_ending(c, "title (the tabs of pane 0)").?.rect;
+    const right_row = region_ending(c, "title (the tabs of pane 1)").?.rect;
+    const band = region_ending(c, "band between the rows").?.rect;
+    try testing.expectEqual(left_client.x + left_client.w, left_row.x + left_row.w);
+    try testing.expectEqual(left_client.x + left_client.w, band.x);
+    try testing.expectEqual(right_client.x, band.x + band.w);
+    try testing.expectEqual(right_client.x, right_row.x);
     // A click on a tab of the left pane in the bar focuses that pane.
     _ = pg.pointer_down(left_tab.?.x + 4, left_tab.?.y + 4, 0);
     _ = pg.pointer_up();
@@ -780,4 +793,45 @@ test "a bad scene keeps the scene and tells the error; the presets load" {
     try pg.set_scene(preset("host").?);
     _ = try pg.render(0);
     try testing.expect(preset("nope") == null);
+}
+
+test "activity: a busy tab shows the spinner, a tab with activity blinks, a tag with activity blinks (AC8, AC9)" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_scene(preset("activity").?);
+    pg.cfg.activity_tags = "3";
+    const c = try pg.render(0);
+    // The tag 3 has the accent color in the phase on.
+    const tag = region_ending(c, "tag 3 (activity)").?.rect;
+    try testing.expectEqual(@as(u32, 0xf29718ff), c.color_at(tag.x + 1, 1));
+    // The busy tab (the first tab of the first window) has no icon region
+    // drawn by the icon theme, but pixels of the spinner: a color that is
+    // neither the face nor the text, in the place of the icon.
+    var first: ?canvas_zig.Rect = null;
+    const win = pg.scene.windows.items[0];
+    for (c.regions.items) |r| {
+        const h = r.hit orelse continue;
+        if (h.kind == .tab and h.win == win.id and h.tab == 0) first = r.rect;
+    }
+    try testing.expect(first != null);
+    var distinct: usize = 0;
+    const face = c.color_at(first.?.x + 2, first.?.y + 2);
+    var x = first.?.x + 4;
+    while (x < first.?.x + 22) : (x += 1) {
+        var y = first.?.y;
+        while (y < first.?.y + first.?.h) : (y += 1) {
+            if (c.color_at(x, y) != face) distinct += 1;
+        }
+    }
+    try testing.expect(distinct > 20);
+    // The tab with activity (the second one, inactive) has the plain face
+    // in the phase on, as the active tab.
+    var second: ?canvas_zig.Rect = null;
+    var third: ?canvas_zig.Rect = null;
+    for (c.regions.items) |r| {
+        const h = r.hit orelse continue;
+        if (h.kind == .tab and h.win == win.id and h.tab == 1) second = r.rect;
+        if (h.kind == .tab and h.win == win.id and h.tab == 2) third = r.rect;
+    }
+    try testing.expectEqual(c.color_at(third.?.x + 3, third.?.y + 4), c.color_at(second.?.x + 3, second.?.y + 4));
 }

@@ -150,7 +150,7 @@
         // the widgets below take the place of the status text
         .status = null,
 
-        // widgets in the center of the bar, at the right end, and at the right of the tray
+        // widgets at the right of the bar, and at the right of the tray
         // (see src/config/widget.zig)
         // each widget takes the waybar click options: .on_click, .on_click_right,
         // .on_click_middle, .on_scroll_up and .on_scroll_down (shell commands)
@@ -161,15 +161,13 @@
         // a script widget: .{ .script = .{ .exec = "my-status", .interval = 5000, .return_type = .json } }
         // (.interval = 0: the script writes a line for each change)
         // a meter as text: .{ .memory = .{ .format = .braille } }, .{ .cpu = .{ .format = .percent } }
-        .center = .{
+        .right = .{
             // the hottest sensor of /sys/class/hwmon, empty at 40°C and full at 80°C
             // (.low and .high); the tooltip has all the sensors
             // .ignore = .{ "legion_hwmon" } ignores hwmon devices by name
             // .nvidia_smi = true also shows the NVIDIA GPUs (they have no hwmon device)
             // .show = 60 shows the widget only at 60°C or more
             .{ .temperature = .{ .format = .braille } },
-        },
-        .right = .{
             // shown on battery and while charging, % below 100%
             .{ .battery = .{ .warning = 20, .critical = 10 } },
             // all the mounted file systems but /boot (no .path): the smallest free space, a tooltip line for each;

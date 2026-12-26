@@ -30,6 +30,10 @@ pub const Tab = struct {
     app: ?[]const u8 = null,
     /// The lines of text in the client.
     content: []const []const u8 = &.{},
+    /// The window is busy: the spinner in place of the icon (AC8).
+    busy: bool = false,
+    /// The window has activity: its tab blinks (AC9).
+    activity: bool = false,
 };
 
 
@@ -327,6 +331,8 @@ pub const Scene = struct {
             .title = try self.allocator().dupe(u8, get_str(v, "title") orelse ""),
             .app = try self.dupe_opt(get_str(v, "app")),
             .content = try self.strings_of(v.object.get("content")),
+            .busy = get_bool(v, "busy"),
+            .activity = get_bool(v, "activity"),
         };
     }
 
@@ -381,6 +387,7 @@ pub const Scene = struct {
                 try s.objectField("app");
                 try s.write(app);
             }
+            try write_flags(s, &t);
         }
         try s.objectField("x");
         try s.write(win.x);
@@ -456,6 +463,18 @@ pub const Scene = struct {
         try s.endObject();
     }
 
+    /// The flags of a tab that are set: busy, activity.
+    fn write_flags(s: *std.json.Stringify, t: *const Tab) !void {
+        if (t.busy) {
+            try s.objectField("busy");
+            try s.write(true);
+        }
+        if (t.activity) {
+            try s.objectField("activity");
+            try s.write(true);
+        }
+    }
+
     fn write_tabs(s: *std.json.Stringify, p: *const Pane) !void {
         try s.beginArray();
         for (p.tabs.items.items) |t| {
@@ -466,6 +485,7 @@ pub const Scene = struct {
                 try s.objectField("app");
                 try s.write(app);
             }
+            try write_flags(s, &t);
             try s.objectField("content");
             try s.write(t.content);
             try s.endObject();

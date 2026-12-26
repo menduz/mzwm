@@ -28,6 +28,7 @@ pub const desktop_entry = @import("desktop_entry.zig");
 pub const poll_timeout = @import("poll_timeout.zig");
 pub const present = @import("present.zig");
 pub const super_hold = @import("super_hold.zig");
+pub const activity = @import("activity.zig");
 
 test {
     _ = types;
@@ -46,4 +47,5 @@ test {
     _ = poll_timeout;
     _ = present;
     _ = super_hold;
+    _ = activity;
 }

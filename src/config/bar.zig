@@ -124,9 +124,7 @@ status: ?struct {
     ),
 },
 
-/// Widgets in the center of the bar, and at the right end of the bar.
-/// Refer to widget.zig.
-center: []const widget.Widget = &.{},
+/// Widgets at the right of the bar, before the tray. Refer to widget.zig.
 right: []const widget.Widget = &.{},
 /// Widgets at the right of the tray, at the right end of the bar.
 end: []const widget.Widget = &.{},

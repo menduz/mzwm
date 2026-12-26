@@ -6,8 +6,9 @@
 //!   when the pointer goes farther than `drag.float_distance`.
 //! - A move by the pointer is of the host window with all its tabs, or of
 //!   one window (`moves_host`): the grip of the press decides. A drag from
-//!   the title area of the bar while it shows the tabs of a host window
-//!   moves the host window, out of its maximized state (HW12, HW21).
+//!   the tag or the empty part of the title area of the bar while it shows
+//!   the tabs of a host window moves the host window, out of its maximized
+//!   state; a drag of a tab there moves that tab alone (HW12, HW21).
 //! - A floating window that the pointer releases at an edge of the output
 //!   becomes tiled (`drag.tile_edge`). The edge on the side of the master
 //!   area gives a master window. The opposite edge gives a window at the top
@@ -40,7 +41,8 @@ pub fn floats(dx: i32, dy: i32, distance: ?i32) bool {
 /// of FEATURES.md). All false: the pointer binding, or the tag or the empty
 /// part of a tab bar.
 pub const Grip = struct {
-    /// A tab of a tab bar (HW9).
+    /// A tab of a tab bar (HW9), or a tab in the title area of the bar
+    /// (HW12, HW21).
     tab: bool = false,
     /// The title area of the bar (BR8).
     bar: bool = false,
@@ -53,12 +55,11 @@ pub const Grip = struct {
 
 /// True when the move is of the host window with all its tabs (HW21): a
 /// press on the tag or on the empty part of a tab bar, the pointer binding,
-/// or a press on the title area of the bar while it shows the tabs of the
-/// host window (on the tag, on a tab or on the empty part: the press on a
-/// tab there has `tab` false, the tab is the window of the move). False:
-/// the window alone, for a press on a tab of a tab bar (HW9) or a drag of
-/// the title of a window in the bar. bind.py of proofs/host-tabs reads the
-/// line of the return.
+/// or a press on the tag or on the empty part of the title area of the bar
+/// while it shows the tabs of the host window. False: the window alone, for
+/// a press on a tab of a tab bar (HW9) or on a tab in the bar (HW21), or a
+/// drag of the title of a window in the bar. bind.py of proofs/host-tabs
+/// reads the line of the return.
 pub fn moves_host(grip: Grip) bool {
     return !grip.tab and (!grip.bar or grip.bar_tabs);
 }
@@ -241,7 +242,7 @@ test "floats: only farther than the distance" {
     try testing.expect(!floats(22, 22, 32));
 }
 
-test "moves_host: the host window by its tag, by the binding, or from the bar with its tabs (HW21)" {
+test "moves_host: the host window by its tag, by the binding, or from the tag or the empty part of the bar with its tabs (HW21)" {
     // The pointer binding, or the tag or the empty part of a tab bar.
     try testing.expect(moves_host(.{}));
     // A press on a tab of a tab bar moves the tab alone (HW9).
@@ -249,8 +250,10 @@ test "moves_host: the host window by its tag, by the binding, or from the bar wi
     // A drag of the title of a window in the bar moves that window alone.
     try testing.expect(!moves_host(.{ .bar = true }));
     // The bar shows the tag and the tabs of a maximized host window (HW12):
-    // a drag from it moves the host window with all its tabs.
+    // a drag from the tag or the empty part moves the host window with all
+    // its tabs; a drag of a tab there moves that tab alone.
     try testing.expect(moves_host(.{ .bar = true, .bar_tabs = true }));
+    try testing.expect(!moves_host(.{ .tab = true, .bar = true, .bar_tabs = true }));
 }
 
 test "detach_full: a maximized window, one that fills the output, or the tabs of a host window in the bar" {

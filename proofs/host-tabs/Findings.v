@@ -151,3 +151,50 @@ Example drag_edges :
   drag_float (grip_of (shipped_whole_host false true true)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
     = [FHost 0 [FWindow 1 true; FWindow 2 true]].
 Proof. repeat split. Qed.
+
+(* The drag of a tab in the bar of a maximized host window (HW21): the
+   press on a tab moves the tab alone, also in the bar; the press on the
+   tag or on the empty part of the bar moves the host window. Two tabs: the
+   tab floats alone and the other stays in the host window; a lone tab: its
+   window floats in a host window of its own, as the host window would. *)
+Example bar_tab_edges :
+  shipped_whole_host true true true = false /\
+  shipped_whole_host false true true = true /\
+  drag_float (grip_of (shipped_whole_host true true true)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
+    = [FHost 0 [FWindow 2 false]; FHost 9 [FWindow 1 true]] /\
+  drag_float (grip_of (shipped_whole_host true true true)) 1 9 (FHost 0 [FWindow 1 false])
+    = [FHost 9 [FWindow 1 true]].
+Proof. repeat split. Qed.
+
+(* tabs.maximize_moves as the code has it: the window that shows takes the
+   state of the window that hides, which is not maximized (HW20). *)
+Theorem shipped_maximize_moves_spec : forall p, shipped_maximize_moves p = (p, false).
+Proof. reflexivity. Qed.
+
+Theorem shipped_take_keeps_maximized : forall h j,
+  j < length (maxed h) -> host_maximized (take shipped_maximize_moves h j) = host_maximized h.
+Proof. exact (take_keeps_maximized shipped_maximize_moves shipped_maximize_moves_spec). Qed.
+
+Theorem shipped_take_only_active : forall h j,
+  only_active h -> mactive h < length (maxed h) -> j < length (maxed h) ->
+  only_active (take shipped_maximize_moves h j).
+Proof. exact (take_only_active shipped_maximize_moves shipped_maximize_moves_spec). Qed.
+
+Theorem shipped_leave_keeps_maximized : forall h h' b,
+  mactive h < length (maxed h) -> leave_active shipped_maximize_moves h = Some (h', b) ->
+  host_maximized h' = host_maximized h /\ b = false.
+Proof. exact (leave_keeps_maximized shipped_maximize_moves shipped_maximize_moves_spec). Qed.
+
+Theorem shipped_leave_only_active : forall h h' b,
+  only_active h -> mactive h < length (maxed h) -> leave_active shipped_maximize_moves h = Some (h', b) ->
+  only_active h'.
+Proof. exact (leave_only_active shipped_maximize_moves). Qed.
+
+(* The edges of the maximized state: a maximized host window of three tabs
+   shows its third tab, still maximized, and then that tab leaves: the
+   the second tab shows, maximized. *)
+Example maximize_edges :
+  take shipped_maximize_moves (MHost [true; false; false] 0) 2 = MHost [false; false; true] 2 /\
+  leave_active shipped_maximize_moves (MHost [false; false; true] 2) = Some (MHost [false; true] 1, false) /\
+  take shipped_maximize_moves (MHost [false; false] 0) 1 = MHost [false; false] 1.
+Proof. repeat split. Qed.

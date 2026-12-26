@@ -1,9 +1,9 @@
 {
-  "because": "src/ layout: the files of kwm moved into src/lib/ (the logic without Wayland objects, a Zig module with no imports) and src/wm/ (the client of river); the anchored functions are unchanged. notify_queue.zig is src/lib/notify/queue.zig, notify_bus.zig and notify_view.zig are src/wm/notify/bus.zig and src/wm/notify/view.zig, same text; bind_kwm.py reads the new paths.",
+  "because": "2026-12-26 activity (FEATURES.md AC): new code beside the modeled decisions (Window.activity, Host.tabs_of flags, ctx.present_activated, the focus event, mark_windows after Notify, the pid locks); the anchored texts did not change",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
     "dunst": "untracked",
-    "kwm": "69c0c303a4ba3a140fbb4741d679bf9d9e697a52"
+    "kwm": "ad2249cc821f870364a3b483d846b1823f70aa3e"
   },
   "files": {
     "dunst/src/queues.c": "c255c69cc1fa448edeca8a30ab7396e869ae2d5edb4065a575379a7cc14d79d9",
@@ -16,7 +16,7 @@
     "dunst/src/notification.h": "dcd294ffdeb9cb7bbff1ff59f3d59fb5b65fdebd15f3901829051951d7ea6db4",
     "dunst/src/dunst.h": "745f9bad123aaabcbecc9d3d4a1133f3408afa2e1814c51ffa820101c41aa70c",
     "kwm/src/lib/notify/queue.zig": "71a1e4faf2374e44e8a6631fa1836117b6560e7e6a21cdeacf922f6ad85bf87f",
-    "kwm/src/wm/notify/bus.zig": "54e653025fee1eb45b536f80a519f9c8dee29156d0560f34f24d3b9ecb7ac658",
+    "kwm/src/wm/notify/bus.zig": "01cb1ac11f7f67d618a3bb057403098548c908a1a673933d95efc87c5338a92a",
     "kwm/src/wm/notify/view.zig": "3a228a5ae0723388c94c2ebea59058c868b4abcc08ac45adb61c5f5516060519"
   },
   "claims": {

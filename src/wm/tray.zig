@@ -741,6 +741,8 @@ fn on_name_owner_changed(m: *sd.Message, _: ?*anyopaque, _: *sd.Error) callconv(
     const new_owner = mem.span(new_z orelse return 0);
 
     if (new_owner.len == 0) {
+        // The locks of the Inhibit portal of that caller end (AC6).
+        @import("activity.zig").sender_gone(name);
         // The program of the item stopped.
         var i = items.items.len;
         while (i > 0) {

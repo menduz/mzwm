@@ -19,8 +19,11 @@
 #     set-paused true|false
 #     info                                   writes "info NAME VENDOR VERSION SPEC"
 #     caps                                   writes "caps C1,C2,..."
+#     inhibit-start ID WINDOW                InhibitStart of kwm (a lock of
+#                                            the Inhibit portal)
+#     inhibit-end ID                         InhibitEnd
 #
-# Signals: "closed ID REASON", "action ID KEY". Each line ends with a new
+# Signals: "closed ID REASON", "action ID KEY", "token ID TOKEN". Each line ends with a new
 # line and the file is flushed, so the test can wait for it.
 import asyncio
 import json
@@ -152,6 +155,19 @@ async def handle(bus, line):
             body=[CONTROL, words[2]],
         )
         write(f"reply {words[1]} {json.dumps(plain(body[0]))}")
+    elif command in ("inhibit-start", "inhibit-end"):
+        # A lock of the Inhibit portal, as kwm-portal sends it (AC6).
+        member = "InhibitStart" if command == "inhibit-start" else "InhibitEnd"
+        await call(
+            bus,
+            destination=CONTROL_NAME,
+            path="/io/github/menduz/kwm",
+            interface="io.github.menduz.kwm.Windows",
+            member=member,
+            signature="ss" if command == "inhibit-start" else "s",
+            body=words[1:3] if command == "inhibit-start" else words[1:2],
+        )
+        write(f"{command} {words[1]}")
     elif command == "set-paused":
         await call(
             bus,
@@ -177,6 +193,8 @@ async def main():
             write(f"closed {message.body[0]} {message.body[1]}")
         elif message.member == "ActionInvoked":
             write(f"action {message.body[0]} {message.body[1]}")
+        elif message.member == "ActivationToken":
+            write(f"token {message.body[0]} {message.body[1]}")
 
     bus.add_message_handler(on_message)
     await call(

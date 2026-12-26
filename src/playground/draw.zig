@@ -18,6 +18,7 @@ const mem = std.mem;
 const Allocator = mem.Allocator;
 
 const decoration = @import("lib").decoration;
+const activity = @import("lib").activity;
 const tab_bar = @import("lib").tabs.tab_bar;
 const tab_row = @import("lib").tabs.tab_row;
 const tabs_zig = @import("lib").tabs;
@@ -552,8 +553,9 @@ fn draw_title(ctx: *Ctx, win: *Window, index: usize, pane: *Pane, w: i32, captio
         .colors = colors,
         .bevel = bv,
         .pressed = ctx.ps.is_pressed(id),
+        .spinner = if (tab.busy) spinner_frame(ctx) else null,
     });
-    const text_x = ctx.l2p(decoration.title_x(icon));
+    const text_x = ctx.l2p(decoration.title_x(icon or tab.busy));
     const text_y = @divFloor(caption - ctx.font.height(), 2);
     if (tab.title.len > 0) c.region("title", text_x, text_y, ctx.font.text_width(tab.title), ctx.font.height(), null);
     if (name_rect) |nr| c.region("sandbox name", nr.x, nr.y, nr.width, nr.height, .{ .kind = .tag, .win = win.id, .pane = pane.id });
@@ -563,6 +565,18 @@ fn draw_title(ctx: *Ctx, win: *Window, index: usize, pane: *Pane, w: i32, captio
     if (button_x >= 0) {
         c.region("close button", button_x, button_y, decoration.button_width * p, decoration.button_height * p, .{ .kind = .close, .win = win.id, .press = id });
     }
+}
+
+/// The bright ball of the spinners (AC8): it goes around with `animate`,
+/// else it stays at the third ball.
+fn spinner_frame(ctx: *const Ctx) usize {
+    return if (ctx.cfg.animate) activity.spinner_frame(@intCast(@max(0, ctx.clock))) else 2;
+}
+
+/// The phase of the blink of the tabs with activity (AC9): it changes with
+/// `animate`, else it shows the full look.
+fn activity_blink(ctx: *const Ctx) bool {
+    return if (ctx.cfg.animate) activity.blink_on(@intCast(@max(0, ctx.clock))) else true;
 }
 
 /// The hover of the row of `pane`, for tab_row.zig.
@@ -599,7 +613,7 @@ fn draw_tabs(
     const c = ctx.c;
     const items = pane.tabs.items.items;
     const tabs = ctx.frame.alloc(tab_row.Tab, items.len) catch return;
-    for (items, tabs) |t, *tab| tab.* = .{ .title = t.title, .app_id = t.app };
+    for (items, tabs) |t, *tab| tab.* = .{ .title = t.title, .app_id = t.app, .busy = t.busy, .activity = t.activity };
     const active = @min(pane.tabs.active, items.len - 1);
     const pressed = if (ctx.ps.held) |held| held.win == win.id and held.pane == pane.id and held.tab == active and held.over else false;
     const hover = row_hover(ctx, win, pane);
@@ -621,6 +635,8 @@ fn draw_tabs(
         .caption_x0 = caption_x0,
         .caption_x1 = caption_x1,
         .rows = rows,
+        .spinner_frame = spinner_frame(ctx),
+        .blink_on = activity_blink(ctx),
     }, &layout) catch return;
 
     if (layout.tag) |t| {
@@ -726,6 +742,13 @@ fn draw_bar(ctx: *Ctx) !i32 {
             const left = x + @divFloor(cell - side, 2);
             c.fill(left, text_y + mark.top, side, side, select_fg);
             c.region(ctx.print("tag {s} (selected)", .{label}), x, 0, cell, h, null);
+        } else if (tag_occupied(cfg.activity_tags, i + 1) and activity_blink(ctx)) {
+            // A tag with a window with activity blinks in the accent color
+            // (AC9, bar.zig draw_tags).
+            const accent = Config.color(cfg.accent, 0xf29718ff);
+            c.fill(x, 0, cell, h, accent);
+            _ = c.text(label, x + @divFloor(cell - tw, 2), text_y, notify_colors.contrast(accent));
+            c.region(ctx.print("tag {s} (activity)", .{label}), x, 0, cell, h, null);
         } else {
             const occupied = tag_occupied(cfg.occupied, i + 1);
             _ = c.text(label, x + @divFloor(cell - tw, 2), text_y, if (occupied) fg else empty_fg);
@@ -838,9 +861,9 @@ fn holds_bar(win: *Window) bool {
 
 /// bar.zig (draw_tabs): the rows of the panes of the top row of a host
 /// window without title bar in the title area of the bar (HW12, HW20): each
-/// over a share of the area in the proportion of the width of its pane
-/// (split_tree.bar_spans), the band between two rows; a row is the caption
-/// of its pane with the tag (the first row) and the tabs, and the last row
+/// over the part of the area above its pane, the band between two rows
+/// above the band between the panes (split_tree.bar_rows); a row is the
+/// caption of its pane with the tag (the first row that shows) and the tabs, and the last row
 /// of the bar is the top edge of the page: the active tab is joined to the
 /// window below.
 fn draw_bar_tabs(ctx: *Ctx, win: *Window, start: i32, end: i32, h: i32) void {
@@ -855,7 +878,8 @@ fn draw_bar_tabs(ctx: *Ctx, win: *Window, start: i32, end: i32, h: i32) void {
     defer c.pop_clip();
 
     // The panes of the top row (the one pane of a window without panes),
-    // with the widths of their places.
+    // with the spans of their places in physical pixels of the bar (it
+    // starts at the left of the output).
     const r = window_rect(ctx, win);
     const lay = window_layout(ctx, win, r, false) catch return;
     var count: usize = 0;
@@ -864,27 +888,28 @@ fn draw_bar_tabs(ctx: *Ctx, win: *Window, start: i32, end: i32, h: i32) void {
     }
     if (count == 0) return;
     const panes = ctx.frame.alloc(Slot, count) catch return;
-    const widths = ctx.frame.alloc(i32, count) catch return;
+    const places = ctx.frame.alloc(split_tree.Span, count) catch return;
     var k: usize = 0;
     for (lay.panes) |q| {
         if (q.row != .bar and q.row != .none) continue;
         panes[k] = q;
-        widths[k] = q.rect.w;
+        places[k] = .{ .x0 = ctx.l2p(q.rect.x), .x1 = ctx.l2p(q.rect.x + q.rect.w) };
         k += 1;
     }
-    const spans = ctx.frame.alloc(split_tree.Span, count) catch return;
-    const gap = ctx.l2p(split_tree.split_width);
-    split_tree.bar_spans(widths, spans, start, end, gap);
+    const rows = ctx.frame.alloc(split_tree.BarRow, count) catch return;
+    split_tree.bar_rows(places, rows, start, end);
 
     const band_top = @max(0, h - unit - ctx.l2p(decoration.caption_height));
     const fp = Scene.focused_pane(win);
-    for (panes, spans, 0..) |q, span, i| {
+    for (panes, rows, 0..) |q, row, i| {
+        const span = row.span;
         const width = span.x1 - span.x0;
         if (width <= 0) continue;
-        if (i > 0) {
-            c.region("band between the rows", span.x0 - gap, 0, gap, h, null);
+        if (row.band) |band| {
+            const gap = band.x1 - band.x0;
+            c.region("band between the rows", band.x0, 0, gap, h, null);
             for (split_tree.band_fills(.horizontal, gap, h, unit)) |f| {
-                c.fill(span.x0 - gap + f.x, f.y, f.w, f.h, switch (f.part) {
+                c.fill(band.x0 + f.x, f.y, f.w, f.h, switch (f.part) {
                     .face => bv.face,
                     .shadow => bv.shadow,
                     .highlight => bv.highlight,
@@ -897,7 +922,7 @@ fn draw_bar_tabs(ctx: *Ctx, win: *Window, start: i32, end: i32, h: i32) void {
         while (col < width) : (col += 1) c.fill(span.x0 + col, 0, 1, h, decoration.gradient(colors.start, colors.end, col, width));
         c.region(if (count > 1) ctx.print("title (the tabs of pane {d})", .{i}) else "title (the tabs of the window)", span.x0, 0, width, h, .{ .kind = .titlebar, .win = win.id, .pane = q.pane.id });
         c.fill(span.x0, h - unit, width, unit, bv.highlight);
-        draw_tabs(ctx, win, q.pane, if (i == 0) tab_tag(ctx, win, sb) else null, active_row, colors, bv, span.x0, span.x1, span.x0, span.x1, .{
+        draw_tabs(ctx, win, q.pane, if (row.tag) tab_tag(ctx, win, sb) else null, active_row, colors, bv, span.x0, span.x1, span.x0, span.x1, .{
             .top = @max(0, band_top - ctx.l2p(tab_bar.selected_rise)),
             .band_top = band_top,
             .edge = h - unit,

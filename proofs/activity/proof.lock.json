@@ -1,0 +1,130 @@
+{
+  "because": "c8b0d50 (CF7, spawn with _exit) merged into the working tree: context.zig gets the import of forked.zig and the end of spawn, outside the modeled decisions",
+  "toolchain": "The Rocq Prover, version 9.1.1",
+  "revisions": {
+    "kwm": "c8b0d507d4ffc9ab892e062860c138a85b934e7e"
+  },
+  "files": {
+    "kwm/src/lib/activity.zig": "99528929623b3562f848dd2e91dddcaa55c853bfce149c1d2ed1cabb0343d373",
+    "kwm/src/wm/activity.zig": "ace8cd26b7d9214c4e2fcca29024fb38af3b6ec3799f7a314599d0894d8ac673",
+    "kwm/src/wm/context.zig": "494b2088a2cd5e61021298c1a437117091fdcb190958ff08c7697cb7c90f528a"
+  },
+  "claims": {
+    "C01": {
+      "Claims.own_token_presents": "4c03a99ad1201dc0",
+      "Model.request": "6b6e8595190b7a59",
+      "Shipped.shipped_on_activation": "356a3f97ddd6a974"
+    },
+    "C02": {
+      "Claims.other_token_attention": "b43b037a9359641c",
+      "Model.request": "6b6e8595190b7a59",
+      "Shipped.shipped_on_activation": "356a3f97ddd6a974"
+    },
+    "C03": {
+      "Claims.busy_iff": "b9b0d9c609a7f60d",
+      "Model.state": "a10625c4a8ec68f1",
+      "Shipped.shipped_busy": "11ebf680f6fd1356"
+    },
+    "C04": {
+      "Claims.focus_ends_activity": "df2f6533e1fb288c",
+      "Model.event": "54ea490cb6189f9e",
+      "Shipped.shipped_step": "050ed2f6244054b4",
+      "Shipped.shipped_busy": "11ebf680f6fd1356",
+      "Model.state": "a10625c4a8ec68f1",
+      "Shipped.shipped": "02568b1b52910313",
+      "Model.step": "f368d1e0a62e2ff6",
+      "Model.with_activity": "cd2ac1d06e3da580",
+      "Model.policy": "3c4b3e867db6ae8b",
+      "Model.apply_event": "a3fd65c63204b77d"
+    },
+    "C05": {
+      "Claims.focused_no_activity": "138d4389ba0fbc1c",
+      "Shipped.shipped_step": "050ed2f6244054b4",
+      "Shipped.shipped_busy": "11ebf680f6fd1356",
+      "Model.state": "a10625c4a8ec68f1",
+      "Shipped.shipped": "02568b1b52910313",
+      "Model.step": "f368d1e0a62e2ff6",
+      "Model.with_activity": "cd2ac1d06e3da580",
+      "Model.policy": "3c4b3e867db6ae8b",
+      "Model.apply_event": "a3fd65c63204b77d",
+      "Model.event": "54ea490cb6189f9e"
+    },
+    "C06": {
+      "Claims.unfocused_attention": "be62700708c7d133",
+      "Model.event": "54ea490cb6189f9e",
+      "Shipped.shipped_step": "050ed2f6244054b4",
+      "Shipped.shipped_busy": "11ebf680f6fd1356",
+      "Model.state": "a10625c4a8ec68f1",
+      "Shipped.shipped": "02568b1b52910313",
+      "Model.step": "f368d1e0a62e2ff6",
+      "Model.with_activity": "cd2ac1d06e3da580",
+      "Model.policy": "3c4b3e867db6ae8b",
+      "Model.apply_event": "a3fd65c63204b77d"
+    },
+    "C07": {
+      "Claims.busy_end_activity": "d4e9aa208a8a3924",
+      "Shipped.shipped_step": "050ed2f6244054b4",
+      "Shipped.shipped_busy": "11ebf680f6fd1356",
+      "Model.state": "a10625c4a8ec68f1",
+      "Shipped.shipped": "02568b1b52910313",
+      "Model.step": "f368d1e0a62e2ff6",
+      "Model.with_activity": "cd2ac1d06e3da580",
+      "Model.policy": "3c4b3e867db6ae8b",
+      "Model.apply_event": "a3fd65c63204b77d",
+      "Model.event": "54ea490cb6189f9e"
+    },
+    "C08": {
+      "Claims.other_events_keep_busy": "cea9543331bacd23",
+      "Shipped.shipped_busy": "11ebf680f6fd1356",
+      "Model.state": "a10625c4a8ec68f1",
+      "Model.event": "54ea490cb6189f9e",
+      "Shipped.shipped_step": "050ed2f6244054b4",
+      "Shipped.shipped": "02568b1b52910313",
+      "Model.step": "f368d1e0a62e2ff6",
+      "Model.with_activity": "cd2ac1d06e3da580",
+      "Model.policy": "3c4b3e867db6ae8b",
+      "Model.apply_event": "a3fd65c63204b77d"
+    },
+    "C09": {
+      "Claims.locks_balance": "68dbdc5d553d0702",
+      "Model.state": "a10625c4a8ec68f1",
+      "Model.event": "54ea490cb6189f9e",
+      "Shipped.shipped_busy": "11ebf680f6fd1356",
+      "Shipped.shipped": "02568b1b52910313",
+      "Model.repeat_step": "7bd799ac107f7e88",
+      "Model.step": "f368d1e0a62e2ff6",
+      "Model.with_activity": "cd2ac1d06e3da580",
+      "Model.policy": "3c4b3e867db6ae8b",
+      "Model.apply_event": "a3fd65c63204b77d"
+    },
+    "C10": {
+      "Findings.task_edges": "4abd322a79dcf804",
+      "Model.event": "54ea490cb6189f9e",
+      "Shipped.shipped_step": "050ed2f6244054b4",
+      "Shipped.shipped_busy": "11ebf680f6fd1356",
+      "Model.state": "a10625c4a8ec68f1",
+      "Shipped.shipped": "02568b1b52910313",
+      "Model.step": "f368d1e0a62e2ff6",
+      "Model.with_activity": "cd2ac1d06e3da580",
+      "Model.policy": "3c4b3e867db6ae8b",
+      "Model.apply_event": "a3fd65c63204b77d"
+    },
+    "C11": {
+      "Findings.busy_edges": "1e28f049fa4d49e9",
+      "Model.event": "54ea490cb6189f9e",
+      "Shipped.shipped_step": "050ed2f6244054b4",
+      "Shipped.shipped_busy": "11ebf680f6fd1356",
+      "Model.state": "a10625c4a8ec68f1",
+      "Shipped.shipped": "02568b1b52910313",
+      "Model.step": "f368d1e0a62e2ff6",
+      "Model.with_activity": "cd2ac1d06e3da580",
+      "Model.policy": "3c4b3e867db6ae8b",
+      "Model.apply_event": "a3fd65c63204b77d"
+    },
+    "C12": {
+      "Findings.request_edges": "f30914c59862f100",
+      "Model.request": "6b6e8595190b7a59",
+      "Shipped.shipped_on_activation": "356a3f97ddd6a974"
+    }
+  }
+}

@@ -103,6 +103,32 @@ pub fn merged_active(at: usize, active: usize, len: usize) usize {
 }
 
 
+/// The maximized state of two windows of a host window when `shown` takes
+/// the place of `previous` as the window of the host window in the layout:
+/// the focus of another tab or of another pane, or the active tab that
+/// leaves (HW20). The host window keeps its state: `shown` takes the state
+/// of `previous`, and `previous`, hidden or out of the host window now, is
+/// not maximized. bind.py of proofs/host-tabs reads the line of the return.
+pub const Maximized = struct { shown: bool, previous: bool };
+
+pub fn maximize_moves(previous: bool) Maximized {
+    return .{ .shown = previous, .previous = false };
+}
+
+
+/// The windows of a host window in the order of their raise, when the
+/// window at `raised` of `items` (all its tabs, in the order of the panes)
+/// is raised: the others in their order, then that window, so the host
+/// window is one window in the stacking order and the raised one is on
+/// top (HW17). A `raised` past the end leaves the order.
+pub fn raise_order(comptime T: type, items: []T, raised: usize) void {
+    if (raised >= items.len) return;
+    const window = items[raised];
+    mem.copyForwards(T, items[raised .. items.len - 1], items[raised + 1 ..]);
+    items[items.len - 1] = window;
+}
+
+
 /// What a press of a pointer button on a tab bar does. Refer to
 /// `MiddleClick`.
 pub const Press = enum {
@@ -463,6 +489,29 @@ test "MiddleClick: the pointer leaves, or the pressed tab closes: the press is o
     _ = click.press(.middle, 1);
     click.forget(1);
     try testing.expectEqual(@as(?u8, null), click.release(.middle, 1));
+}
+
+test "maximize_moves: the window in the layout takes the state of the host window (HW20)" {
+    // A maximized host window stays maximized with the window that shows,
+    // and the window that hides or leaves is not maximized.
+    try testing.expectEqual(Maximized{ .shown = true, .previous = false }, maximize_moves(true));
+    // A host window that is not maximized stays so.
+    try testing.expectEqual(Maximized{ .shown = false, .previous = false }, maximize_moves(false));
+}
+
+test "raise_order: the raised window last, the others in their order (HW17)" {
+    var items = [_]u8{ 'a', 'b', 'c', 'd' };
+    raise_order(u8, &items, 1);
+    try testing.expectEqualSlices(u8, "acdb", &items);
+    raise_order(u8, &items, 3);
+    try testing.expectEqualSlices(u8, "acdb", &items);
+    raise_order(u8, &items, 0);
+    try testing.expectEqualSlices(u8, "cdba", &items);
+    raise_order(u8, &items, 4);
+    try testing.expectEqualSlices(u8, "cdba", &items);
+    var one = [_]u8{'a'};
+    raise_order(u8, &one, 0);
+    try testing.expectEqualSlices(u8, "a", &one);
 }
 
 test "Tabs: the steps around the end" {

@@ -8,6 +8,9 @@ merge (HW22); the return of drag.moves_host (src/lib/window/drag.zig, applied
 in seat.zig) decides when a move by the pointer is of the host window
 (HW21). Any other shape of these lines stops the gate: review Model.v
 against the code, then update this script.
+tabs.maximize_moves (src/lib/tabs.zig, applied in host.zig) gives the
+maximized state of the windows of a host window when the window that shows
+changes (HW20).
 The line of Window.set_tag (src/wm/window.zig) that acts on the host window
 decides if a change of the tags of a tab moves its host window with all
 its tabs (HW23), or makes the tab leave and join on the new tags (the code
@@ -86,9 +89,24 @@ elif LEAVES_HOST in lines:
 else:
     sys.exit("window.zig: set_tag is outside the translated grammar: review Model.v, then update bind.py")
 
+# tabs.maximize_moves (src/lib/tabs.zig, applied in host.zig): the
+# maximized state of the window that shows and of the window that hides or
+# leaves, from the state of the second one (HW20). The body is one
+# `return .{ .shown = V, .previous = V };` with V `previous`, `true` or
+# `false`.
+body = re.search(r"pub fn maximize_moves\(previous: bool\) Maximized \{\n(.*?)\n\}\n", tabs_source, re.S)
+if not body:
+    sys.exit("tabs.zig: maximize_moves not found: review Model.v against tabs.zig, then update bind.py")
+moves = re.fullmatch(r"\s*return \.\{ \.shown = (previous|true|false), \.previous = (previous|true|false) \};", body.group(1))
+if not moves:
+    sys.exit(f"tabs.zig: maximize_moves is outside the translated grammar ({body.group(1)!r}): review Model.v, then update bind.py")
+VALUE = {"previous": "p", "true": "true", "false": "false"}
+maximize_moves = f"({VALUE[moves.group(1)]}, {VALUE[moves.group(2)]})"
+
 Path(os.environ["PROOF_BUILD"], "Shipped.v").write_text(
     "From HostTabs Require Import Model.\n"
     f"Definition shipped := Policy {value} {retag}.\n"
     f"Definition shipped_merged_active (at_ a : nat) : nat := {merged_active}.\n"
     f"Definition shipped_whole_host (tab bar bar_tabs : bool) : bool := {whole_host}.\n"
+    f"Definition shipped_maximize_moves (p : bool) : bool * bool := {maximize_moves}.\n"
 )

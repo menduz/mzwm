@@ -22,6 +22,10 @@ const queue_zig = @import("lib").notify.queue;
 const bus = @import("notify/bus.zig");
 const view = @import("notify/view.zig");
 const present = @import("lib").present;
+const activity = @import("lib").activity;
+const tabs_zig = @import("lib").tabs;
+const activity_wm = @import("activity.zig");
+const Window = @import("window.zig");
 
 pub const Queue = queue_zig.Queue;
 pub const Notification = queue_zig.Notification;
@@ -155,7 +159,10 @@ pub fn do_action(id: u32) bool {
 /// Do `choice` for `n`. Returns false for `.none`.
 pub fn do_choice(n: *Notification, choice: queue_zig.Choice) bool {
     switch (choice) {
-        .none => return false,
+        .none => {
+            present_window_of(n);
+            return false;
+        },
         .invoke => |key| invoke(n, key),
         .open => |url| open_url(n, url),
         .menu => view.open_menu(n),
@@ -182,25 +189,97 @@ pub fn menu_chosen(id: u32, row: usize) void {
 }
 
 
+/// The values of an action that waits for its activation token (AC2): the
+/// notification can close before river gives the token.
+const Invoke = struct {
+    id: u32,
+    key: [256]u8 = undefined,
+    key_len: usize = 0,
+    sender: [256]u8 = undefined,
+    sender_len: usize = 0,
+    desktop_entry: [256]u8 = undefined,
+    desktop_entry_len: usize = 0,
+    pid: i32,
+    /// The token of kwm, for the fallback.
+    token: [64]u8 = undefined,
+    token_len: usize = 0,
+};
+
+/// The time that a client has to activate its window with the token
+/// before kwm focuses the window of the client itself, in milliseconds.
+const fallback_ms = 1000;
+
+var fallbacks: std.ArrayListUnmanaged(*Invoke) = .empty;
+
+fn copy(buffer: []u8, len: *usize, value: []const u8) void {
+    const n = @min(buffer.len, value.len);
+    @memcpy(buffer[0..n], value[0..n]);
+    len.* = n;
+}
+
+/// Invoke the action `key` of `n`: kwm asks river for an activation token,
+/// sends ActivationToken and then ActionInvoked to the client (AC2), and
+/// the client activates its window with the token (AC3). A client that
+/// activates no window in `fallback_ms` gets the focus of the window that
+/// focus_client finds, as before the tokens.
 fn invoke(n: *Notification, key: []const u8) void {
     if (!n.valid) return;
     log.debug("notification {}: action {s}", .{ n.id, key });
-    bus.action_invoked(n.id, key, n.sender);
-    focus_client(n);
+    const pending = ctx.gpa.create(Invoke) catch {
+        bus.action_invoked(n.id, key, n.sender);
+        focus_client(n.desktop_entry, n.pid);
+        return;
+    };
+    pending.* = .{ .id = n.id, .pid = n.pid };
+    copy(&pending.key, &pending.key_len, key);
+    copy(&pending.sender, &pending.sender_len, n.sender);
+    copy(&pending.desktop_entry, &pending.desktop_entry_len, n.desktop_entry);
+    activity_wm.request_token(on_token, pending);
+}
+
+fn on_token(data: *anyopaque, token: ?[]const u8) void {
+    const pending: *Invoke = @ptrCast(@alignCast(data));
+    const sender = pending.sender[0..pending.sender_len];
+    if (token) |t| bus.activation_token(pending.id, t, sender);
+    bus.action_invoked(pending.id, pending.key[0..pending.key_len], sender);
+    const t = token orelse {
+        focus_client(pending.desktop_entry[0..pending.desktop_entry_len], pending.pid);
+        ctx.gpa.destroy(pending);
+        return;
+    };
+    copy(&pending.token, &pending.token_len, t);
+    fallbacks.append(ctx.gpa, pending) catch {
+        ctx.gpa.destroy(pending);
+        return;
+    };
+    ctx.run_later(.fromMilliseconds(fallback_ms), run_fallbacks);
+}
+
+/// The actions whose token is still unspent after `fallback_ms`: the client
+/// activated no window, kwm focuses one (doc/dunst.md, F-3.12).
+fn run_fallbacks(_: *Context) void {
+    for (fallbacks.items) |pending| {
+        if (activity_wm.take_token(pending.token[0..pending.token_len])) {
+            log.debug("notification {}: no activation with the token", .{pending.id});
+            focus_client(pending.desktop_entry[0..pending.desktop_entry_len], pending.pid);
+        }
+        ctx.gpa.destroy(pending);
+    }
+    fallbacks.clearRetainingCapacity();
 }
 
 
-/// After an action, the window of the client gets the focus: river ignores
-/// xdg-activation of windows (doc/dunst.md, F-3.12). The window with the app
-/// ID of the desktop-entry hint, else the newest window of the process.
-fn focus_client(n: *const Notification) void {
+/// The window of a client that activates no window after an action gets
+/// the focus (doc/dunst.md, F-3.12): the window with the app ID of the
+/// desktop-entry hint, else the newest window of the process.
+fn focus_client(desktop_entry: []const u8, pid: i32) void {
     var app_id: ?[]const u8 = null;
-    if (n.desktop_entry.len > 0 and ctx.window_with_app_id(n.desktop_entry) != null) {
-        app_id = n.desktop_entry;
-    } else if (n.pid > 0) {
+    if (desktop_entry.len > 0 and ctx.window_with_app_id(desktop_entry) != null) {
+        app_id = desktop_entry;
+    } else if (pid > 0) {
         var it = ctx.focus_stack.safeIterator(.forward);
         while (it.next()) |window| {
-            if (window.pid == n.pid) {
+            if (window.pid == pid) {
                 app_id = window.app_id;
                 break;
             }
@@ -209,6 +288,66 @@ fn focus_client(n: *const Notification) void {
     const id = app_id orelse return;
     present.request.set(id) catch return;
     ctx.manage_dirty(@src());
+}
+
+
+/// The values of a notification for its windows (AC5): the sandbox of the
+/// notification is its key, else the host.
+fn sender_of(pid: i32, sandbox_name: ?[]const u8, desktop_entry: []const u8, app_name: []const u8) activity.Sender {
+    return .{
+        .pid = if (pid > 0) pid else null,
+        .key = sandbox_name orelse tabs_zig.host_key,
+        .desktop_entry = if (desktop_entry.len > 0) desktop_entry else null,
+        .app_name = activity.app_name_of(app_name, sandbox_name),
+    };
+}
+
+/// The rank of the windows of a notification (activity.rank): the lowest
+/// rank of all windows. null: no window matches.
+fn best_rank(sender: activity.Sender) ?u2 {
+    var best: ?u2 = null;
+    var it = ctx.windows.safeIterator(.forward);
+    while (it.next()) |window| {
+        const r = activity.rank(candidate_of(window), sender) orelse continue;
+        best = if (best) |b| @min(b, r) else r;
+    }
+    return best;
+}
+
+/// A notification came: its windows without the focus get activity (AC5,
+/// AC7).
+pub fn mark_windows(pid: i32, sandbox_name: ?[]const u8, desktop_entry: []const u8, app_name: []const u8) void {
+    const sender = sender_of(pid, sandbox_name, desktop_entry, app_name);
+    const rank = best_rank(sender) orelse return;
+    var it = ctx.windows.safeIterator(.forward);
+    while (it.next()) |window| {
+        if (activity.rank(candidate_of(window), sender) != rank) continue;
+        activity_wm.event(window, .notification);
+    }
+}
+
+/// A click on a notification without an action and without a URL presents
+/// its window that had the focus last (AC10): a notification of a sandbox
+/// has no action (the bridge of mzde drops them), and kwm finds its window
+/// itself.
+fn present_window_of(n: *const Notification) void {
+    const sender = sender_of(n.pid, if (n.sandbox) |s| s.name else null, n.desktop_entry, n.app_name);
+    const rank = best_rank(sender) orelse return;
+    var it = ctx.focus_stack.safeIterator(.forward);
+    while (it.next()) |window| {
+        if (activity.rank(candidate_of(window), sender) != rank) continue;
+        log.debug("notification {}: present {*}", .{ n.id, window });
+        ctx.present_activated(window);
+        return;
+    }
+}
+
+fn candidate_of(window: *const Window) activity.Candidate {
+    return .{
+        .pid = if (window.pid > 0) window.pid else null,
+        .key = if (window.sandbox_host) tabs_zig.host_key else window.sandbox_name,
+        .app_id = window.app_id,
+    };
 }
 
 

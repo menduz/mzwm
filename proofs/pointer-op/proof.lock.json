@@ -1,12 +1,12 @@
 {
-  "because": "integration of the six queue branches of 2026-12-26 (HW24, HW21 bar drag, TR8 GTK menu, the layouts removal, HW1 host tag, HW20 rows): the anchored lines moved, the texts are the same",
+  "because": "2026-12-26 activity (FEATURES.md AC): new code beside the modeled decisions (Window.activity, Host.tabs_of flags, ctx.present_activated, the focus event, mark_windows after Notify, the pid locks); the anchored texts did not change",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "1f0b164af6cce73c039f728101a3f3766c6b67ec"
+    "kwm": "ad2249cc821f870364a3b483d846b1823f70aa3e"
   },
   "files": {
-    "kwm/src/wm/seat.zig": "bdc95a425e5942dc7b0790457bc04a66b05baf599a24bbfecf27dac2fb549de7",
-    "kwm/src/wm/window.zig": "8c27cbc62732fc5dd137281bb1759353c56f1f25586cf65c580656d2afdc167b"
+    "kwm/src/wm/seat.zig": "3d42285bdb0ee8a474948ed86c7593c574d23edd650b03a5143cd85f553fe719",
+    "kwm/src/wm/window.zig": "11688d328d0f86a06163e7a6696d01505a29f1c01ce0b552fe89ebae686ae7cf"
   },
   "claims": {
     "C01": {

@@ -680,3 +680,98 @@ Proof.
     by (unfold retag_host; destruct (has w h); reflexivity).
   rewrite E. destruct (has v h); simpl; [f_equal|]; apply IH.
 Qed.
+
+(* The maximized state of a host window (HW20), for a decision mv that
+   gives the window that shows the state of the window that hides, and
+   the window that hides no state (tabs.maximize_moves; Findings.v applies
+   these to the code). *)
+Lemma length_set_nth : forall l i b, length (set_nth l i b) = length l.
+Proof. induction l as [|x l IH]; intros [|i] b; simpl; auto. Qed.
+
+Lemma nth_set_nth_eq : forall l i b, i < length l -> nth i (set_nth l i b) false = b.
+Proof.
+  induction l as [|x l IH]; intros [|i] b H; simpl in *; try lia; try (apply IH; lia); auto.
+Qed.
+
+Lemma nth_set_nth_neq : forall l i k b, i <> k -> nth k (set_nth l i b) false = nth k l false.
+Proof.
+  induction l as [|x l IH]; intros [|i] [|k] b H; simpl; auto; try lia.
+Qed.
+
+Lemma length_drop_at : forall (l : list bool) p, p < length l -> length (drop_at l p) = length l - 1.
+Proof.
+  intros l p H. unfold drop_at. rewrite length_app, length_firstn, length_skipn. lia.
+Qed.
+
+Lemma nth_drop_at : forall (l : list bool) p i, p < length l ->
+  nth i (drop_at l p) false = if i <? p then nth i l false else nth (S i) l false.
+Proof.
+  intros l p i H. unfold drop_at.
+  destruct (Nat.ltb_spec i p).
+  - rewrite app_nth1 by (rewrite length_firstn; lia).
+    revert l p H H0. induction i as [|i IH]; intros [|x l] [|p] H H0; simpl in *; try lia; auto.
+    apply IH; lia.
+  - rewrite app_nth2 by (rewrite length_firstn; lia).
+    rewrite length_firstn, Nat.min_l by lia.
+    rewrite nth_skipn. f_equal. lia.
+Qed.
+
+Section Maximized.
+Variable mv : bool -> bool * bool.
+Hypothesis mv_moves : forall p, mv p = (p, false).
+
+(* HW20: the focus of another tab or pane keeps the host window maximized,
+   or not maximized. *)
+Theorem take_keeps_maximized : forall h j,
+  j < length (maxed h) -> host_maximized (take mv h j) = host_maximized h.
+Proof.
+  intros h j Hj. unfold take. destruct (j =? mactive h); [reflexivity|].
+  unfold host_maximized at 1; simpl.
+  rewrite nth_set_nth_eq by (rewrite length_set_nth; exact Hj).
+  rewrite mv_moves. reflexivity.
+Qed.
+
+(* HW20: after the focus of another tab or pane, only the active tab can be
+   maximized: the tab that hides is not. *)
+Theorem take_only_active : forall h j,
+  only_active h -> mactive h < length (maxed h) -> j < length (maxed h) ->
+  only_active (take mv h j).
+Proof.
+  intros h j Ho Ha Hj. unfold take. destruct (Nat.eqb_spec j (mactive h)); [exact Ho|].
+  intros i Hi; simpl in Hi |- *.
+  rewrite nth_set_nth_neq by lia.
+  destruct (Nat.eq_dec i (mactive h)) as [->|Hne].
+  - rewrite nth_set_nth_eq by exact Ha. rewrite mv_moves. reflexivity.
+  - rewrite nth_set_nth_neq by lia. apply Ho. exact Hne.
+Qed.
+
+(* HW20: when the active tab leaves, the host window keeps its state with
+   the next tab, and the tab that leaves is not maximized. *)
+Theorem leave_keeps_maximized : forall h h' b,
+  mactive h < length (maxed h) -> leave_active mv h = Some (h', b) ->
+  host_maximized h' = host_maximized h /\ b = false.
+Proof.
+  intros h h' b Ha E. unfold leave_active in E.
+  destruct (active_after_removal (mactive h) (mactive h) (length (maxed h))) as [a|] eqn:Ea; [|discriminate].
+  inversion E; subst; clear E. split; [|reflexivity].
+  pose proof (removal_in_range _ _ _ _ Ha Ha Ea) as Hr.
+  unfold host_maximized at 1; simpl.
+  rewrite nth_set_nth_eq by (rewrite length_drop_at by exact Ha; exact Hr).
+  rewrite mv_moves. reflexivity.
+Qed.
+
+(* HW20: when the active tab leaves, only the new active tab can be
+   maximized. *)
+Theorem leave_only_active : forall h h' b,
+  only_active h -> mactive h < length (maxed h) -> leave_active mv h = Some (h', b) ->
+  only_active h'.
+Proof.
+  intros h h' b Ho Ha E. unfold leave_active in E.
+  destruct (active_after_removal (mactive h) (mactive h) (length (maxed h))) as [a|] eqn:Ea; [|discriminate].
+  inversion E; subst; clear E. intros i Hi; simpl in Hi |- *.
+  rewrite nth_set_nth_neq by lia.
+  rewrite nth_drop_at by exact Ha.
+  destruct (Nat.ltb_spec i (mactive h)); apply Ho; lia.
+Qed.
+
+End Maximized.

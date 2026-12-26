@@ -10,18 +10,19 @@ set -euo pipefail
 
 TEST_NAME=tooltip
 
-# config.def.zon with one widget in the center of the bar: a script with a
+# config.def.zon with one widget at the right of the bar: a script with a
 # tooltip of three lines. A click on line 1 or 2 makes the file
 # clicked-<line> in XDG_RUNTIME_DIR. Line 3 is wider than an i16 (32767
-# pixels): it made kwm panic in render_text. The widget is wide, thus x 640
-# (the center of the output) is on it. The tooltip shows at once.
+# pixels): it made kwm panic in render_text. The widget is wide (100
+# characters from the end widgets to the left), thus x 640 (the center of
+# the output) is on it. The tooltip shows at once.
 TEST_KWM_CONFIG=$(python3 - "$TEST_DEFAULT_CONFIG" <<'PY'
 import json
 import re
 import sys
 
 line = json.dumps({
-    "text": "X" * 40,
+    "text": "X" * 100,
     "tooltip": "line one\nline two\nLONG",
     "tooltip_on_click": [
         'touch "$XDG_RUNTIME_DIR/clicked-1"',
@@ -36,10 +37,10 @@ script = (f"w=$(head -c 6000 /dev/zero | tr '\\0' W); "
 config = open(sys.argv[1]).read()
 # A ZON string has the escapes of a JSON string.
 widget = f"            .{{ .script = .{{ .exec = {json.dumps(script)}, .interval = 0, .return_type = .json }} }},\n"
-config, count = re.subn(r"(        \.center = \.\{\n).*?(        \},\n)", lambda m: m[1] + widget + m[2],
+config, count = re.subn(r"(        \.right = \.\{\n).*?(        \},\n)", lambda m: m[1] + widget + m[2],
                         config, count=1, flags=re.S)
 if count != 1:
-    sys.exit("kwm-test-tooltip: config.def.zon has no center widgets")
+    sys.exit("kwm-test-tooltip: config.def.zon has no right widgets")
 delay = "        .tooltip_delay = 500,\n"
 if delay not in config:
     sys.exit("kwm-test-tooltip: config.def.zon has no tooltip_delay line")

@@ -70,6 +70,8 @@ pub const Config = struct {
     tags: []const u8 = "1 2 3 4 5 6 7 8 9",
     selected_tag: i32 = 1,
     occupied: []const u8 = "1 2 4",
+    /// The tags with a window with activity (AC9).
+    activity_tags: []const u8 = "",
     bar_title: bool = true,
     output_focused: bool = true,
     widgets: []const u8 = "*♪ Song  CPU 12%  !BAT 9%  Fri 19 Dec 23:45",
@@ -214,6 +216,7 @@ pub const groups: []const Group = &.{
         .{ .key = "tags", .label = "tags", .type = .text, .def = .{ .str = defaults.tags } },
         .{ .key = "selected_tag", .label = "selected tag (1 is the first)", .type = .number, .def = .{ .int = defaults.selected_tag }, .min = 1 },
         .{ .key = "occupied", .label = "tags with windows", .type = .text, .def = .{ .str = defaults.occupied } },
+        .{ .key = "activity_tags", .label = "tags with activity (AC9)", .type = .text, .def = .{ .str = defaults.activity_tags } },
         .{ .key = "bar_title", .label = "the bar shows the title", .type = .bool, .def = .{ .flag = true } },
         .{ .key = "output_focused", .label = "the output has the focus", .type = .bool, .def = .{ .flag = true } },
         .{ .key = "widgets", .label = "widgets (!critical, *accent)", .type = .text, .def = .{ .str = defaults.widgets } },
@@ -232,6 +235,7 @@ pub const presets = [_]struct { name: []const u8, text: []const u8 }{
     .{ .name = "splits", .text = "panes: a split tree in a host window" },
     .{ .name = "splits-fullscreen", .text = "panes in a host window that fills the output" },
     .{ .name = "host", .text = "the host windows of the windows of the host" },
+    .{ .name = "activity", .text = "a busy window and tabs with activity (AC8, AC9)" },
 };
 
 

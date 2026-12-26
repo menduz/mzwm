@@ -1,16 +1,16 @@
 {
-  "because": "CF7: spawn and the forked copies exit with forked.leave; the import of forked.zig moves the anchored lines of context.zig one line down, the texts are the same",
+  "because": "c8b0d50 (CF7, spawn with _exit) merged into the working tree: context.zig gets the import of forked.zig and the end of spawn, outside the modeled decisions",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "ad2249cc821f870364a3b483d846b1823f70aa3e"
+    "kwm": "c8b0d507d4ffc9ab892e062860c138a85b934e7e"
   },
   "files": {
-    "kwm/src/lib/tabs.zig": "7f5927c5d31f1bfaad2987b5253d6a300edf96e504a2b40246d12d5cef6e0468",
-    "kwm/src/wm/host.zig": "53b662b584bf4d81526fdb743f4461e0829f5ec33323cf6acc332d1c58dd5181",
-    "kwm/src/wm/window.zig": "8c27cbc62732fc5dd137281bb1759353c56f1f25586cf65c580656d2afdc167b",
-    "kwm/src/lib/window/drag.zig": "3abbf9b135c0a0d1194d5dc1b3342a9bea96c55aa468609a43a984babdc88c5d",
-    "kwm/src/wm/seat.zig": "bdc95a425e5942dc7b0790457bc04a66b05baf599a24bbfecf27dac2fb549de7",
-    "kwm/src/wm/context.zig": "4c59df8882451058a497951e1960725ca638c9b70d00cc206401b47ecafcdd49"
+    "kwm/src/lib/tabs.zig": "195af17c5b81cc319847ab56bf5a517669d702b81cbf3c54c5fcb9b1b3a2f333",
+    "kwm/src/wm/host.zig": "7e5ac0222d6f4cf47492e076daeca0ce495baa9b6cd86e3a2da8c33de23e5665",
+    "kwm/src/wm/window.zig": "11688d328d0f86a06163e7a6696d01505a29f1c01ce0b552fe89ebae686ae7cf",
+    "kwm/src/lib/window/drag.zig": "4950b312c755a7aabab47f98ea94fe6a9da9f294cdbf0789047a2f137e41de7f",
+    "kwm/src/wm/seat.zig": "3d42285bdb0ee8a474948ed86c7593c574d23edd650b03a5143cd85f553fe719",
+    "kwm/src/wm/context.zig": "494b2088a2cd5e61021298c1a437117091fdcb190958ff08c7697cb7c90f528a"
   },
   "claims": {
     "C01": {
@@ -556,6 +556,67 @@
       "Claims.hosted_host_as_sandbox": "e37e17580d34d727",
       "Model.hosted": "24a1199c5d4fdc6e",
       "Model.candidate": "51c407ed9a664c3c"
+    },
+    "C51": {
+      "Findings.bar_tab_edges": "93455b1095c00c1b",
+      "Shipped.shipped_whole_host": "80f3beae127a520e",
+      "Model.grip_of": "571a98d4a6506474",
+      "Model.grip": "775093f1ab957465",
+      "Model.drag_float": "6b3ca7d089293fe8",
+      "Model.move_state": "1e47bc6d90ca372c",
+      "Model.set_one": "b1ba3bc0384e8f1c",
+      "Model.fhost": "2a9dddac799d2047",
+      "Model.fwindow": "66f8815f620ecce5",
+      "Model.set_all": "e6641d225ae2ba22"
+    },
+    "C52": {
+      "Findings.shipped_take_keeps_maximized": "eb96c6809b13c1f6",
+      "Model.host_maximized": "5e0cefdf41c7f81f",
+      "Model.mhost": "55bf4f3b97e2aecb",
+      "Shipped.shipped_maximize_moves": "ddba2a2017e90da1",
+      "Model.take": "70f2eede16b287d7",
+      "Model.set_nth": "62fa70f6b1f9b121"
+    },
+    "C53": {
+      "Findings.shipped_take_only_active": "6c9cc8968af136a1",
+      "Shipped.shipped_maximize_moves": "ddba2a2017e90da1",
+      "Model.take": "70f2eede16b287d7",
+      "Model.host_maximized": "5e0cefdf41c7f81f",
+      "Model.mhost": "55bf4f3b97e2aecb",
+      "Model.set_nth": "62fa70f6b1f9b121",
+      "Model.only_active": "10fe00e28014fffc"
+    },
+    "C54": {
+      "Findings.shipped_leave_keeps_maximized": "1f232ae0e8813ca6",
+      "Model.host_maximized": "5e0cefdf41c7f81f",
+      "Model.mhost": "55bf4f3b97e2aecb",
+      "Shipped.shipped_maximize_moves": "ddba2a2017e90da1",
+      "Model.leave_active": "d8b207eb9eac8f5d",
+      "Model.drop_at": "ccd1f8a55fa6a0d8",
+      "Model.set_nth": "62fa70f6b1f9b121",
+      "Model.active_after_removal": "1a9d515c98c11adf"
+    },
+    "C55": {
+      "Findings.shipped_leave_only_active": "f4e20fa6177e132d",
+      "Model.only_active": "10fe00e28014fffc",
+      "Model.mhost": "55bf4f3b97e2aecb",
+      "Shipped.shipped_maximize_moves": "ddba2a2017e90da1",
+      "Model.leave_active": "d8b207eb9eac8f5d",
+      "Model.host_maximized": "5e0cefdf41c7f81f",
+      "Model.drop_at": "ccd1f8a55fa6a0d8",
+      "Model.set_nth": "62fa70f6b1f9b121",
+      "Model.active_after_removal": "1a9d515c98c11adf"
+    },
+    "C56": {
+      "Findings.maximize_edges": "84500d4815c9273e",
+      "Shipped.shipped_maximize_moves": "ddba2a2017e90da1",
+      "Model.take": "70f2eede16b287d7",
+      "Model.host_maximized": "5e0cefdf41c7f81f",
+      "Model.mhost": "55bf4f3b97e2aecb",
+      "Model.set_nth": "62fa70f6b1f9b121",
+      "Model.leave_active": "d8b207eb9eac8f5d",
+      "Model.drop_at": "ccd1f8a55fa6a0d8",
+      "Model.active_after_removal": "1a9d515c98c11adf"
     }
   }
 }

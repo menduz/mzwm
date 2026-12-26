@@ -283,6 +283,64 @@ else
   failed=1
 fi
 
+# A host window is one window in the stacking order (HW17): a floating
+# window with its own decorations (in no host window, HW1) covers the
+# lower half of the pane of w1 and has the focus, on top; a click on the
+# upper half of the pane of w2 raises the host window with both panes, so
+# the pointer on the covered part of the pane of w1 reaches w1 (sloppy
+# focus). Until 2026-12-26 only the clicked window went up: the pane of
+# w1 stayed below the floating window, and the pointer there focused it.
+chord() {
+  local code
+  for code in "$@"; do input "key $code down"; done
+  for ((i = $#; i >= 1; i--)); do input "key ${!i} up"; done
+}
+open csd
+expect_state csd "activated=1" "a window with its own decorations gets the focus"
+chord 125 42 57
+expect_state csd "tiled=0" "it floats (Super+Shift+Space)"
+sleep 0.5
+read -r a_x a_y a_w a_h <<<"$(pane_place w1)"
+read -r b_x b_y b_w b_h <<<"$(pane_place w2)"
+read -r c_x c_y <<<"$(window_place csd)"
+c_w=$(field csd width)
+c_h=$(field csd height)
+# Super+drag from the middle of the window: its top left corner goes to
+# the middle of the pane of w1.
+from_x=$((c_x + c_w / 2))
+from_y=$((bar_height + c_y + c_h / 2))
+to_x=$((from_x + a_x + a_w / 2 - c_x))
+to_y=$((from_y + a_y + a_h / 2 - c_y))
+input "move $from_x $from_y"
+input "key 125 down"
+input "press"
+input "move $(((from_x + to_x) / 2)) $(((from_y + to_y) / 2))"
+input "move $to_x $to_y"
+input "release"
+input "key 125 up"
+sleep 0.5
+read -r c_x c_y <<<"$(window_place csd)"
+echo "the floating window at $c_x, $c_y ${c_w}x$c_h; the pane of w1 at $a_x, $a_y ${a_w}x$a_h; the pane of w2 at $b_x, $b_y ${b_w}x$b_h"
+over_x=$((a_x + a_w * 3 / 4))
+over_y=$((a_y + a_h * 3 / 4))
+if [ "$over_x" -gt "$c_x" ] && [ "$over_x" -lt "$((c_x + c_w))" ] && [ "$over_y" -gt "$c_y" ] && [ "$over_y" -lt "$((c_y + c_h))" ]; then
+  echo "ok: the floating window covers the lower right of the pane of w1"
+else
+  echo "FAIL: the floating window covers the lower right of the pane of w1 ($over_x, $over_y)"
+  failed=1
+fi
+input "move $((c_x + c_w / 2)) $((bar_height + c_y + c_h / 2))"
+input "press"
+input "release"
+expect_state csd "activated=1" "a click on the floating window focuses and raises it"
+input "move $((b_x + b_w / 2)) $((bar_height + b_y + a_h / 4))"
+input "press"
+input "release"
+expect_state w2 "activated=1" "a click on the upper half of the pane of w2 focuses w2 and raises the host window"
+input "move $over_x $((bar_height + over_y))"
+expect_state w1 "activated=1" "the pointer on the lower part of the pane of w1 reaches w1: the pane is above the floating window (HW17)"
+expect_state csd "activated=0" "the floating window below does not get the focus"
+
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
   cp "$work/river.log" "$TEST_SCREENSHOT_DIR/river.log"
 fi

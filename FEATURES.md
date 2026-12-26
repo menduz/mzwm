@@ -611,9 +611,8 @@ the font height and `min_height`; the text is in the vertical center.
 
 **BR2. The areas.** From the left: the tags, the mode, the layout, the
 title. From the right edge: the `end` widgets, the tray, the `right`
-widgets, the status text. The `center` widgets are at the center of the
-output and move left when the right side needs the room; the title ends
-where the center or the status begins.
+widgets, the status text. The title ends where the status text, or the
+`right` widgets, begin.
 
 **BR3. The colors of the bar.** `scheme` gives the normal and the
 selected colors (the selected tag, the title of the focused output).
@@ -694,7 +693,7 @@ color; `^#!` at the end of a line is not shown.
 
 ## 14. Widgets (WG)
 
-**WG1. Widgets.** `bar.center`, `bar.right` and `bar.end` hold up to 16
+**WG1. Widgets.** `bar.right` and `bar.end` hold up to 16
 widgets each; a widget updates at its `interval` and shows a tooltip
 (`TT1`). Each widget takes the click options of waybar (`on_click`,
 `on_click_right`, `on_click_middle`, `on_scroll_up`, `on_scroll_down`:
@@ -1033,7 +1032,12 @@ take the pointer, with or without the focus, and the focus by the pointer
 `sloppy_focus`, focuses it. The keyboard of the tabs (`HW6`) acts on the
 focused pane: `tab_focus` goes around its tabs, and `tab_detach` needs two
 tabs or more in the host window. A key binding that moves the focus
-between the panes is not defined yet.
+between the panes is not defined yet. A host window is one window in the
+stacking order: when a window of it is raised (`FO6`), all its panes and
+tabs go above the other windows of their layer together, the raised one
+on top, so no other window comes between its panes. This is a rule of
+the protocol without a new look: a Zig test (`tabs.zig`) and the headless
+test `nix/test-floating-panes.sh` verify it in place of a Rocq claim.
 
 **HW18. A drop on a pane.** A tab taken out by a drag (`HW9`, also the
 lone tab of a host window) that `HW10` allows, over the client of a pane
@@ -1058,13 +1062,20 @@ gets the focus. When the last pane goes, the host window goes (`HW5`).
 **HW20. A maximized host window with panes.** A maximized host window,
 or one that fills the output, shows the rows of the panes of its top row
 in the title area of the bar, and those panes have no row of their own
-(`HW12`, `BR12`): each row over a share of the area in the proportion of
-the width of its pane, in the order of the panes; a pane below the top
-row keeps its row inside its place (`HW16`). A maximized host window, or
-one that fills the output, is so with all its panes, and has one border
-around its place (`HW15`). The maximize (`WS8`) of a tab of a floating
-host window under a tiling layout tiles the host window with all its
-tabs, which keep it: this refines `HW11`.
+(`HW12`, `BR12`): each row over the part of the title area that is above
+its pane, and the band between two rows above the band between their two
+panes (`HW15`), so the rows line up with the panes below them; a pane
+with no part below the title area has no row there, and the tag goes into
+the first row that shows; a pane below the top row keeps its row inside
+its place (`HW16`). A maximized host window, or one that fills the
+output, is so with all its panes, and has one border around its place
+(`HW15`). The maximize (`WS8`) of a tab of a floating host window under a
+tiling layout tiles the host window with all its tabs, which keep it:
+this refines `HW11`. The focus of another tab or of another pane of a
+maximized host window (a click, a key, the pointer with `sloppy_focus`)
+keeps the host window maximized, and a tab that leaves it is not
+maximized: the host window stays maximized with the tabs that stay. This
+refines `WS8`.
 
 **HW21. A move of the host window.** A press on the tag or on the
 empty part of the tab bar, or the pointer binding that moves a window
@@ -1078,11 +1089,17 @@ Only a press on a tab moves the tab alone (`HW9`), and a drag of the title of a 
 in the bar (`BR8`, `DR1`) moves that window alone. A drag from the title
 area of the bar while it shows the tag and the tabs of a host window
 (`HW12`, `HW20`: the host window is maximized or fills the output) moves
-the host window with all its tabs, from the tag, from a tab or from the
-empty part: the maximized state (`WS8`) ends for the host window and all
-its tabs, they float as one host window at the size and the place of
-`DR1`, no tab leaves, and the active tab stays active (a press on a tab
-there shows it first, `HW12`). The floating state of this rule has its
+the host window with all its tabs from the tag or from the empty part:
+the maximized state (`WS8`) ends for the host window and all its tabs,
+they float as one host window at the size and the place of `DR1`, no tab
+leaves, and the active tab stays active. A drag of a tab there moves
+that tab alone: a press on it shows it (`HW12`), and when the pointer
+goes farther than `drag.float_distance` its window leaves the host window
+and its maximized state and floats at the size and the place of `DR1`;
+the other tabs stay in the host window, which stays maximized (`HW20`),
+and the drops of `HW10` and `HW18` apply. A host window of one tab goes
+with its tab, so the drag of its lone tab floats its window as the drag
+of the host window does. The floating state of this rule has its
 claims in `proofs/host-tabs/`; the end of the maximized state has a Zig
 test and the headless test `nix/test-tabs.sh` in place of a claim, and
 the rule has no look of its own. A press on the tag or on the empty
@@ -1122,8 +1139,8 @@ and it has no playground step.
 
 ## 19. Present a window (PR)
 
-**PR1. PresentAppId.** River ignores xdg-activation, so a program cannot
-ask for the focus of its window. `PresentAppId(app_id)` on
+**PR1. PresentAppId.** A program that is not the client of a window, or a
+client without an activation token, cannot ask for the focus of the window. `PresentAppId(app_id)` on
 `io.github.menduz.kwm.Windows` (`FD5`) replies true when a window with
 that app ID is on an output and not swallowed; in the next manage sequence
 the output of that window shows its lowest tag (when it does not show the
@@ -1320,7 +1337,73 @@ compares times instead of a subtraction that overflows (D-5), the menu
 holds no lock (D-6), and `Action` checks the displayed list (D-7).
 proofs/dunst-queue has the model.
 
-## 22. Verification and tests (VF)
+## 22. Activity (AC)
+
+**AC1. The facts of river.** kwm binds `river_window_activity_v1`
+of the river fork: river tells it when a client asks to activate a window
+with an xdg-activation token, when the surfaces of a window hold an idle
+inhibitor or stop to hold one, and the window of a handle that a client
+exported with xdg-foreign. Without that global, the features of this
+section that need it do nothing.
+
+**AC2. The token of a notification.** When kwm invokes an action of
+a notification (`NT21`, `NT22`), it first asks river for an activation
+token and sends `ActivationToken(id, token)` to the client, then
+`ActionInvoked`, as the notification specification says. The client can
+then activate its window with the token; kwm keeps its tokens for 30 s.
+
+**AC3. An activation with a token of kwm.** A request to activate a
+window with a token that kwm made (`AC2`) presents the window, as
+`PresentAppId` does (`PR1`): its output shows its tags, its host window
+shows it as the active tab of the focused pane (`HW4`, `HW17`), and it gets
+the focus; the token then is spent.
+
+**AC4. Attention.** A request to activate a window with another
+token does not move the focus: the window wants attention, unless it has
+the focus. River forgets a token at its first use: a second request with
+it reaches no window.
+
+**AC5. The notifications of a window.** The windows of a
+notification are the windows of the process that sent it; else the
+windows of its sandbox, or of the host (`NT17`), whose app ID is the
+`desktop-entry` hint; else the windows of that sandbox whose app ID is the
+application name, without the case (and without the prefix `NAME: ` that
+the bridge of a sandbox `NAME` adds).
+
+**AC6. Busy.** A window is busy while its surfaces hold an idle
+inhibitor (`AC1`), or while a lock of the Inhibit portal names it: the
+portal backend calls `InhibitStart(id, window)` and `InhibitEnd(id)` on
+`io.github.menduz.kwm` (`FD5`), with the window of the portal request
+(`wayland:` and an exported handle), or, for a request without a window,
+the process of the caller (`pid:` and its pid: all the windows of that
+process); a lock of a window that river does not know names no window. A lock ends with `InhibitEnd`, and when the
+connection that started it goes.
+
+**AC7. Activity.** A window has activity when it wants attention
+(`AC4`), when a notification of it comes (`AC5`), or when it stops being
+busy (`AC6`), each time only when it does not have the focus. The
+activity ends when the window gets the focus.
+
+**AC8. The spinner.** A busy window shows a spinner in place of its
+icon, in its title bar, its tab (`HW7`, `HW16`) and the bar (`BR8`,
+`HW12`), also when icons are off: a ring of balls with one bright ball that
+goes around it, as the throbber of the tabs of Firefox 3. The spinner turns
+while the window is busy, and the icon comes back when it stops.
+
+**AC9. The blink.** A tab of a window with activity, in a tab bar,
+the row of a pane or the bar (`HW7`, `HW12`, `HW16`), blinks: every 500 ms
+an inactive tab changes between its dim look and full opacity and full
+saturation, and an active tab between its look and the dim look. A tag that has a window with activity and that its output does
+not show blinks in the accent color of `widget_colors` (`BR4`, `WG10`).
+The blink ends with the activity (`AC7`).
+
+**AC10. A click without an action.** A click on a notification without
+an action and without a URL (`NT21`, for example a notification of a
+sandbox, whose bridge drops the actions) presents the window of the
+notification (`AC5`) that had the focus last, as `AC3` does; without such a
+window, nothing happens. The click still closes the notification (`NT22`).
+
+## 23. Verification and tests (VF)
 
 **VF1. Pure modules.** The rules of this document live in files without
 Wayland objects (`tabs.zig`, `drag.zig`, `notify/queue.zig`, …), with
@@ -1331,7 +1414,7 @@ tests that `zig build test` runs; the files with Wayland objects
 (`nix build .#checks.x86_64-linux.<name>`): maximize, focus, bar,
 title-bar, drag, border-resize, offscreen, tray, gauge, badge, theme,
 deck, csd-margin, tooltip, flex, overlay, sandbox-verify, notify, pinned,
-tabs. The tests of the sandboxes use a fake sandbox
+tabs, panes, floating-panes, activity. The tests of the sandboxes use a fake sandbox
 (`KWM_TEST_SANDBOX_PROC`, `KWM_TEST_SANDBOX_CONFIG`).
 
 **VF3. The Rocq models.** `proofs/host-tabs/` proves 47 claims on `HW1`
@@ -1358,6 +1441,10 @@ of the swallowed window yet, and the model holds them as open findings. `proofs/
 seat (`DR7`, `HW9`): the window that an event of the operation acts on,
 and the end of the operation when its window closes. `proofs/dunst-queue/`
 proves the queues of `NT5` to `NT12` and the defects of `NT24`.
+`proofs/activity/` proves 12 claims on `AC3`, `AC4`, `AC6` and `AC7`
+(a token of kwm presents a window, another one asks for attention; busy
+with an inhibitor or a lock; activity without the focus, ended by the
+focus).
 `./gate check` binds each model to the lines of the code.
 
 **VF4. The playground.** `zig build playground` compiles `src/lib/` (the
@@ -1377,7 +1464,7 @@ function of kwm. `zig build test` runs the tests of the playground.
 border and the theme in headless river with fixed values, so each build
 gives the same pixels; git shows the change of each image.
 
-## 23. The graph of the sections
+## 24. The graph of the sections
 
 Each section uses only the sections before it. The arrows give the direct
 dependencies.
@@ -1403,4 +1490,5 @@ dependencies.
     PR (present a window)     <- FD, FO, TG, WS
     OV (keyboard overlay)     <- BD, TH
     NT (notifications)        <- FD, SB, TH, DC, WG, TR, PR, BD
+    AC (activity)             <- FD, NT, PR, HW, FO, TG, BR, WG
     VF (verification)         <- all

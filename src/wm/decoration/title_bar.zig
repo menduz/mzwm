@@ -51,6 +51,8 @@ const icons = @import("../icons.zig");
 const Context = @import("../context.zig");
 const Window = @import("../window.zig");
 const Host = @import("../host.zig");
+const activity_zig = @import("lib").activity;
+const activity_wm = @import("../activity.zig");
 const Bar = @import("../bar.zig");
 
 const ctx = Context.get();
@@ -83,6 +85,9 @@ pub const State = struct {
     /// The row shows the tag of the sandbox: the first row of the host
     /// window (HW16).
     tag: bool = true,
+    /// The window is busy: the spinner in place of its icon in a title bar
+    /// (AC8). The tabs of a tab bar have their own (Host.tabs_of).
+    busy: bool = false,
 };
 
 
@@ -224,6 +229,10 @@ fn find_icon(bar: *const Bar, state: State) ?*pixman.Image {
 fn text_hash(state: State) u64 {
     var hasher = std.hash.Wyhash.init(0);
     hasher.update(state.title);
+    // The spinner turns and the tabs with activity blink: the phase now
+    // when the title bar shows one (AC8, AC9).
+    var spins = state.busy and state.host == null;
+    var blinks = false;
     if (state.sandbox) |s| {
         hasher.update(&.{ 0 });
         hasher.update(s.name);
@@ -238,8 +247,14 @@ fn text_hash(state: State) u64 {
             hasher.update(window.title orelse "");
             hasher.update(&.{ 0 });
             hasher.update(window.app_id orelse "");
+            const busy = activity_zig.busy(window.activity);
+            hasher.update(&.{ @intFromBool(busy), @intFromBool(window.activity.activity) });
+            spins = spins or busy;
+            blinks = blinks or window.activity.activity;
         }
     }
+    if (spins) hasher.update(std.mem.asBytes(&activity_wm.spinner_frame()));
+    if (blinks) hasher.update(&.{ @intFromBool(activity_wm.blink_on()) });
     return hasher.final();
 }
 
@@ -279,6 +294,7 @@ fn draw(self: *Self, bar: *Bar, state: State) !void {
         .colors = state.colors,
         .bevel = state.bevel,
         .pressed = self.pressed,
+        .spinner = if (state.busy) activity_wm.spinner_frame() else null,
     })) |name| {
         self.sandbox_rect = .{
             .x = utils.physics2logical(i32, name.x, scale),
@@ -325,6 +341,8 @@ fn draw_tabs(self: *Self, canvas: *PixmanCanvas, scale: u32, state: State, host:
             .edge = caption,
             .bottom = h,
         },
+        .spinner_frame = activity_wm.spinner_frame(),
+        .blink_on = activity_wm.blink_on(),
     }, &self.tabs);
     // The width of the row, for the tests: the rows of the panes of the top
     // row of a host window add up to its width (HW16).

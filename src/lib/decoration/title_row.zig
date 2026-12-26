@@ -16,6 +16,7 @@ const decoration = @import("../decoration.zig");
 const sandbox = @import("../sandbox.zig");
 const palette = @import("../theme/palette.zig");
 const tab_row = @import("../tabs/tab_row.zig");
+const spinner = @import("spinner.zig");
 
 
 pub const Sandbox = tab_row.Sandbox;
@@ -38,6 +39,9 @@ pub const State = struct {
     bevel: palette.Bevel,
     /// The pointer button is down on the close button.
     pressed: bool,
+    /// The window is busy: the spinner in place of the icon, with this
+    /// bright ball (AC8). null: not busy.
+    spinner: ?usize = null,
 };
 
 
@@ -78,8 +82,11 @@ pub fn draw(canvas: anytype, state: State) ?decoration.Rect {
     // The icon of the program at the left, then the title. The close button
     // covers an icon in a very narrow title bar.
     var icon = false;
-    if (state.app_id) |app_id| {
-        const size = l2p(decoration.icon_size, scale);
+    const size = l2p(decoration.icon_size, scale);
+    if (state.spinner) |frame| {
+        spinner.draw(canvas, l2p(decoration.icon_margin, scale), @divFloor(caption - size, 2), size, frame, state.colors.text);
+        icon = true;
+    } else if (state.app_id) |app_id| {
         icon = canvas.icon(app_id, l2p(decoration.icon_margin, scale), @divFloor(caption - size, 2), size, state.colors.text);
     }
     const text_y = @divFloor(caption - font_h, 2);

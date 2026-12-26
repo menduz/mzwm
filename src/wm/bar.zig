@@ -26,6 +26,9 @@ const split_tree = @import("lib").tabs.split_tree;
 const tab_row = @import("lib").tabs.tab_row;
 const PixmanCanvas = @import("render/pixman_canvas.zig");
 const Host = @import("host.zig");
+const activity_zig = @import("lib").activity;
+const activity_wm = @import("activity.zig");
+const notify_colors = @import("lib").notify.colors;
 
 /// A row of the panes in the title area (HW20): a pane, its span in physical
 /// pixels of the dynamic component, and the places of its tabs.
@@ -697,6 +700,9 @@ fn render_static_component(self: *Self) void {
     const buffer = self.next_buffer(.static, w, h) orelse return;
 
     const windows_tag: u32 = self.output.occupied_tags();
+    // The tags with a window with activity blink in the accent color (AC9).
+    const blink_tags: u32 = if (activity_wm.blink_on()) self.output.activity_tags() else 0;
+    const accent = ctx.cfg.bar.widget_colors.accent;
 
     const scheme = theme.bar_scheme(.tags);
     const select_fg = render_.utils.color(scheme.select.fg);
@@ -725,6 +731,20 @@ fn render_static_component(self: *Self) void {
         // A selected tag shows a square mark in the place of its label.
         if (self.output.tag & tag != 0) {
             self.draw_tag_mark(buffer, &select_fg, x, tag_width, y);
+            continue;
+        }
+
+        if (blink_tags & tag != 0) {
+            const accent_bg = render_.utils.color(accent);
+            fill_rect(buffer, .{ .x = x, .y = 0, .width = tag_width, .height = h }, &accent_bg);
+            const accent_fg = render_.utils.color(notify_colors.contrast(accent));
+            _ = self.font.render_text(
+                buffer,
+                text,
+                &accent_fg,
+                x+@as(i16, @intCast(@divFloor(tag_width - render_.utils.text_width(text), 2))),
+                y,
+            );
             continue;
         }
 
@@ -995,27 +1015,8 @@ fn render_dynamic_component(self: *Self) void {
         }
     }
 
-    // The widgets in the center of the output. They hide the end of a long
-    // title, and they move left when the right side needs the space.
-    var center_x = status_x;
-    draw_center: {
-        var center = self.rasterize_widgets(.center, status_fg) catch |err| {
-            log.warn("<{*}> rasterize center widgets failed: {}", .{ self, err });
-            break :draw_center;
-        };
-        defer center.deinit();
-        if (center.width == 0) break :draw_center;
-
-        const center_w: i32 = @as(i32, @intCast(center.width)) + pad;
-        const output_center = @divFloor(utils.logical2physics(i32, self.output.width, self.scale), 2)
-            - self.static_component_width();
-        var start: i32 = @min(output_center - @divFloor(center_w, 2), @as(i32, status_x) - center_w);
-        start = @max(start, title_start);
-        center_x = @intCast(start);
-        self.draw_widgets(buffer, &center, center_x, @intCast(status_x), &status_bg, pad, y);
-    }
-
-    const title_end = @min(center_x, status_x);
+    // The title ends where the status text, or the right widgets, begin.
+    const title_end = status_x;
     self.dynamic_splits.items[self.dynamic_splits.items.len-1] = title_end;
     self.draw_title(buffer, title_start, title_end);
 
@@ -1086,7 +1087,14 @@ fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
     // The icon of the program at the left, as on a button of the task bar of
     // Windows 2000. The marks of the window and the title follow it.
     var x = start;
-    if (area.icon) draw_icon: {
+    if (activity_zig.busy(window.activity)) {
+        // A busy window: the spinner in place of the icon (AC8).
+        const size = utils.logical2physics(i32, decoration.icon_size, self.scale);
+        const icon_x: i32 = @as(i32, start) + @divFloor(pad, 2);
+        var canvas: PixmanCanvas = .{ .buffer = buffer, .font = &self.font };
+        decoration.spinner.draw(&canvas, icon_x, @divFloor(@as(i32, h) - size, 2), size, activity_wm.spinner_frame(), colors.fg);
+        x = @intCast(icon_x + size);
+    } else if (area.icon) draw_icon: {
         const app_id = window.app_id orelse break :draw_icon;
         // 16 logical pixels, as in a title bar: the bitmap of the theme
         // without scaling.
@@ -1167,11 +1175,11 @@ fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
 
 /// The title area of the bar for a host window without title bar, from
 /// `start` to `end`: the rows of the panes of the top row of the host
-/// window (HW12, HW20), each over a share of the area in the proportion of
-/// the width of its pane (split_tree.bar_spans), the band between two rows
-/// as the band between the panes; a row is the caption of the title bar of
-/// its pane (the active colors for the focused pane) with the tag of the
-/// sandbox in the first row and the tabs, and the top edge of the page in
+/// window (HW12, HW20), each over the part of the area above its pane, and
+/// the band between two rows above the band between the panes
+/// (split_tree.bar_rows); a row is the caption of the title bar of its pane
+/// (the active colors for the focused pane) with the tag of the sandbox in
+/// the first row that shows and the tabs, and the top edge of the page in
 /// the last row. The tabs are as in the title bar of a host window (the bar
 /// is as tall). Refer to tab_row.zig.
 fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window: *Window, host: *Host) void {
@@ -1183,34 +1191,37 @@ fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window:
     bevel.outline = 0;
     var canvas: PixmanCanvas = .{ .buffer = buffer, .font = &self.font };
 
-    // The panes of the top row in their order, with the widths of their
-    // places; a host window of one pane: that pane.
+    // The panes of the top row in their order, with the spans of their
+    // places in the coordinates of this component (the place is in the
+    // exclusive area, which starts at the left of the output); a host
+    // window of one pane: that pane.
     var panes: std.ArrayListUnmanaged(*Host.Pane) = .empty;
     defer panes.deinit(ctx.gpa);
-    var widths: std.ArrayListUnmanaged(i32) = .empty;
-    defer widths.deinit(ctx.gpa);
+    var places: std.ArrayListUnmanaged(split_tree.Span) = .empty;
+    defer places.deinit(ctx.gpa);
     const place = host.place() orelse return;
+    const left = self.static_component_width();
     if (host.tree.* == .pane) {
         panes.append(ctx.gpa, host.tree.pane) catch return;
-        widths.append(ctx.gpa, place.w) catch return;
+        places.append(ctx.gpa, self.title_span(place.x, place.w, left)) catch return;
     } else for (host.slots.items) |slot| {
         if (!split_tree.top_row(slot.rect, place)) continue;
         panes.append(ctx.gpa, slot.pane) catch return;
-        widths.append(ctx.gpa, slot.rect.w) catch return;
+        places.append(ctx.gpa, self.title_span(slot.rect.x, slot.rect.w, left)) catch return;
     }
     if (panes.items.len == 0) return;
-    const spans = ctx.gpa.alloc(split_tree.Span, panes.items.len) catch return;
-    defer ctx.gpa.free(spans);
-    const gap = utils.logical2physics(i32, split_tree.split_width, self.scale);
-    split_tree.bar_spans(widths.items, spans, start, end, gap);
+    const rows = ctx.gpa.alloc(split_tree.BarRow, panes.items.len) catch return;
+    defer ctx.gpa.free(rows);
+    split_tree.bar_rows(places.items, rows, start, end);
 
     const band_top = @max(0, h - unit - utils.logical2physics(i32, decoration.caption_height, self.scale));
-    for (panes.items, spans, 0..) |pane, span, i| {
+    for (panes.items, rows) |pane, row| {
+        const span = row.span;
         const width = span.x1 - span.x0;
         if (width <= 0) continue;
-        if (i > 0) {
-            for (split_tree.band_fills(.horizontal, gap, h, unit)) |f| {
-                canvas.fill(span.x0 - gap + f.x, f.y, f.w, f.h, switch (f.part) {
+        if (row.band) |band| {
+            for (split_tree.band_fills(.horizontal, band.x1 - band.x0, h, unit)) |f| {
+                canvas.fill(band.x0 + f.x, f.y, f.w, f.h, switch (f.part) {
                     .face => bevel.face,
                     .shadow => bevel.shadow,
                     .highlight => bevel.highlight,
@@ -1231,7 +1242,7 @@ fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window:
         tab_row.draw(&canvas, ctx.gpa, .{
             .tabs = tabs,
             .active = pane.tabs.active,
-            .sandbox = if (i == 0) window.tab_tag() else null,
+            .sandbox = if (row.tag) window.tab_tag() else null,
             .focused = active_row,
             .colors = colors,
             .bevel = bevel,
@@ -1249,12 +1260,14 @@ fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window:
                 .edge = h - unit,
                 .bottom = h,
             },
+            .spinner_frame = activity_wm.spinner_frame(),
+            .blink_on = activity_wm.blink_on(),
         }, &layout) catch |err| {
             log.err("<{*}> draw tabs failed: {}", .{ self, err });
             layout.deinit(ctx.gpa);
             return;
         };
-        if (i == 0) if (layout.tag) |tag| {
+        if (row.tag) if (layout.tag) |tag| {
             self.sandbox_cell = .{ .x0 = tag.x, .x1 = tag.x + tag.width, .window = window };
         };
         self.pane_tabs.append(ctx.gpa, .{ .pane = pane, .x0 = span.x0, .x1 = span.x1, .layout = layout }) catch {
@@ -1267,6 +1280,18 @@ fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window:
         log.debug("<{*}> tabs of pane {} of {*} in the bar, {} to {}, after {} of the tags", .{ self, pane.id, host, span.x0, span.x1, self.static_component_width() });
     }
     self.tabs_window = window;
+}
+
+
+/// The span of a place from `x` with `width` (logical pixels of the
+/// exclusive area of the output) in physical pixels of the dynamic
+/// component, which starts `left` physical pixels after the left of the
+/// output.
+fn title_span(self: *const Self, x: i32, width: i32, left: i32) split_tree.Span {
+    return .{
+        .x0 = utils.logical2physics(i32, x, self.scale) - left,
+        .x1 = utils.logical2physics(i32, x + width, self.scale) - left,
+    };
 }
 
 

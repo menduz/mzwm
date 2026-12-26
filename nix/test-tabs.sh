@@ -726,6 +726,56 @@ input "release middle"
 expect_exit w8 "a middle click on a tab in the bar closes its window (HW12)"
 expect_state w9 "activated=1" "the other tab keeps the focus"
 
+# The maximized state belongs to the host window (HW20): the focus of the
+# hidden tab by a click on it in the bar keeps the host window maximized.
+# Until 2026-12-26 the state stayed with the tab that hid (the focus of
+# another window ends it, WS8, but the window of the focus was the tab that
+# shows): the host window lost the maximized state at the click. The new
+# window w10 takes the focus, which ends the maximized state (WS8), and
+# joins the host window; Super+M maximizes the host window again.
+in_sandbox w10
+expect_state w10 "activated=1" "a new window joins the host window of w9 as its active tab"
+chord $SUPER $M
+expect_state w10 "^maximized=1 activated=1 " "the host window is maximized with w10"
+expect_state w9 "^maximized=0 activated=0 " "the hidden tab is not maximized"
+sleep 0.5
+echo "click on the tab of w9 in the bar at $((bar_x + $(tab_center w9))), 12"
+input "move $((bar_x + $(tab_center w9))) 12"
+input "press"
+input "release"
+expect_state w9 "^maximized=1 activated=1 " "a click on the hidden tab in the bar shows it, and the host window stays maximized (HW12, HW20)"
+expect_state w10 "^maximized=0 activated=0 " "the tab that hides is not maximized"
+
+# A drag of a tab in the bar moves that tab alone (HW21): w10 leaves the
+# host window and floats at two thirds of the area below the bar (DR1),
+# not maximized; the host window stays maximized with w9. Until 2026-12-26
+# the drag of a tab in the bar moved the host window with all its tabs.
+sleep 0.5
+tab_x=$((bar_x + $(tab_center w10)))
+echo "press on the tab of w10 in the bar at $tab_x, 12"
+leaves=$(log_count "leaves, ")
+input "move $tab_x 12"
+input "press"
+input "move $((tab_x + 40)) 300"
+expect_state w10 "^maximized=0 activated=1 .* tiled=0 .* width=853 height=$detach_height$" \
+  "the drag of a tab in the bar: its window floats alone, not maximized, at two thirds of the area"
+expect_state w9 "^maximized=1 .* tiled=1 " "the host window stays maximized with the other tab (HW20)"
+expect_log_count "leaves, " $((leaves + 1)) "the tab leaves the host window"
+input "move $((tab_x + 40)) 400"
+input "release"
+expect_state w10 "tiled=0" "the release in the middle of the output keeps the window floating"
+expect_state w9 "^maximized=1 " "the host window is still maximized after the release"
+
+# The lone tab of a maximized host window: its drag floats the window, as
+# the drag of the host window (HW21).
+sleep 0.5
+input "move $((bar_x + $(tab_center w9))) 12"
+input "press"
+input "move $((bar_x + $(tab_center w9) + 40)) 300"
+expect_state w9 "^maximized=0 activated=1 .* tiled=0 .* width=853 height=$detach_height$" \
+  "the drag of the lone tab in the bar floats its window, not maximized"
+input "release"
+
 # With TEST_SCREENSHOT_DIR, the log of kwm goes there too.
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
   cp "$work/river.log" "$TEST_SCREENSHOT_DIR/river.log"

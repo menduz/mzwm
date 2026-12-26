@@ -342,6 +342,51 @@ else
   echo "FAIL: the panes divide the usable area of the output (w4 at $a_x ${a_w}, w3 at $b_x ${b_w}, the tiled host window was $host_width)"
   failed=1
 fi
+# The rows in the bar line up with the panes (HW20): the row of the left
+# pane ends where the pane ends, and the row of the right pane starts where
+# the pane starts, the band of the panes between them. bar.draw_tabs logs
+# the span of each row in the dynamic component of the bar and the width
+# of the tags before it (the scale is 1). Until 2026-12-26 the rows shared
+# the title area in the proportion of the widths of the panes: the title
+# area starts after the tags, so the rows did not line up.
+pane_id() {
+  grep -E "pane [0-9]+ \($1\) at" "$work/river.log" | tail -1 | sed -E "s/.*pane ([0-9]+) \($1\) at.*/\1/"
+}
+bar_span() {
+  grep -E "tabs of pane $1 of .* in the bar, -?[0-9]+ to -?[0-9]+, after [0-9]+ of the tags" "$work/river.log" | tail -1 \
+    | sed -E 's/.*in the bar, (-?[0-9]+) to (-?[0-9]+), after ([0-9]+) of the tags.*/\1 \2 \3/'
+}
+read -r l0 l1 tags_w <<<"$(bar_span "$(pane_id w4)")"
+read -r r0 r1 _ <<<"$(bar_span "$(pane_id w3)")"
+echo "the rows in the bar: w4 $((l0 + tags_w))-$((l1 + tags_w)), w3 $((r0 + tags_w))-$((r1 + tags_w)); the panes: w4 $a_x-$((a_x + a_w)), w3 $b_x-$((b_x + b_w))"
+if [ "$((l1 + tags_w))" = "$((a_x + a_w))" ] && [ "$((r0 + tags_w))" = "$b_x" ]; then
+  echo "ok: the rows in the bar line up with the panes of the maximized host window (HW20)"
+else
+  echo "FAIL: the rows in the bar line up with the panes of the maximized host window (HW20)"
+  failed=1
+fi
+# The pointer on the other pane focuses it (HW17), and the host window
+# stays maximized (HW20): the panes keep their places. Until 2026-12-26 the
+# maximized state stayed with the window of the pane that lost the focus,
+# and the host window alternated between the maximized place and the place
+# of a window that fills the output.
+max_w4=$(field w4 width)x$(field w4 height)
+max_w3=$(field w3 width)x$(field w3 height)
+input "move $((b_x + b_w / 2)) $((bar_height + b_y + b_h / 2))"
+expect_state w3 "activated=1" "the pointer on the pane of w3 focuses w3 in the maximized host window (HW17)"
+input "move $((a_x + a_w / 2)) $((bar_height + a_y + a_h / 2))"
+expect_state w4 "activated=1" "the pointer on the pane of w4 focuses w4 again"
+input "move $((b_x + b_w / 2)) $((bar_height + b_y + b_h / 2))"
+expect_state w3 "activated=1" "the pointer on the pane of w3 focuses w3 again"
+sleep 0.5
+if [ "$(field w4 width)x$(field w4 height)" = "$max_w4" ] && [ "$(field w3 width)x$(field w3 height)" = "$max_w3" ]; then
+  echo "ok: the host window stays maximized through the focus of its panes (HW20)"
+else
+  echo "FAIL: the host window stays maximized through the focus of its panes (w4 $(field w4 width)x$(field w4 height) for $max_w4, w3 $(field w3 width)x$(field w3 height) for $max_w3)"
+  failed=1
+fi
+input "move $((a_x + a_w / 2)) $((bar_height + a_y + a_h / 2))"
+expect_state w4 "activated=1" "the pointer gives the focus back to w4"
 chord $SUPER $M
 expect_state w4 "maximized=0" "the host window is tiled again"
 # The rows come back into the title bar of the host window: the counts

@@ -32,7 +32,7 @@ const Widget = config.widget.Widget;
 const ctx = Context.get();
 
 /// `end` is at the right of the tray, at the right end of the bar.
-pub const Side = enum { center, right, end };
+pub const Side = enum { right, end };
 const sides = std.enums.values(Side);
 
 /// The maximum number of widgets on one side.
@@ -90,7 +90,6 @@ var ticking = false;
 
 pub fn items(side: Side) []const Widget {
     const list = switch (side) {
-        .center => ctx.cfg.bar.center,
         .right => ctx.cfg.bar.right,
         .end => ctx.cfg.bar.end,
     };

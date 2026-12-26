@@ -29,6 +29,7 @@ const std = @import("std");
 const log = std.log.scoped(.host);
 
 const tabs_zig = @import("lib").tabs;
+const activity_zig = @import("lib").activity;
 const tab_row = @import("lib").tabs.tab_row;
 const split_tree = @import("lib").tabs.split_tree;
 const Context = @import("context.zig");
@@ -181,7 +182,13 @@ pub fn tab_count(self: *const Self) usize {
 pub fn tabs_of(pane: *const Pane, gpa: std.mem.Allocator) ![]tab_row.Tab {
     const list = windows_of(pane);
     const tabs = try gpa.alloc(tab_row.Tab, list.len);
-    for (list, tabs) |window, *tab| tab.* = .{ .title = window.title orelse "", .app_id = window.app_id };
+    for (list, tabs) |window, *tab| tab.* = .{
+        .title = window.title orelse "",
+        .app_id = window.app_id,
+        // The spinner and the blink (AC8, AC9).
+        .busy = activity_zig.busy(window.activity),
+        .activity = window.activity.activity,
+    };
     return tabs;
 }
 
@@ -233,6 +240,7 @@ fn become_active(self: *Self, window: *Window, previous: *Window) void {
     // the tags of the host window.
     window.tag = previous.tag;
     self.take_place(window, previous);
+    take_maximize(window, previous);
     window.link.remove();
     previous.link.insert(&window.link);
 }
@@ -273,9 +281,26 @@ pub fn remove(self: *Self, window: *Window) ?*Window {
     };
     // The next window in the layout shows in the place of the one that
     // left.
-    if (was_active) self.take_place(next, window);
+    if (was_active) {
+        self.take_place(next, window);
+        // The host window stays maximized with the next tab (HW20). The
+        // window that leaves keeps its state here: it can be a window that
+        // closes; Window.leave_host ends the state of a window that stays.
+        next.toggle_maximize(tabs_zig.maximize_moves(window.maximize).shown);
+    }
     ctx.manage_dirty(@src());
     return next;
+}
+
+
+/// The maximized state of the host window goes with its window in the
+/// layout, from `previous` to `window` (HW20): the focus of another tab or
+/// pane keeps the host window maximized, and the hidden tab is not
+/// maximized. Refer to tabs.maximize_moves.
+fn take_maximize(window: *Window, previous: *Window) void {
+    const state = tabs_zig.maximize_moves(previous.maximize);
+    previous.toggle_maximize(state.previous);
+    window.toggle_maximize(state.shown);
 }
 
 

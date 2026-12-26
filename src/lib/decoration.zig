@@ -11,6 +11,7 @@ const testing = std.testing;
 /// of a title bar.
 pub const border_strips = @import("decoration/border_strips.zig");
 pub const title_row = @import("decoration/title_row.zig");
+pub const spinner = @import("decoration/spinner.zig");
 
 
 pub const Mode = enum { csd, ssd };
@@ -485,4 +486,5 @@ test "bar_window: the window that holds the bar, else the focused window (BR12)"
 test {
     _ = border_strips;
     _ = title_row;
+    _ = spinner;
 }

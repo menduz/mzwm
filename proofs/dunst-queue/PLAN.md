@@ -89,7 +89,7 @@ The queues of dunst 1.13.2 (src/queues.c), the reference of doc/dunst.md section
 | C14 | The edges of the shipped decisions: critical before normal before low, then the older ID, never a tie; a notification expires one unit after its timeout (also a timeout of 1), never with timeout 0; the pause level is at most 100; a reload adds no script to a notification without one; with nothing waiting, action 0 is accepted. | `Findings.edges` | `src/queues.c:129`, `src/notification.c:212`, `src/rules.c:38`, `src/dbus.c:287`, `src/dbus.c:1220`, `src/dunst.h:21` |
 | C15 | A timestamp difference that fits in an int keeps its value, and the repaired comparison returns -1, 0 or 1. | `Order.compare_values` | `src/notification.c:233` |
 | C16 | The shipped traces of F01, F03, F04 and F06 break the invariants of C01, C02 and C03, so the claims are about these defects. | `Findings.shipped_breaks_invariants` | `src/queues.c:161`, `src/notification.c:126`, `src/queues.c:687`, `src/notification.c:804` |
-| C17 | The policy of the notifications of kwm, read from its source, is the repaired policy: the claims C01-C03 and C07-C09 hold for kwm. | `Findings.kwm_is_repaired` | `src/lib/notify/queue.zig:368`, `src/lib/notify/queue.zig:339`, `src/lib/notify/queue.zig:587`, `src/lib/notify/queue.zig:665`, `src/wm/notify/bus.zig:371`, `src/wm/notify/view.zig:648` |
+| C17 | The policy of the notifications of kwm, read from its source, is the repaired policy: the claims C01-C03 and C07-C09 hold for kwm. | `Findings.kwm_is_repaired` | `src/lib/notify/queue.zig:459`, `src/lib/notify/queue.zig:430`, `src/lib/notify/queue.zig:730`, `src/lib/notify/queue.zig:805`, `src/wm/notify/bus.zig:385`, `src/wm/notify/view.zig:935` |
 
 ## Not covered
 

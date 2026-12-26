@@ -1,13 +1,13 @@
 {
-  "because": "CF7: spawn and the forked copies exit with forked.leave; the import of forked.zig moves the anchored lines of context.zig one line down, the texts are the same",
+  "because": "c8b0d50 (CF7, spawn with _exit) merged into the working tree: context.zig gets the import of forked.zig and the end of spawn, outside the modeled decisions",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "ad2249cc821f870364a3b483d846b1823f70aa3e"
+    "kwm": "c8b0d507d4ffc9ab892e062860c138a85b934e7e"
   },
   "files": {
-    "kwm/src/lib/tabs/split_tree.zig": "bc04a0c13e66915310e66f6003dd66d249bc19158be1a40003b2300dd24741a0",
-    "kwm/src/wm/host.zig": "53b662b584bf4d81526fdb743f4461e0829f5ec33323cf6acc332d1c58dd5181",
-    "kwm/src/wm/context.zig": "4c59df8882451058a497951e1960725ca638c9b70d00cc206401b47ecafcdd49"
+    "kwm/src/lib/tabs/split_tree.zig": "dfad6f504cf3a4e32f2ae364a6cbc75689037e6799d19ed143883f0867dc6dfd",
+    "kwm/src/wm/host.zig": "7e5ac0222d6f4cf47492e076daeca0ce495baa9b6cd86e3a2da8c33de23e5665",
+    "kwm/src/wm/context.zig": "494b2088a2cd5e61021298c1a437117091fdcb190958ff08c7697cb7c90f528a"
   },
   "claims": {
     "C01": {

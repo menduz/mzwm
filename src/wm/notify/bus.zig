@@ -272,6 +272,7 @@ fn read_notify(m: *sd.Message) !u32 {
 
     const id = try notify.queue().notify(req, notify.now(), notify.wall());
     log.debug("notify {} from {s} (pid {}, sandbox {s}): {s}", .{ id, req.sender, req.pid, if (req.sandbox) |s| s.name else "-", req.summary });
+    notify.mark_windows(req.pid, if (req.sandbox) |s| s.name else null, req.desktop_entry, req.app_name);
     return id;
 }
 
@@ -319,6 +320,14 @@ fn sender_pid(m: *sd.Message) i32 {
 /// Send NotificationClosed to `destination`, the client of the notification.
 pub fn notification_closed(id: u32, reason: u32, destination: []const u8) void {
     signal_to(destination, "NotificationClosed", "uu", .{ id, reason });
+}
+
+
+/// Send ActivationToken to `destination`, before ActionInvoked (AC2).
+pub fn activation_token(id: u32, token: []const u8, destination: []const u8) void {
+    var buffer: [256]u8 = undefined;
+    const token_z = std.fmt.bufPrintSentinel(&buffer, "{s}", .{ token }, 0) catch return;
+    signal_to(destination, "ActivationToken", "us", .{ id, token_z.ptr });
 }
 
 
@@ -613,6 +622,7 @@ const fdn_introspection =
     \\  </method>
     \\  <signal name="NotificationClosed"><arg name="id" type="u"/><arg name="reason" type="u"/></signal>
     \\  <signal name="ActionInvoked"><arg name="id" type="u"/><arg name="action_key" type="s"/></signal>
+    \\  <signal name="ActivationToken"><arg name="id" type="u"/><arg name="activation_token" type="s"/></signal>
     \\ </interface>
     \\ <interface name="org.freedesktop.DBus.Introspectable">
     \\  <method name="Introspect"><arg type="s" direction="out"/></method>

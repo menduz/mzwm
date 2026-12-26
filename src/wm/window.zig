@@ -34,6 +34,7 @@ const border_resize = @import("lib").window.border_resize;
 const force_close = @import("lib").window.force_close;
 pub const Host = @import("host.zig");
 const tabs_zig = @import("lib").tabs;
+const activity_zig = @import("lib").activity;
 const tab_bar = @import("lib").tabs.tab_bar;
 const split_tree = @import("lib").tabs.split_tree;
 
@@ -56,11 +57,12 @@ const MoveState = union(enum) {
         /// A press on the title of the window in the bar.
         from_bar: bool = false,
         /// A press on a tab of the tab bar (not on the tag, nor on the empty
-        /// part): the tab goes along the tab bar first. Refer to host.zig.
+        /// part): the tab goes along the tab bar first; or on a tab in the
+        /// bar (HW12): the tab leaves at the distance. Refer to host.zig.
         tab: bool = false,
         /// The title area of the bar showed the tag and the tabs of the
-        /// host window (HW12): the move is of the host window (HW21).
-        /// Refer to drag.moves_host.
+        /// host window (HW12): a move from the tag or the empty part is of
+        /// the host window (HW21). Refer to drag.moves_host.
         bar_tabs: bool = false,
     };
 
@@ -121,6 +123,8 @@ maximize: bool = false,
 /// The maximized state that the client asks for and knows. Refer to
 /// maximize.zig.
 maximize_state: MaximizeState = .{},
+/// Busy, and activity (FEATURES.md AC6, AC7). Refer to activity.zig.
+activity: activity_zig.State = .{},
 /// The maximize capability that the client knows. null: kwm did not send the
 /// capabilities yet.
 maximize_capability: ?bool = null,
@@ -261,14 +265,14 @@ operator: union(enum) {
         detach: bool = false,
         /// The window was maximized or filled the output at the start.
         full: bool = false,
-        /// The press was on a tab of the tab bar.
+        /// The press was on a tab of the tab bar, or on a tab in the bar.
         tab: bool = false,
         /// The press was on the title of the window in the bar.
         from_bar: bool = false,
         /// The title area of the bar showed the tag and the tabs of the
-        /// host window of the window at the press (HW12): the move is of
-        /// the host window with all its tabs (HW21). Refer to
-        /// drag.moves_host.
+        /// host window of the window at the press (HW12): a move from the
+        /// tag or the empty part is of the host window with all its tabs
+        /// (HW21). Refer to drag.moves_host.
         bar_tabs: bool = false,
         /// The pane that the window leaves by the drag (the press on its
         /// tab): a drop at the center of that pane gives the window a host
@@ -386,6 +390,9 @@ pub fn destroy(self: *Self) void {
     }
 
     self.set_former_output(null);
+
+    @import("activity.zig").window_gone(self);
+    if (ctx.present_window == self) ctx.present_window = null;
 
     if (self.is_terminal) {
         ctx.unregister_terminal(self);
@@ -1513,6 +1520,7 @@ fn render_title_bar(self: *Self) void {
         .host = self.host,
         .pane = pane,
         .tag = if (pane) |p| self.host.?.has_tag(p) else true,
+        .busy = activity_zig.busy(self.activity),
     });
 }
 
@@ -1599,7 +1607,9 @@ pub fn float_from_drag(self: *Self, width: i32, height: i32, whole_host: bool) v
 /// the tabs of the host window of the window (HW12) and the move is of the
 /// host window (HW21): it floats with all its tabs, which keep it, and the
 /// maximized state ends for all of them; else the window alone floats, and
-/// leaves its host window (HW11). Refer to drag.zig and host.zig.
+/// leaves its host window (HW11): a window without a host window, or a tab
+/// dragged out of the bar (HW21), whose host window stays maximized with
+/// the other tabs (HW20). Refer to drag.zig and host.zig.
 pub fn detach_from_bar(
     self: *Self,
     start_x: i32,
@@ -1622,6 +1632,12 @@ pub fn detach_from_bar(
         self.host.?.set_floating(true);
         self.host.?.unmaximize();
     } else {
+        // A tab of a floating host window that fills the output does not
+        // change its floating state: it leaves the host window here.
+        if (self.floating and self.host != null) {
+            self.leave_host();
+            self.update_host(.own);
+        }
         self.toggle_floating(true);
         self.toggle_maximize(false);
     }
@@ -2007,11 +2023,13 @@ pub fn update_host(self: *Self, mode: HostMode) void {
 }
 
 
-/// The window leaves its host window. The next tab shows. Refer to
-/// host.zig.
+/// The window leaves its host window. The next tab shows, and keeps a
+/// maximized host window maximized; the window is not maximized (HW20).
+/// Refer to host.zig.
 pub fn leave_host(self: *Self) void {
     const host = self.host orelse return;
     _ = host.remove(self);
+    self.toggle_maximize(false);
 }
 
 

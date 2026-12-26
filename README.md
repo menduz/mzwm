@@ -86,6 +86,19 @@ sticky
   `tabs.enabled` in the configuration; `proofs/host-tabs/` and
   `proofs/host-panes/` have the Rocq models of the rules
 
+- **Activity:** with the global `river_window_activity_v1` of the river
+  fork of mzde, kwm gets the activation requests of xdg-activation, the
+  idle inhibitors and the exported handles of the windows. A click on a
+  notification gives the client an activation token of kwm before
+  `ActionInvoked`, and the window that the client activates with it shows,
+  on its tags and as the active tab; a notification without an action
+  shows its window itself. A window that holds an idle inhibitor or a lock
+  of the Inhibit portal (`InhibitStart` and `InhibitEnd` of kwm, that
+  kwm-portal calls) is busy: a spinner turns in place of its icon. A window
+  without the focus that asks for attention, gets a notification or stops
+  being busy has activity: its tab blinks, and so does its tag in the bar.
+  FEATURES.md section AC; `proofs/activity/` has the Rocq model
+
 - **Autostart:** run commands on startup
 
 - **Status Bar:** dwm-like bar, supporting static text, stdin, and fifo, with

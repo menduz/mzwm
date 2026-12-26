@@ -1,4 +1,4 @@
-//! Widgets of the bar. `bar.center` and `bar.right` are lists of widgets.
+//! Widgets of the bar. `bar.right` and `bar.end` are lists of widgets.
 //!
 //! Each widget has the click options of waybar modules: `on_click`,
 //! `on_click_right`, `on_click_middle`, `on_scroll_up` and `on_scroll_down`.

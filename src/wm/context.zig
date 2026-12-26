@@ -16,6 +16,7 @@ const wl = wayland.client.wl;
 const wp = wayland.client.wp;
 const river = wayland.client.river;
 const zwlr = wayland.client.zwlr;
+const xdg = wayland.client.xdg;
 
 const posix = @import("posix");
 const config = @import("config");
@@ -27,6 +28,8 @@ const drag_zig = @import("lib").window.drag;
 const nmaster_zig = @import("lib").layout.nmaster;
 const present = @import("lib").present;
 const decoration = @import("lib").decoration;
+const tabs_zig = @import("lib").tabs;
+const activity_wm = @import("activity.zig");
 const Seat = @import("seat.zig");
 const Output = @import("output.zig");
 const Window = @import("window.zig");
@@ -73,6 +76,14 @@ zwlr_layer_shell: ?*zwlr.LayerShellV1,
 /// null: the compositor does not give the security contexts of the windows.
 /// Refer to sandbox.zig.
 rwm_security_context: ?*river.WindowSecurityContextV1,
+/// null: the compositor does not give the activity of the windows (the
+/// river fork has it). Refer to activity.zig.
+rwm_activity: ?*river.WindowActivityV1,
+/// null: no activation tokens for the notifications. Refer to activity.zig.
+xdg_activation: ?*xdg.ActivationV1,
+/// The window that an activation with a token of kwm presents in the next
+/// manage sequence (AC3). Refer to `present`.
+present_window: ?*Window = null,
 rwm_inputs: if (build_options.kwim_enabled) types.RiverInputs else void = if (build_options.kwim_enabled) .{} else {},
 
 // seperate layer between floating and nonfloating
@@ -148,6 +159,8 @@ pub fn init(
     rwm_layer_shell: *river.LayerShellV1,
     zwlr_layer_shell: ?*zwlr.LayerShellV1,
     rwm_security_context: ?*river.WindowSecurityContextV1,
+    rwm_activity: ?*river.WindowActivityV1,
+    xdg_activation: ?*xdg.ActivationV1,
     rwm_inputs: types.RiverInputs,
 ) !void {
     // initialize once
@@ -177,6 +190,8 @@ pub fn init(
         .rwm_layer_shell = rwm_layer_shell,
         .zwlr_layer_shell = zwlr_layer_shell,
         .rwm_security_context = rwm_security_context,
+        .rwm_activity = rwm_activity,
+        .xdg_activation = xdg_activation,
         .key_repeat = @as(KeyRepeat, undefined),
         .terminal_windows = .init(gpa),
         .output_states = .init(gpa),
@@ -221,6 +236,9 @@ pub fn init(
     rwm.setListener(*Self, rwm_listener, &ctx);
     if (rwm_security_context) |object| {
         object.setListener(*Self, rwm_security_context_listener, &ctx);
+    }
+    if (rwm_activity) |object| {
+        object.setListener(*Self, activity_wm.listener, &ctx);
     }
     if (comptime build_options.kwim_enabled) {
         ctx.rwm_inputs = rwm_inputs;
@@ -276,6 +294,8 @@ pub fn deinit() void {
     ctx.rwm_layer_shell.destroy();
     if (ctx.zwlr_layer_shell) |zwlr_layer_shell| zwlr_layer_shell.destroy();
     if (ctx.rwm_security_context) |object| object.destroy();
+    if (ctx.rwm_activity) |object| object.destroy();
+    if (ctx.xdg_activation) |object| object.destroy();
     @import("drop_preview.zig").deinit();
     ctx.layer_marker.deinit();
     ctx.wl_surface.destroy();
@@ -643,6 +663,9 @@ pub fn focus(self: *Self, window: *Window, lift: bool) void {
         }
     }
 
+    // The focus ends the activity of the window (AC7).
+    activity_wm.event(window, .focus);
+
     window.flink.remove();
     self.focus_stack.prepend(window);
 }
@@ -676,14 +699,30 @@ pub fn window_with_app_id(self: *Self, app_id: []const u8) ?*Window {
 }
 
 
-/// Show and focus the window of the request of present_bus.zig.
+/// Show and focus `window` in the next manage sequence: an activation with
+/// a token of kwm (FEATURES.md AC3, activity.zig).
+pub fn present_activated(self: *Self, window: *Window) void {
+    self.present_window = window;
+    self.manage_dirty(@src());
+}
+
+
+/// Show and focus the window of the request of present_bus.zig, or of an
+/// activation with a token of kwm (`present_activated`).
 fn present_requested(self: *Self) void {
-    const app_id = present.request.take() orelse return;
-    const window = self.window_with_app_id(app_id) orelse {
-        log.info("present {s}: the window is not there", .{ app_id });
-        return;
+    const window = if (self.present_window) |w| blk: {
+        self.present_window = null;
+        break :blk w;
+    } else blk: {
+        const app_id = present.request.take() orelse return;
+        break :blk self.window_with_app_id(app_id) orelse {
+            log.info("present {s}: the window is not there", .{ app_id });
+            return;
+        };
     };
-    const output = window.output.?;
+    if (window.swallowed_by != null) return;
+    const output = window.output orelse return;
+    log.debug("present {*}", .{ window });
     output.set_tag(present.output_tag(output.tag, window.tag, window.sticky));
     self.focus(window, true);
 }
@@ -1746,13 +1785,30 @@ fn render_windows(self: *Self) void {
 
     if (self.window_to_lift) |window| {
         self.window_to_lift = null;
-        if (window.floating) {
-            window.place(.top);
+        // A host window is one window in the stacking order (HW17): all
+        // its tabs and panes go up together, the lifted window last, so no
+        // other window comes between its panes. Refer to tabs.raise_order.
+        const list: []*Window = if (window.host) |host| host.all_windows(self.gpa) catch &.{} else &.{};
+        defer if (list.len > 0) self.gpa.free(list);
+        if (mem.indexOfScalar(*Window, list, window)) |index| {
+            tabs_zig.raise_order(*Window, list, index);
+            for (list) |w| self.place_up(w, window.floating);
         } else {
-            window.place(.{
-                .below = self.layer_marker.rwm_shell_surface_node,
-            });
+            self.place_up(window, window.floating);
         }
+    }
+}
+
+
+/// Put `window` on top of the floating windows (`floating`), or on top of
+/// the tiled windows, below the layer marker.
+fn place_up(self: *Self, window: *Window, floating: bool) void {
+    if (floating) {
+        window.place(.top);
+    } else {
+        window.place(.{
+            .below = self.layer_marker.rwm_shell_surface_node,
+        });
     }
 }
 

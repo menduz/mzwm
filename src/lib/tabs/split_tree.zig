@@ -357,32 +357,37 @@ pub fn pane_has_row(title_bar: bool, ssd: bool, fullscreen: bool, panes: usize, 
 }
 
 
-/// A span of the title area of the bar, in physical pixels: the row of a
-/// pane from `x0` to `x1`.
+/// A span of the title area of the bar, in physical pixels: from `x0` to
+/// `x1`.
 pub const Span = struct { x0: i32, x1: i32 };
 
-/// The spans of the rows of the panes of the top row of a maximized host
-/// window in the title area of the bar, from `start` to `end` (HW20): one
-/// span for each of `widths` (the widths of the places of the panes, in
-/// their order), in the proportion of the width, with `gap` between two
-/// spans; the last span ends at `end`.
-pub fn bar_spans(widths: []const i32, spans: []Span, start: i32, end: i32, gap: i32) void {
-    std.debug.assert(spans.len == widths.len);
-    if (widths.len == 0) return;
-    const n: i32 = @intCast(widths.len);
-    var total: i64 = 0;
-    for (widths) |w| total += @max(0, w);
-    const avail: i64 = @max(0, end - start - gap * (n - 1));
-    var x = start;
-    for (widths, spans, 0..) |w, *span, i| {
-        const share: i32 = if (i + 1 == widths.len)
-            @max(0, end - x)
-        else if (total == 0)
-            0
-        else
-            @intCast(@divFloor(avail * @max(0, w) + @divFloor(total, 2), total));
-        span.* = .{ .x0 = x, .x1 = x + share };
-        x += share + gap;
+/// The row of a pane of the top row of a maximized host window in the title
+/// area of the bar (HW20): `span` is the part of the title area above the
+/// pane (empty, `x1` = `x0`, when no part of the pane is below the title
+/// area); `band` is the band at the left of the row, above the band between
+/// the pane and the pane before it (null for the first pane, or when that
+/// band is not all below the title area); `tag` is true for the first row
+/// that shows: the tag of the sandbox goes there.
+pub const BarRow = struct { span: Span, band: ?Span, tag: bool };
+
+/// The rows of the panes of the top row of a maximized host window in the
+/// title area of the bar, from `start` to `end` (HW20): `panes` are the
+/// spans of the places of the panes in their order, in the coordinates of
+/// the title area. Each row is the part of the title area above its pane,
+/// so the rows and the bands between them line up with the panes below.
+pub fn bar_rows(panes: []const Span, rows: []BarRow, start: i32, end: i32) void {
+    std.debug.assert(rows.len == panes.len);
+    var tag = true;
+    for (panes, rows, 0..) |pane, *row, i| {
+        const x0 = std.math.clamp(pane.x0, start, @max(start, end));
+        const x1 = std.math.clamp(pane.x1, x0, @max(x0, end));
+        const band: ?Span = if (i == 0) null else blk: {
+            const b: Span = .{ .x0 = panes[i - 1].x1, .x1 = pane.x0 };
+            break :blk if (b.x1 > b.x0 and b.x0 >= start and b.x1 <= end) b else null;
+        };
+        const shows = x1 > x0;
+        row.* = .{ .span = .{ .x0 = x0, .x1 = x1 }, .band = band, .tag = tag and shows };
+        if (shows) tag = false;
     }
 }
 
@@ -651,19 +656,34 @@ test "top_row, row_inside and pane_has_row: where the row of a pane is" {
     try testing.expect(pane_has_row(true, true, false, 2, false, true));
 }
 
-test "bar_spans: the rows of the panes share the title area in the proportion of their widths (HW20)" {
-    var spans: [2]Span = undefined;
-    bar_spans(&.{ 300, 100 }, &spans, 10, 210, 4);
-    // 196 for the rows: 147 and the rest; the gap of 4 between them.
-    try testing.expectEqual(Span{ .x0 = 10, .x1 = 157 }, spans[0]);
-    try testing.expectEqual(Span{ .x0 = 161, .x1 = 210 }, spans[1]);
-    var one: [1]Span = undefined;
-    bar_spans(&.{640}, &one, 10, 210, 4);
-    try testing.expectEqual(Span{ .x0 = 10, .x1 = 210 }, one[0]);
-    // No room: the spans are empty, the last one at the end.
-    bar_spans(&.{ 1, 1 }, &spans, 100, 100, 4);
-    try testing.expectEqual(Span{ .x0 = 100, .x1 = 100 }, spans[0]);
-    try testing.expectEqual(Span{ .x0 = 104, .x1 = 104 }, spans[1]);
+test "bar_rows: the rows of the panes line up with the panes below the title area (HW20)" {
+    var rows: [2]BarRow = undefined;
+    // Two panes of 300 and 100 with a band of 4 between them; the title
+    // area from 50 (after the tags) to 380 (before the widgets).
+    bar_rows(&.{ .{ .x0 = 0, .x1 = 300 }, .{ .x0 = 304, .x1 = 404 } }, &rows, 50, 380);
+    try testing.expectEqual(BarRow{ .span = .{ .x0 = 50, .x1 = 300 }, .band = null, .tag = true }, rows[0]);
+    try testing.expectEqual(BarRow{ .span = .{ .x0 = 304, .x1 = 380 }, .band = .{ .x0 = 300, .x1 = 304 }, .tag = false }, rows[1]);
+    // One pane: the whole title area.
+    var one: [1]BarRow = undefined;
+    bar_rows(&.{.{ .x0 = 3, .x1 = 637 }}, &one, 50, 380);
+    try testing.expectEqual(BarRow{ .span = .{ .x0 = 50, .x1 = 380 }, .band = null, .tag = true }, one[0]);
+}
+
+test "bar_rows: a pane that is not below the title area has no row, and the tag goes to the next row (HW20)" {
+    var rows: [3]BarRow = undefined;
+    // The first pane is below the tags only; the band after it too.
+    bar_rows(&.{ .{ .x0 = 0, .x1 = 40 }, .{ .x0 = 44, .x1 = 200 }, .{ .x0 = 204, .x1 = 640 } }, &rows, 50, 600);
+    try testing.expectEqual(BarRow{ .span = .{ .x0 = 50, .x1 = 50 }, .band = null, .tag = false }, rows[0]);
+    try testing.expectEqual(BarRow{ .span = .{ .x0 = 50, .x1 = 200 }, .band = null, .tag = true }, rows[1]);
+    try testing.expectEqual(BarRow{ .span = .{ .x0 = 204, .x1 = 600 }, .band = .{ .x0 = 200, .x1 = 204 }, .tag = false }, rows[2]);
+    // The last pane is below the widgets only: no row, and no band.
+    bar_rows(&.{ .{ .x0 = 0, .x1 = 300 }, .{ .x0 = 304, .x1 = 500 }, .{ .x0 = 504, .x1 = 640 } }, &rows, 50, 480);
+    try testing.expectEqual(Span{ .x0 = 304, .x1 = 480 }, rows[1].span);
+    try testing.expectEqual(Span{ .x0 = 480, .x1 = 480 }, rows[2].span);
+    try testing.expectEqual(@as(?Span, null), rows[2].band);
+    // No title area: no row shows.
+    bar_rows(&.{ .{ .x0 = 0, .x1 = 300 }, .{ .x0 = 304, .x1 = 500 }, .{ .x0 = 504, .x1 = 640 } }, &rows, 100, 100);
+    for (rows) |row| try testing.expect(row.span.x1 == row.span.x0 and !row.tag);
 }
 
 test "host_frame: the border around the place, from the pane of the window in the layout" {

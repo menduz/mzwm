@@ -1,0 +1,234 @@
+{
+  "scope": "The activity of a window of kwm (src/lib/activity.zig, applied in context.zig and window.zig): the decision of a request to activate a window (a token of kwm presents it, another one makes a window without the focus want attention, AC3, AC4), the busy state of a window (an idle inhibitor or a lock of the Inhibit portal, AC6), and its activity (an attention, a notification or the end of the busy state without the focus give it, the focus ends it, AC7).",
+  "roots": {
+    "kwm": "../.."
+  },
+  "anchors": [
+    [
+      "A01",
+      "kwm",
+      "src/lib/activity.zig",
+      "pub fn on_activation(own: bool, focused: bool) Request {",
+      "The decision of a request to activate a window (bind.py reads it)"
+    ],
+    [
+      "A02",
+      "kwm",
+      "src/lib/activity.zig",
+      "pub fn busy(s: State) bool {",
+      "The busy state: an idle inhibitor or a lock (bind.py reads it)"
+    ],
+    [
+      "A03",
+      "kwm",
+      "src/lib/activity.zig",
+      "pub fn step(s: State, event: Event, focused: bool) State {",
+      "The activity after an event (bind.py reads three lines; Model.v has the others)"
+    ],
+    [
+      "A04",
+      "kwm",
+      "src/lib/activity.zig",
+      "pub const State = struct {",
+      "The state of a window: the idle inhibitors, the locks, the activity"
+    ],
+    [
+      "W01",
+      "kwm",
+      "src/wm/activity.zig",
+      "pub fn listener(_: *river.WindowActivityV1, e: river.WindowActivityV1.Event, _: *Context) void {",
+      "The events of river: the decision of on_activation applied, the idle inhibitors as events"
+    ],
+    [
+      "W02",
+      "kwm",
+      "src/wm/activity.zig",
+      "pub fn event(window: *Window, e: activity.Event) void {",
+      "The step of a window, with the focus of kwm"
+    ],
+    [
+      "X01",
+      "kwm",
+      "src/wm/context.zig",
+      "activity_wm.event(window, .focus);",
+      "The focus of a window ends its activity"
+    ]
+  ],
+  "claims": [
+    {
+      "id": "C01",
+      "theorem": "Claims.own_token_presents",
+      "anchors": [
+        "A01",
+        "W01"
+      ],
+      "says": "A request to activate a window with a token of kwm presents the window (AC3)."
+    },
+    {
+      "id": "C02",
+      "theorem": "Claims.other_token_attention",
+      "anchors": [
+        "A01",
+        "W01"
+      ],
+      "says": "A request with another token makes a window without the focus want attention, and does nothing to the window with the focus (AC4)."
+    },
+    {
+      "id": "C03",
+      "theorem": "Claims.busy_iff",
+      "anchors": [
+        "A02",
+        "A04"
+      ],
+      "says": "A window is busy exactly while it holds an idle inhibitor or a lock of the Inhibit portal (AC6)."
+    },
+    {
+      "id": "C04",
+      "theorem": "Claims.focus_ends_activity",
+      "anchors": [
+        "A03",
+        "X01",
+        "W02"
+      ],
+      "says": "The focus ends the activity of a window (AC7)."
+    },
+    {
+      "id": "C05",
+      "theorem": "Claims.focused_no_activity",
+      "anchors": [
+        "A03",
+        "X01",
+        "W02"
+      ],
+      "says": "A window with the focus never gets activity, whatever the event (AC7)."
+    },
+    {
+      "id": "C06",
+      "theorem": "Claims.unfocused_attention",
+      "anchors": [
+        "A03",
+        "W02"
+      ],
+      "says": "Without the focus, an attention request or a notification gives a window activity (AC7)."
+    },
+    {
+      "id": "C07",
+      "theorem": "Claims.busy_end_activity",
+      "anchors": [
+        "A02",
+        "A03",
+        "W02"
+      ],
+      "says": "Without the focus, the end of the busy state gives a window activity (AC7)."
+    },
+    {
+      "id": "C08",
+      "theorem": "Claims.other_events_keep_busy",
+      "anchors": [
+        "A02",
+        "A03"
+      ],
+      "says": "An attention, a notification and the focus do not change the busy state (AC6)."
+    },
+    {
+      "id": "C09",
+      "theorem": "Claims.locks_balance",
+      "anchors": [
+        "A02",
+        "A03"
+      ],
+      "says": "Locks that start and then end, as many of each, leave the busy state of the idle inhibitors alone (AC6)."
+    },
+    {
+      "id": "C10",
+      "theorem": "Findings.task_edges",
+      "anchors": [
+        "A02",
+        "A03"
+      ],
+      "says": "A task in a terminal without the focus: busy without activity while the lock holds, activity when it ends, none after the focus; with the focus, no activity (AC6, AC7)."
+    },
+    {
+      "id": "C11",
+      "theorem": "Findings.busy_edges",
+      "anchors": [
+        "A02",
+        "A03"
+      ],
+      "says": "An idle inhibitor and a lock: busy until both end, then activity; the end of a lock that did not start keeps the count at 0 (AC6, AC7)."
+    },
+    {
+      "id": "C12",
+      "theorem": "Findings.request_edges",
+      "anchors": [
+        "A01",
+        "W01"
+      ],
+      "says": "The four requests: a token of kwm presents a window with or without the focus; another token marks only a window without the focus (AC3, AC4)."
+    }
+  ],
+  "findings": [],
+  "trusted": [],
+  "generate": [
+    {
+      "module": "Shipped",
+      "run": [
+        "python3",
+        "bind.py"
+      ]
+    }
+  ],
+  "checks": [],
+  "mutants": [
+    {
+      "why": "a token of kwm only marks the window",
+      "in": "kwm:src/lib/activity.zig",
+      "find": "    if (own) return .present;",
+      "replace": "    if (own) return .attention;"
+    },
+    {
+      "why": "a foreign token takes the focus",
+      "in": "kwm:src/lib/activity.zig",
+      "find": "    return .attention;\n}",
+      "replace": "    return .present;\n}"
+    },
+    {
+      "why": "a lock does not make the window busy",
+      "in": "kwm:src/lib/activity.zig",
+      "find": "    return s.idle or s.locks > 0;",
+      "replace": "    return s.idle;"
+    },
+    {
+      "why": "a window with the focus gets activity from a notification",
+      "in": "kwm:src/lib/activity.zig",
+      "find": "        .attention, .notification => if (!focused) {",
+      "replace": "        .attention, .notification => if (true) {"
+    },
+    {
+      "why": "the focus does not end the activity",
+      "in": "kwm:src/lib/activity.zig",
+      "find": "        .focus => n.activity = false,",
+      "replace": "        .focus => {},"
+    },
+    {
+      "why": "the end of a task with the focus gives activity",
+      "in": "kwm:src/lib/activity.zig",
+      "find": "    if (busy(s) and !busy(n) and !focused) n.activity = true;",
+      "replace": "    if (busy(s) and !busy(n)) n.activity = true;"
+    },
+    {
+      "why": "a lock end does not lower the count",
+      "in": "Model.v",
+      "find": "  | e_lock_end => State (idle s) (pred (locks s)) (activity s)",
+      "replace": "  | e_lock_end => State (idle s) (locks s) (activity s)"
+    }
+  ],
+  "uncovered": [
+    "The tokens of kwm (Tokens.add, Tokens.take: once, 30 s) and the matching of a notification with its windows (rank) have Zig tests in activity.zig, not claims.",
+    "The count of the locks is a u32 that saturates in the code and a nat in the model.",
+    "The Wayland side: river_window_activity_v1, the requests of the Inhibit portal on the bus, the drawing of the spinner and of the blink (Zig tests, the playground, nix/test-activity.sh)."
+  ],
+  "budget": {
+    "lines": 200
+  }
+}

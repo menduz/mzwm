@@ -32,6 +32,7 @@ const decoration = @import("../decoration.zig");
 const tab_bar = @import("tab_bar.zig");
 const sandbox = @import("../sandbox.zig");
 const palette = @import("../theme/palette.zig");
+const spinner = @import("../decoration/spinner.zig");
 
 
 /// What the pointer is on.
@@ -71,6 +72,10 @@ pub const Tab = struct {
     title: []const u8,
     /// The app_id of the window, for its icon. null: no icon.
     app_id: ?[]const u8 = null,
+    /// The window is busy: the spinner in place of the icon (AC8).
+    busy: bool = false,
+    /// The window has activity: the tab blinks (AC9).
+    activity: bool = false,
 };
 
 
@@ -102,6 +107,11 @@ pub const State = struct {
     caption_x0: i32,
     caption_x1: i32,
     rows: tab_bar.Rows,
+    /// The bright ball of the spinners of the busy tabs (AC8).
+    spinner_frame: usize = 0,
+    /// The phase of the blink of the tabs with activity that shows the
+    /// other look (AC9).
+    blink_on: bool = false,
 };
 
 
@@ -253,7 +263,7 @@ pub fn draw(canvas: anytype, gpa: mem.Allocator, state: State, layout: *Layout) 
     const widths = try gpa.alloc(i32, n);
     defer gpa.free(widths);
     for (state.tabs, naturals) |tab, *natural| {
-        const icon: i32 = if (icon_size > 0 and tab.app_id != null) icon_size + icon_gap else 0;
+        const icon: i32 = if (tab.busy) l2p(decoration.icon_size, scale) + icon_gap else if (icon_size > 0 and tab.app_id != null) icon_size + icon_gap else 0;
         natural.* = tab_bar.natural_width(
             measure.width(tab.title, false),
             icon, pad, close, l2p(tab_bar.min_width, scale), l2p(tab_bar.max_width, scale),
@@ -305,11 +315,17 @@ fn draw_tab(
 
     // The face: the plain face of the bevel for the active tab; for an
     // inactive tab, dim over the caption behind it, and lighter under the
-    // pointer.
+    // pointer. A tab with activity blinks (AC9): in one phase an inactive
+    // tab has the plain face, full opacity and saturation, and the active
+    // tab the dim face.
     var face = state.bevel.face;
+    const blink = tab.activity and state.blink_on;
     if (!active) {
         face = inactive_face(state, place);
         if (hovered) face = tab_bar.lighter(face, tab_bar.hover_percent);
+        if (blink) face = state.bevel.face;
+    } else if (blink) {
+        face = inactive_face(state, place);
     }
     // The edges end at the edge of the page; the face and the left edge of
     // the active tab go through it. On the bottom side the page edge is in
@@ -331,7 +347,12 @@ fn draw_tab(
     const fg = state.colors.button_text;
     var cx = place.x + pad;
     var icon: i32 = 0;
-    if (icon_size > 0) if (tab.app_id) |app_id| {
+    if (tab.busy) {
+        const size = l2p(decoration.icon_size, scale);
+        spinner.draw(canvas, cx, band.y + @divFloor(band_h - size, 2), size, state.spinner_frame, fg);
+        icon = size + icon_gap;
+        cx += icon;
+    } else if (icon_size > 0) if (tab.app_id) |app_id| {
         if (canvas.icon(app_id, cx, band.y + @divFloor(band_h - icon_size, 2), icon_size, fg)) {
             icon = icon_size + icon_gap;
             cx += icon;
@@ -734,4 +755,62 @@ test "draw: a long title is cut with an ellipsis, and the tabs share a narrow ba
     try testing.expectEqualSlices(bool, &.{ true, false }, layout.cut.items);
     try testing.expectEqual(@as(usize, 1), layout.drop_index(layout.places.items[1].x + 20));
     try testing.expectEqual(@as(usize, 2), layout.drop_index(layout.places.items[1].x + 40));
+}
+
+test "draw: a tab with activity blinks: full in one phase, its own look in the other (AC9)" {
+    var canvas = TestCanvas.init();
+    defer canvas.deinit();
+    var layout: Layout = .{};
+    defer layout.deinit(testing.allocator);
+    var tabs = [_]Tab{ test_state.tabs[0], test_state.tabs[1] };
+    tabs[0].activity = true;
+    tabs[1].activity = true;
+    var state = test_state;
+    state.tabs = &tabs;
+    try draw(&canvas, testing.allocator, state, &layout);
+    const p0 = layout.places.items[0];
+    const p1 = layout.places.items[1];
+    canvas.dim = inactive_face(state, p0);
+    // The phase off: the inactive tab dim, the active tab plain.
+    canvas.reset();
+    try draw(&canvas, testing.allocator, state, &layout);
+    try testing.expectEqual(@as(u8, 'D'), canvas.grid[5][@intCast(p0.x + 1)]);
+    try testing.expectEqual(@as(u8, 'F'), canvas.grid[5][@intCast(p1.x + 1)]);
+    // The phase on: the inactive tab has the plain face (full opacity and
+    // saturation), and the active tab the dim face of its place.
+    state.blink_on = true;
+    canvas.dim = inactive_face(state, p1);
+    canvas.reset();
+    try draw(&canvas, testing.allocator, state, &layout);
+    try testing.expectEqual(@as(u8, 'F'), canvas.grid[5][@intCast(p0.x + 1)]);
+    try testing.expectEqual(@as(u8, 'D'), canvas.grid[5][@intCast(p1.x + 1)]);
+    // A tab without activity does not blink.
+    tabs[0].activity = false;
+    canvas.dim = inactive_face(state, p0);
+    canvas.reset();
+    try draw(&canvas, testing.allocator, state, &layout);
+    try testing.expectEqual(@as(u8, 'D'), canvas.grid[5][@intCast(p0.x + 1)]);
+}
+
+test "draw: a busy tab has the spinner in place of the icon, also without icons (AC8)" {
+    var canvas = TestCanvas.init();
+    defer canvas.deinit();
+    var layout: Layout = .{};
+    defer layout.deinit(testing.allocator);
+    var tabs = [_]Tab{ .{ .title = "abc" }, .{ .title = "abc", .busy = true } };
+    var state = test_state;
+    state.tabs = &tabs;
+    state.icons = false;
+    try draw(&canvas, testing.allocator, state, &layout);
+    // The busy tab is wider by the room of the spinner, and the spinner
+    // draws in it, in the text color with its alpha.
+    const w0 = layout.places.items[0].width;
+    const w1 = layout.places.items[1].width;
+    try testing.expectEqual(w0 + decoration.icon_size + tab_bar.icon_gap, w1);
+    var marks: usize = 0;
+    const p1 = layout.places.items[1];
+    for (canvas.grid) |row| for (row[@intCast(p1.x)..@intCast(p1.x + p1.width)]) |c| {
+        if (c == '?') marks += 1;
+    };
+    try testing.expect(marks > 10);
 }

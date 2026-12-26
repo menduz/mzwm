@@ -36,6 +36,17 @@
 #
 # SIGUSR1 asks to be maximized, SIGUSR2 asks to be unmaximized. The client
 # stops at SIGTERM.
+#
+# The client reads commands from the FIFO <state file>.ctl, one per line
+# (FEATURES.md AC, nix/test-activity.sh):
+#
+#   inhibit           hold an idle inhibitor on the surface (idle-inhibit-v1)
+#   uninhibit         destroy it
+#   activate TOKEN    xdg_activation_v1.activate of the window with TOKEN
+#   activate-self     get a token of its own (xdg_activation_v1), then
+#                     activate the window with it: not a token of kwm
+#   export            export the toplevel (xdg-foreign-v2); the handle goes
+#                     to <state file>.handle
 import mmap
 import os
 import select
@@ -49,6 +60,9 @@ from pywayland.protocol.xdg_decoration_unstable_v1 import (
     ZxdgToplevelDecorationV1,
 )
 from pywayland.protocol.xdg_shell import XdgToplevel, XdgWmBase
+from pywayland.protocol.idle_inhibit_unstable_v1 import ZwpIdleInhibitManagerV1
+from pywayland.protocol.xdg_activation_v1 import XdgActivationV1
+from pywayland.protocol.xdg_foreign_unstable_v2 import ZxdgExporterV2
 
 name, state_file = sys.argv[1], sys.argv[2]
 flags = {arg for arg in sys.argv[3:] if "=" not in arg}
@@ -79,6 +93,12 @@ def on_global(registry, id_, interface, version):
         globals_["wm_base"] = registry.bind(id_, XdgWmBase, min(version, 5))
     elif interface == "zxdg_decoration_manager_v1":
         globals_["decoration_manager"] = registry.bind(id_, ZxdgDecorationManagerV1, 1)
+    elif interface == "zwp_idle_inhibit_manager_v1":
+        globals_["idle_inhibit_manager"] = registry.bind(id_, ZwpIdleInhibitManagerV1, 1)
+    elif interface == "xdg_activation_v1":
+        globals_["activation"] = registry.bind(id_, XdgActivationV1, 1)
+    elif interface == "zxdg_exporter_v2":
+        globals_["exporter"] = registry.bind(id_, ZxdgExporterV2, 1)
     elif interface == "wl_data_device_manager":
         globals_["data_device_manager"] = registry.bind(id_, WlDataDeviceManager, 3)
     elif interface == "wl_seat" and "seat" not in globals_:
@@ -262,6 +282,54 @@ signal.signal(signal.SIGUSR1, lambda *_: requests.append("maximize"))
 signal.signal(signal.SIGUSR2, lambda *_: requests.append("unmaximize"))
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
+# The commands of the control FIFO. A Python reference keeps each object.
+ctl_path = state_file + ".ctl"
+# A window of the same name before this one left its FIFO.
+if os.path.exists(ctl_path):
+    os.unlink(ctl_path)
+os.mkfifo(ctl_path)
+ctl = os.open(ctl_path, os.O_RDONLY | os.O_NONBLOCK)
+# A writer of our own keeps the FIFO open between the writers of the test.
+ctl_keep = os.open(ctl_path, os.O_WRONLY)
+ctl_buffer = b""
+activity_objects = {}
+
+
+def on_token_done(token_object, token):
+    globals_["activation"].activate(token, surface)
+    token_object.destroy()
+
+
+def on_exported_handle(exported, handle):
+    tmp = state_file + ".handle.tmp"
+    with open(tmp, "w") as f:
+        f.write(handle + "\n")
+    os.rename(tmp, state_file + ".handle")
+
+
+def run_command(line):
+    words = line.split()
+    if not words:
+        return
+    if words[0] == "inhibit":
+        activity_objects["inhibitor"] = globals_["idle_inhibit_manager"].create_inhibitor(surface)
+    elif words[0] == "uninhibit":
+        inhibitor = activity_objects.pop("inhibitor", None)
+        if inhibitor is not None:
+            inhibitor.destroy()
+    elif words[0] == "activate" and len(words) == 2:
+        globals_["activation"].activate(words[1], surface)
+    elif words[0] == "activate-self":
+        token_object = activity_objects["token"] = globals_["activation"].get_activation_token()
+        token_object.dispatcher["done"] = on_token_done
+        token_object.set_surface(surface)
+        token_object.commit()
+    elif words[0] == "export":
+        exported = activity_objects["exported"] = globals_["exporter"].export_toplevel(surface)
+        exported.dispatcher["handle"] = on_exported_handle
+    surface.commit()
+
+
 fd = display.get_fd()
 while True:
     while requests:
@@ -271,9 +339,16 @@ while True:
             toplevel.unset_maximized()
     display.flush()
     try:
-        readable, _, _ = select.select([fd], [], [], 0.1)
+        readable, _, _ = select.select([fd, ctl], [], [], 0.1)
     except InterruptedError:
         continue
+    if ctl in readable:
+        ctl_buffer += os.read(ctl, 4096)
+        while b"\n" in ctl_buffer:
+            line, ctl_buffer = ctl_buffer.split(b"\n", 1)
+            run_command(line.decode())
+        display.flush()
+        readable = [r for r in readable if r != ctl]
     if readable and display.dispatch(block=True) == -1:
         sys.exit(1)
     if closed:

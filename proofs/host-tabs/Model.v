@@ -202,3 +202,49 @@ Definition retag_host (w tag : nat) (h : host) : host :=
 Definition retag (p : policy) (ws : world) (next w k tag current : nat) : world :=
   if retag_moves_host p then map (retag_host w tag) ws
   else join p (leave w ws) next w k tag current.
+
+(* The maximized state of a host window (HW20): tabs.maximize_moves, applied
+   in host.zig. Here a host window is the maximized state of each of its
+   tabs, in their order, and its active tab; the host window is maximized
+   when its active tab is (host.place). mv is the decision of the code
+   (Shipped.v): from the state of the window that hides or leaves, the
+   state of the window that shows, and of the one that hides. *)
+Record mhost := MHost { maxed : list bool; mactive : nat }.
+
+Definition drop_at {A : Type} (l : list A) (i : nat) : list A :=
+  firstn i l ++ skipn (S i) l.
+
+Definition host_maximized (h : mhost) : bool := nth (mactive h) (maxed h) false.
+
+(* Only the active tab can be maximized: kwm never has a second maximized
+   window on the same tags. *)
+Definition only_active (h : mhost) : Prop :=
+  forall i, i <> mactive h -> nth i (maxed h) false = false.
+
+Fixpoint set_nth (l : list bool) (i : nat) (b : bool) : list bool :=
+  match l, i with
+  | [], _ => []
+  | _ :: r, 0 => b :: r
+  | x :: r, S k => x :: set_nth r k b
+  end.
+
+(* host.become_active through take_maximize: the tab j becomes the active
+   tab (the focus of another tab or pane); the tab that hides takes the
+   second value of mv, then the tab j the first one. The same tab: no
+   change. *)
+Definition take (mv : bool -> bool * bool) (h : mhost) (j : nat) : mhost :=
+  if j =? mactive h then h
+  else MHost (set_nth (set_nth (maxed h) (mactive h) (snd (mv (host_maximized h)))) j
+                      (fst (mv (host_maximized h)))) j.
+
+(* host.remove of the active tab, then Window.leave_host: the next tab
+   (tabs.active_after_removal) shows and takes the first value of mv for
+   the state of the tab that leaves; that tab is not maximized after
+   leave_host (the second value of the pair here). A host window of one
+   tab goes. *)
+Definition leave_active (mv : bool -> bool * bool) (h : mhost) : option (mhost * bool) :=
+  let len := length (maxed h) in
+  match active_after_removal (mactive h) (mactive h) len with
+  | None => None
+  | Some a => Some (MHost (set_nth (drop_at (maxed h) (mactive h)) a (fst (mv (host_maximized h)))) a, false)
+  end.

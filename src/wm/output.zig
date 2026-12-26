@@ -271,6 +271,18 @@ pub fn occupied_tags(self: *const Self) u32 {
 }
 
 
+/// The tags of the windows of this output with activity (FEATURES.md AC7):
+/// they blink in the bar while the output does not show them (AC9).
+pub fn activity_tags(self: *const Self) u32 {
+    var mask: u32 = 0;
+    var it = ctx.windows.safeIterator(.forward);
+    while (it.next()) |window| {
+        if (window.output == self and window.swallowed_by == null and window.activity.activity) mask |= window.tag;
+    }
+    return mask;
+}
+
+
 pub fn toggle_tag(self: *Self, mask: u32) void {
     if (self.tag ^ mask == 0) return;
 

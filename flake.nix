@@ -110,6 +110,7 @@
           test-tabs = b.tests.tabs;
           test-panes = b.tests.panes;
           test-floating-panes = b.tests.floating-panes;
+          test-activity = b.tests.activity;
         }
       );
 

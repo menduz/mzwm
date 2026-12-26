@@ -11,6 +11,7 @@ pub fn get(name: []const u8) ?[]const u8 {
     if (std.mem.eql(u8, name, "splits")) return splits_scene;
     if (std.mem.eql(u8, name, "splits-fullscreen")) return splits_fullscreen_scene;
     if (std.mem.eql(u8, name, "host")) return host_scene;
+    if (std.mem.eql(u8, name, "activity")) return activity_scene;
     return null;
 }
 
@@ -243,6 +244,35 @@ pub const host_scene =
     \\    {
     \\      "title": "(client side decorations)", "app": "gtk", "x": 612, "y": 302, "w": 230, "h": 160, "decorations": "csd",
     \\      "content": ["A window of the host with", "its own decorations: in no", "host window (HW1)."]
+    \\    }
+    \\  ]
+    \\}
+;
+
+
+/// The spinner of a busy window and the blink of the tabs with activity
+/// (AC8, AC9): Claude Code works in the first tab, Brave got a notification
+/// in a hidden tab, and a terminal finished its task in the window without
+/// the focus. `#activity_tags=3` blinks the tag 3; `#animate=true` turns
+/// the spinners and blinks.
+pub const activity_scene =
+    \\{
+    \\  "windows": [
+    \\    {
+    \\      "x": 24, "y": 64, "w": 600, "h": 330, "focused": true, "sandbox": true, "active": 2,
+    \\      "tabs": [
+    \\        {"title": "Workspace ~/code/kwm", "app": "ghostty", "busy": true, "content": ["Claude Code works: the spinner in place of the icon."]},
+    \\        {"title": "Inbox — Brave", "app": "brave", "activity": true, "content": ["A notification of Brave came: the tab blinks."]},
+    \\        {"title": "htop", "app": "ghostty", "content": ["The active tab."]}
+    \\      ]
+    \\    },
+    \\    {
+    \\      "x": 24, "y": 436, "w": 600, "h": 240, "sandbox": true,
+    \\      "tabs": [{"title": "Workspace ~/code/mzde", "app": "ghostty", "activity": true, "content": ["Its task ended without the focus:", "the active tab of this window blinks."]}]
+    \\    },
+    \\    {
+    \\      "x": 652, "y": 64, "w": 300, "h": 200,
+    \\      "tabs": [{"title": "Video — mpv", "app": "mpv", "busy": true, "content": ["An idle inhibitor: busy."]}]
     \\    }
     \\  ]
     \\}

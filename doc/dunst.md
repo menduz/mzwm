@@ -255,7 +255,7 @@ From `dbus.c:dbus_message_to_notification` and
 | ID | Signal | Behavior |
 |---|---|---|
 | F-3.11 | `NotificationClosed(u id, u reason)` | Only to the client that sent the notification (its unique name), once; after it the actions of the notification are gone. Reasons: 1 expired (also when a stack tag or a duplicate replaces it), 2 dismissed by the user (a click, close, close-all), 3 `CloseNotification`. A notification shown again from the history sends nothing when it closes again. |
-| F-3.12 | `ActionInvoked(u id, s key)` | Only to the client, only while the notification is valid. kwm sends no `ActivationToken`: river ignores the xdg-activation requests of windows (`river/Server.zig`, "TODO support xdg-activation"). kwm gives the focus itself: to the window with the app ID of the `desktop-entry` hint, else to the newest window of the process of the sender (the present request of `present.zig`). |
+| F-3.12 | `ActionInvoked(u id, s key)` | Only to the client, only while the notification is valid. Before it, kwm sends `ActivationToken(u id, s token)` with a token of xdg-activation that it asked river for (FEATURES.md AC2); the client activates its window with it, and kwm presents that window, its tags and its tab (AC3; the river fork gives the request with `river_window_activity_v1`). A client that activates no window in 1 s gets the focus as before the tokens: the window with the app ID of the `desktop-entry` hint, else the newest window of the process of the sender (the present request of `present.zig`). |
 
 ## 4. The queues: waiting, displayed, history
 

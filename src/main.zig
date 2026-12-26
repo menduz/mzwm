@@ -12,6 +12,7 @@ const wl = wayland.client.wl;
 const wp = wayland.client.wp;
 const river = wayland.client.river;
 const zwlr = wayland.client.zwlr;
+const xdg = wayland.client.xdg;
 
 const kwm = @import("wm");
 const flags = @import("flags");
@@ -45,6 +46,8 @@ const Globals = struct {
     rwm_layer_shell: ?*river.LayerShellV1 = null,
     zwlr_layer_shell: ?*zwlr.LayerShellV1 = null,
     rwm_security_context: ?*river.WindowSecurityContextV1 = null,
+    rwm_activity: ?*river.WindowActivityV1 = null,
+    xdg_activation: ?*xdg.ActivationV1 = null,
     rwm_inputs: kwm.RiverInputs = .{},
 };
 
@@ -153,6 +156,8 @@ pub fn main(init: process.Init) !void {
             rwm_layer_shell,
             globals.zwlr_layer_shell,
             globals.rwm_security_context,
+            globals.rwm_activity,
+            globals.xdg_activation,
             globals.rwm_inputs,
         );
     }
@@ -193,6 +198,14 @@ fn registry_listener(registry: *wl.Registry, event: wl.Registry.Event, globals: 
                 // The security contexts of the windows. Refer to
                 // src/lib/sandbox.zig.
                 globals.rwm_security_context = registry.bind(global.name, river.WindowSecurityContextV1, 1) catch return;
+            } else if (mem.orderZ(u8, global.interface, river.WindowActivityV1.interface.name) == .eq) {
+                // The activation requests, the idle inhibitors and the
+                // exported handles of the windows. Refer to
+                // src/wm/activity.zig.
+                globals.rwm_activity = registry.bind(global.name, river.WindowActivityV1, 1) catch return;
+            } else if (mem.orderZ(u8, global.interface, xdg.ActivationV1.interface.name) == .eq) {
+                // The activation tokens of the notifications (AC2).
+                globals.xdg_activation = registry.bind(global.name, xdg.ActivationV1, 1) catch return;
             } else if (comptime build_options.kwim_enabled) {
                 if (mem.orderZ(u8, global.interface, river.InputManagerV1.interface.name) == .eq) {
                     globals.rwm_inputs.input_manager = registry.bind(global.name, river.InputManagerV1, 1) catch return;

@@ -1,5 +1,5 @@
 {
-  "scope": "The tabs of the host windows of kwm (src/lib/tabs.zig, applied in src/wm/host.zig): which windows share a host window (the windows of a sandbox, and the windows of the host as those of one sandbox, apart from every sandbox, HW1; a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, that a window is in at most one host window, that a host window moved by the pointer (its tag, the empty part of its tab bar, the pointer binding, or the title area of the bar while it shows its tabs) floats, is tiled and merges with all its tabs (HW21, HW22), and that a tab moved alone leaves it. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out. A change of the tags or of the output of a tab moves its host window with all its tabs (HW23).",
+  "scope": "The tabs of the host windows of kwm (src/lib/tabs.zig, applied in src/wm/host.zig): which windows share a host window (the windows of a sandbox, and the windows of the host as those of one sandbox, apart from every sandbox, HW1; a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, that a window is in at most one host window, that a host window moved by the pointer (its tag, the empty part of its tab bar, the pointer binding, or the tag or the empty part of the title area of the bar while it shows its tabs) floats, is tiled and merges with all its tabs (HW21, HW22), and that a tab moved alone (also from the bar) leaves it. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out. A change of the tags or of the output of a tab moves its host window with all its tabs (HW23). The maximized state stays with the host window when the window that shows changes, and only the active tab is maximized (HW20).",
   "roots": {
     "kwm": "../.."
   },
@@ -206,6 +206,41 @@
       "src/wm/host.zig",
       "pub fn set_output(self: *Self, output: ?*Output, clear_former: bool) void {",
       "The host window goes to the output with all its tabs (HW23)"
+    ],
+    [
+      "T11",
+      "kwm",
+      "src/lib/tabs.zig",
+      "pub fn maximize_moves(previous: bool) Maximized {",
+      "The maximized state of the window that shows and of the one that hides (bind.py reads it)"
+    ],
+    [
+      "H10",
+      "kwm",
+      "src/wm/host.zig",
+      "fn take_maximize(window: *Window, previous: *Window) void {",
+      "The focus of another tab or pane moves the maximized state to the window that shows"
+    ],
+    [
+      "H11",
+      "kwm",
+      "src/wm/host.zig",
+      "next.toggle_maximize(tabs_zig.maximize_moves(window.maximize).shown);",
+      "The next tab takes the maximized state of the active tab that leaves"
+    ],
+    [
+      "W08",
+      "kwm",
+      "src/wm/window.zig",
+      "pub fn leave_host(self: *Self) void {",
+      "A window that leaves its host window is not maximized"
+    ],
+    [
+      "S02",
+      "kwm",
+      "src/wm/seat.zig",
+      "const on_tab = if (output.bar.tabs_at(surface, seat.pointer_surface_x, seat.pointer_surface_y)) |hit| hit.tab != null else false;",
+      "A press on a tab in the bar is a press on a tab: the grip of drag.moves_host"
     ]
   ],
   "claims": [
@@ -553,9 +588,10 @@
       "theorem": "Findings.shipped_whole_host_iff",
       "anchors": [
         "D01",
-        "S01"
+        "S01",
+        "S02"
       ],
-      "says": "The code moves the host window exactly when the press was not on a tab and not on the title of a window in the bar: from the bar, only while it shows the tabs of the host window (HW21)."
+      "says": "The code moves the host window exactly when the press was not on a tab (of a tab bar, or in the bar) and not on the title of a window in the bar: from the bar, only from the tag or the empty part while it shows the tabs of the host window (HW21)."
     },
     {
       "id": "C43",
@@ -566,7 +602,7 @@
         "W04",
         "H07"
       ],
-      "says": "The edges of a drag with the decision of the code: by the tag, a host window of two tabs floats with both; by a tab, that tab floats alone and the other stays tiled; a lone tab is a host window of its own either way; a drop at an edge tiles both; a drag of the title of a window in the bar moves the window alone; a drag from the bar while it shows the tabs of the host window floats both in their host window (HW21)."
+      "says": "The edges of a drag with the decision of the code: by the tag, a host window of two tabs floats with both; by a tab, that tab floats alone and the other stays tiled; a lone tab is a host window of its own either way; a drop at an edge tiles both; a drag of the title of a window in the bar moves the window alone; a drag from the tag or the empty part of the bar while it shows the tabs of the host window floats both in their host window (HW21)."
     },
     {
       "id": "C44",
@@ -633,6 +669,64 @@
         "W02"
       ],
       "says": "A window of the host is in a host window exactly when a window of a sandbox with the same decorations and warning is (HW1)."
+    },
+    {
+      "id": "C51",
+      "theorem": "Findings.bar_tab_edges",
+      "anchors": [
+        "D01",
+        "S01",
+        "S02",
+        "W04"
+      ],
+      "says": "A drag of a tab in the bar of a maximized host window moves that tab alone: of two tabs, it floats alone and the other stays in the host window; a lone tab floats in a host window of its own; a drag of the tag or the empty part there moves the host window (HW21)."
+    },
+    {
+      "id": "C52",
+      "theorem": "Findings.shipped_take_keeps_maximized",
+      "anchors": [
+        "T11",
+        "H10"
+      ],
+      "says": "The focus of another tab or pane of a host window keeps it maximized, or not maximized: the window that shows takes the state (HW20)."
+    },
+    {
+      "id": "C53",
+      "theorem": "Findings.shipped_take_only_active",
+      "anchors": [
+        "T11",
+        "H10"
+      ],
+      "says": "After the focus of another tab or pane, only the active tab of the host window can be maximized: the tab that hides is not (HW20)."
+    },
+    {
+      "id": "C54",
+      "theorem": "Findings.shipped_leave_keeps_maximized",
+      "anchors": [
+        "T11",
+        "H11",
+        "W08"
+      ],
+      "says": "When the active tab leaves a host window, the host window keeps its maximized state with the next tab, and the tab that leaves is not maximized (HW20)."
+    },
+    {
+      "id": "C55",
+      "theorem": "Findings.shipped_leave_only_active",
+      "anchors": [
+        "H11",
+        "W08"
+      ],
+      "says": "When the active tab leaves a host window, only the new active tab can be maximized (HW20)."
+    },
+    {
+      "id": "C56",
+      "theorem": "Findings.maximize_edges",
+      "anchors": [
+        "T11",
+        "H10",
+        "H11"
+      ],
+      "says": "The edges of the maximized state: a maximized host window of three tabs shows its third tab, still maximized, then that tab leaves and the second one shows, maximized; a host window that is not maximized stays so (HW20)."
     }
   ],
   "findings": [
@@ -762,6 +856,36 @@
       "in": "Model.v",
       "find": "Host (hid h) (key h) tag (tb h)",
       "replace": "Host (hid h) (key h) tag (Tabs (items (tb h)) 0)"
+    },
+    {
+      "why": "a drag of a tab in the bar moves the host window with all its tabs, as before 2026-12-26",
+      "in": "kwm:src/lib/window/drag.zig",
+      "find": "    return !grip.tab and (!grip.bar or grip.bar_tabs);",
+      "replace": "    return (!grip.tab or grip.bar_tabs) and (!grip.bar or grip.bar_tabs);"
+    },
+    {
+      "why": "the window that shows is not maximized: the focus of another tab or pane ends the maximized state of the host window, as before 2026-12-26",
+      "in": "kwm:src/lib/tabs.zig",
+      "find": "    return .{ .shown = previous, .previous = false };",
+      "replace": "    return .{ .shown = false, .previous = false };"
+    },
+    {
+      "why": "the window that hides keeps its maximized state: two maximized windows",
+      "in": "kwm:src/lib/tabs.zig",
+      "find": "    return .{ .shown = previous, .previous = false };",
+      "replace": "    return .{ .shown = previous, .previous = previous };"
+    },
+    {
+      "why": "the window that shows is always maximized",
+      "in": "kwm:src/lib/tabs.zig",
+      "find": "    return .{ .shown = previous, .previous = false };",
+      "replace": "    return .{ .shown = true, .previous = false };"
+    },
+    {
+      "why": "the tab that leaves keeps its maximized state in the model",
+      "in": "Model.v",
+      "find": "(fst (mv (host_maximized h)))) a, false)",
+      "replace": "(fst (mv (host_maximized h)))) a, host_maximized h)"
     }
   ],
   "uncovered": [
@@ -774,6 +898,6 @@
     "The floating state: the model of HW21 has the windows of one host window with their states, without tags and keys; a new window joins only a host window with its floating state, and a dropped window takes the state of the host window (set_floating in context.drop_window), which the model does not relate to the merge."
   ],
   "budget": {
-    "lines": 1000
+    "lines": 1150
   }
 }
