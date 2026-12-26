@@ -75,7 +75,13 @@ stdenv.mkDerivation (finalAttrs: {
   src = source;
 
   deps = zigSystemDeps {
-    inherit (finalAttrs) pname version src;
+    inherit (finalAttrs) pname src;
+    # The name of the packages comes from build.zig.zon, not from the version
+    # of kwm: the version has the date of the tree, so each build of another
+    # tree gave the packages a new name, and Nix fetched them again (a fetch
+    # that the firewall can refuse). With this name, a build reuses the
+    # packages of the store until build.zig.zon changes.
+    version = "zon-" + builtins.substring 0 12 (builtins.hashFile "sha256" (kwmSource + "/build.zig.zon"));
     # fcft and pixman are lazy dependencies. Only the bar uses them.
     fetchAll = true;
     hash = "sha256-MI5X7oR13EIz7o26XXhkOUgcGxa+3P60Q+uPyOWro4Y=";
