@@ -21,6 +21,7 @@ const posix = @import("posix");
 const config = @import("config");
 
 const utils = @import("utils.zig");
+const forked = @import("forked.zig");
 const types = @import("types.zig");
 const drag_zig = @import("lib").window.drag;
 const nmaster_zig = @import("lib").layout.nmaster;
@@ -1476,21 +1477,23 @@ pub fn spawn(self: *Self, argv: []const []const u8) void {
         ) < 0
     ) unreachable;
 
-    const pid2 = posix.fork() catch posix.exit(1);
+    // The two copies of kwm exit with forked.leave, without the exit
+    // handlers of kwm (CF7).
+    const pid2 = posix.fork() catch |err| forked.fail("fork", err, 1);
     if (pid2 == 0) {
         if (switch (self.cfg.working_directory) {
             .none => null,
             .home => self.env.get("HOME"),
             .custom => |dir| dir,
         }) |dir| {
-            posix.chdir(dir) catch posix.exit(1);
+            posix.chdir(dir) catch |err| forked.fail("chdir", err, 1);
         }
 
         const err = posix.execve(argv_buffer[0].?, argv_buffer, env_block.slice.ptr);
-        log.err("execve failed: {}", .{ err });
+        forked.fail("execve", err, 127);
     }
 
-    posix.exit(0);
+    forked.leave(0);
 }
 
 

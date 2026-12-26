@@ -230,6 +230,7 @@ test {
     // own test binary (src/lib/root.zig).
     _ = @import("bar_colors.zig");
     _ = @import("bindings_list.zig");
+    _ = @import("forked.zig");
     if (comptime build_options.overlay_enabled) _ = @import("vt.zig");
     _ = @import("icons.zig");
     _ = @import("sandbox.zig");

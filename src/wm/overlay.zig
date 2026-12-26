@@ -35,6 +35,7 @@ const posix = @import("posix");
 const config = @import("config");
 
 const utils = @import("utils.zig");
+const forked = @import("forked.zig");
 const render_ = @import("render.zig");
 const theme = @import("theme.zig");
 const vt = @import("vt.zig");
@@ -335,16 +336,15 @@ fn spawn(cols: u16, rows: u16, f: *const Fonts) !struct { pid: posix.pid_t, fd: 
         _ = posix.system.sigprocmask(posix.SIG.SETMASK, &posix.sigemptyset(), null);
         // The first terminal that a session leader opens is its controlling
         // terminal.
-        const slave = posix.openZ(path, .{ .ACCMODE = .RDWR }, 0) catch posix.exit(127);
+        const slave = posix.openZ(path, .{ .ACCMODE = .RDWR }, 0) catch |err| forked.fail("open of the terminal", err, 127);
         _ = linux.ioctl(slave, linux.T.IOCSCTTY, 0);
         for (0..3) |i| {
-            if (linux.errno(linux.dup2(slave, @intCast(i))) != .SUCCESS) posix.exit(127);
+            if (linux.errno(linux.dup2(slave, @intCast(i))) != .SUCCESS) forked.leave(127);
         }
         if (slave > 2) posix.close(slave);
         if (ctx.env.get("HOME")) |home| posix.chdir(home) catch {};
         const err = posix.execve(argv[0].?, argv, env_block.slice.ptr);
-        log.err("execve failed: {}", .{err});
-        posix.exit(127);
+        forked.fail("execve", err, 127);
     }
 
     return .{ .pid = pid, .fd = master };

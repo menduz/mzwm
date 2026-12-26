@@ -21,6 +21,7 @@ const log = std.log.scoped(.widgets);
 const posix = @import("posix");
 
 const common = @import("common.zig");
+const forked = @import("../forked.zig");
 const widget_class = @import("lib").widgets.class;
 const widgets = @import("../widgets.zig");
 const ctx = common.ctx;
@@ -67,11 +68,10 @@ pub fn start(exec: []const u8) ?Process {
         _ = posix.setsid() catch {};
         _ = posix.system.sigprocmask(posix.SIG.SETMASK, &posix.sigemptyset(), null);
         // dup2 clears close-on-exec on the new descriptor.
-        if (linux.errno(linux.dup2(fds[1], 1)) != .SUCCESS) posix.exit(127);
+        if (linux.errno(linux.dup2(fds[1], 1)) != .SUCCESS) forked.leave(127);
         if (ctx.env.get("HOME")) |home| posix.chdir(home) catch {};
         const err = posix.execve("sh", &argv, env_block.slice.ptr);
-        log.err("execve failed: {}", .{ err });
-        posix.exit(127);
+        forked.fail("execve", err, 127);
     }
 
     posix.close(fds[1]);

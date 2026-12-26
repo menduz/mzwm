@@ -57,7 +57,9 @@ if declare -F before_river >/dev/null; then
   before_river
 fi
 
-river -no-xwayland -c "kwm -log-level debug" >"$work/river.log" 2>&1 &
+# A test can give the command of kwm in TEST_KWM_COMMAND, for example with
+# LD_PRELOAD. river runs it with sh -c.
+river -no-xwayland -c "${TEST_KWM_COMMAND:-kwm -log-level debug}" >"$work/river.log" 2>&1 &
 pids+=("$!")
 
 for _ in $(seq 100); do

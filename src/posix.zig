@@ -321,6 +321,16 @@ pub fn exit(status: u8) noreturn {
 }
 
 
+/// Exits without the exit handlers (atexit) and without a flush of stdio.
+/// A forked copy of kwm must use this function, not `exit`.
+pub fn _exit(status: u8) noreturn {
+    if (builtin.link_libc) {
+        std.c._exit(status);
+    }
+    linux.exit_group(status);
+}
+
+
 pub const ExecveError = error{
     SystemResources,
     AccessDenied,

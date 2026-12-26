@@ -6,6 +6,7 @@
 {
   lib,
   runCommand,
+  runCommandCC,
   writeShellApplication,
   makeFontsConf,
   kwm,
@@ -66,6 +67,13 @@ let
           ${wlroots.src}/protocol/virtual-keyboard-unstable-v1.xml
       '';
 
+  # The exit handler of test-spawn.sh in kwm (LD_PRELOAD).
+  spawnPreload = runCommandCC "kwm-test-spawn-preload" { } ''
+    mkdir -p $out/lib
+    $CC -shared -fPIC -O2 -Wall -Wextra -o $out/lib/kwm-test-spawn-preload.so \
+      ${./test-spawn-preload.c}
+  '';
+
   # kwm with the solid background, for the tests of the desktop color. The
   # package of the flake has no background. The tests of the package ran
   # already.
@@ -117,6 +125,7 @@ let
         export TEST_SECURITY_CONTEXT=${./test-security-context.py}
         export TEST_NOTIFY=${./test-notify.py}
         export TEST_LOCK=${./test-lock.py}
+        export TEST_SPAWN_PRELOAD=${spawnPreload}/lib/kwm-test-spawn-preload.so
         export TEST_DEFAULT_CONFIG=${../config.def.zon}
         export TEST_NOTIFY_THEMES=${lib.makeSearchPath "share" notifyThemes}
         export TEST_ICON=${se98}/share/icons/SE98/devices/32/drive-harddisk.png
@@ -164,6 +173,7 @@ let
     tabs = mkTest "tabs";
     panes = mkTest "panes";
     floating-panes = mkTest "floating-panes";
+    spawn = mkTest "spawn";
   };
 in
 tests
@@ -192,5 +202,6 @@ tests
     tabs = mkCheck "tabs" "The host windows: the windows of a sandbox share one window with tabs; the keyboard, the pointer and the bar";
     panes = mkCheck "panes" "The panes of a host window: a drop at an edge of a pane splits it, the band resizes the sides, the pointer on a pane without the focus focuses it, a drop at the center joins the tabs, and a pane goes with its last tab";
     floating-panes = mkCheck "floating-panes" "A floating host window with panes keeps its size and its place through the hovers and the focus changes, and its title bar spans it";
+    spawn = mkCheck "spawn" "A process that kwm starts leaves no copy of kwm: the copies exit without the exit handlers of kwm";
   };
 }

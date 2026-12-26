@@ -1,8 +1,8 @@
 {
-  "because": "integration of the six queue branches of 2026-12-26 (HW24, HW21 bar drag, TR8 GTK menu, the layouts removal, HW1 host tag, HW20 rows): the anchored lines moved, the texts are the same",
+  "because": "CF7: spawn and the forked copies exit with forked.leave; the import of forked.zig moves the anchored lines of context.zig one line down, the texts are the same",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "1f0b164af6cce73c039f728101a3f3766c6b67ec"
+    "kwm": "ad2249cc821f870364a3b483d846b1823f70aa3e"
   },
   "files": {
     "kwm/src/lib/tabs.zig": "7f5927c5d31f1bfaad2987b5253d6a300edf96e504a2b40246d12d5cef6e0468",
@@ -10,7 +10,7 @@
     "kwm/src/wm/window.zig": "8c27cbc62732fc5dd137281bb1759353c56f1f25586cf65c580656d2afdc167b",
     "kwm/src/lib/window/drag.zig": "3abbf9b135c0a0d1194d5dc1b3342a9bea96c55aa468609a43a984babdc88c5d",
     "kwm/src/wm/seat.zig": "bdc95a425e5942dc7b0790457bc04a66b05baf599a24bbfecf27dac2fb549de7",
-    "kwm/src/wm/context.zig": "1c000113bf952d8b2de12e251336f2bef57417d65f478edad82571287372eb88"
+    "kwm/src/wm/context.zig": "4c59df8882451058a497951e1960725ca638c9b70d00cc206401b47ecafcdd49"
   },
   "claims": {
     "C01": {

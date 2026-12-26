@@ -140,6 +140,15 @@ and stop when kwm exits.
 `exit_session`. With `hook`, kwm runs the command first and quits only
 when it exits with status 0. SIGINT, SIGTERM and SIGQUIT quit kwm.
 
+**CF7. No copy of kwm stays.** A process that kwm starts (`CF5`) leaves
+no copy of kwm: the copy that kwm forks for it ends when the program
+starts, or when it cannot start, and the exit handlers of kwm and of its
+libraries do not run in that copy. Thus a copy cannot keep the connection
+of kwm to river, and a new kwm can manage the windows after a restart.
+This is only the behavior of processes, without a decision: a Zig test
+(`src/wm/forked.zig`) and the headless test `nix/test-spawn.sh` check it
+in place of a claim.
+
 ## 3. Bindings and modes (BD)
 
 **BD1. Key bindings.** A key binding has a keysym (not case sensitive),
