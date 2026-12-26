@@ -1,22 +1,22 @@
 {
-  "because": "integration of the queue branches of 2026-12-26 (HW24, HW21 bar drag, TR8 GTK menu, the layouts removal): the anchored lines moved, the texts are the same",
+  "because": "integration of the six queue branches of 2026-12-26 (HW24, HW21 bar drag, TR8 GTK menu, the layouts removal, HW1 host tag, HW20 rows): the anchored lines moved, the texts are the same",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "4aed849d7071e289ea524e1d7162ade70f3c4b69"
+    "kwm": "1f0b164af6cce73c039f728101a3f3766c6b67ec"
   },
   "files": {
-    "kwm/src/lib/tabs.zig": "ef6c979d1ef8f6609fe32f5e7cc809d2737d0427a572bff1c9ea1988eb95031d",
-    "kwm/src/wm/host.zig": "65ceb9339134b7417567672019cfbe3e87309badf85a6c8160f18140999486ee",
-    "kwm/src/wm/window.zig": "1004f5e1bf77773d8b84362541d0662bd3885d89b39dafa28abe6312a4376563",
+    "kwm/src/lib/tabs.zig": "7f5927c5d31f1bfaad2987b5253d6a300edf96e504a2b40246d12d5cef6e0468",
+    "kwm/src/wm/host.zig": "53b662b584bf4d81526fdb743f4461e0829f5ec33323cf6acc332d1c58dd5181",
+    "kwm/src/wm/window.zig": "8c27cbc62732fc5dd137281bb1759353c56f1f25586cf65c580656d2afdc167b",
     "kwm/src/lib/window/drag.zig": "3abbf9b135c0a0d1194d5dc1b3342a9bea96c55aa468609a43a984babdc88c5d",
     "kwm/src/wm/seat.zig": "bdc95a425e5942dc7b0790457bc04a66b05baf599a24bbfecf27dac2fb549de7",
     "kwm/src/wm/context.zig": "1c000113bf952d8b2de12e251336f2bef57417d65f478edad82571287372eb88"
   },
   "claims": {
     "C01": {
-      "Claims.hosted_iff": "1426b23bd691e06c",
-      "Model.candidate": "a6c78c0100c82eda",
-      "Model.hosted": "7fd9847cf4b7ac11"
+      "Claims.hosted_iff": "2ca2a001e91a82ed",
+      "Model.candidate": "51c407ed9a664c3c",
+      "Model.hosted": "24a1199c5d4fdc6e"
     },
     "C02": {
       "Claims.can_merge_iff": "4c4f5a56938cc763",
@@ -551,6 +551,11 @@
       "Model.policy": "91b760f3522b85ad",
       "Model.can_merge": "d3aa41f19bbaa7bc",
       "Shipped.shipped": "0b8cda2783f9590e"
+    },
+    "C50": {
+      "Claims.hosted_host_as_sandbox": "e37e17580d34d727",
+      "Model.hosted": "24a1199c5d4fdc6e",
+      "Model.candidate": "51c407ed9a664c3c"
     }
   }
 }

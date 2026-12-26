@@ -1,12 +1,12 @@
 {
-  "because": "integration of the queue branches of 2026-12-26 (HW24, HW21 bar drag, TR8 GTK menu, the layouts removal): the anchored lines moved, the texts are the same",
+  "because": "integration of the six queue branches of 2026-12-26 (HW24, HW21 bar drag, TR8 GTK menu, the layouts removal, HW1 host tag, HW20 rows): the anchored lines moved, the texts are the same",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "4aed849d7071e289ea524e1d7162ade70f3c4b69"
+    "kwm": "8bf4d61b38bdade970c202933ab09654ce0cf9f1"
   },
   "files": {
     "kwm/src/lib/tabs/split_tree.zig": "bc04a0c13e66915310e66f6003dd66d249bc19158be1a40003b2300dd24741a0",
-    "kwm/src/wm/host.zig": "65ceb9339134b7417567672019cfbe3e87309badf85a6c8160f18140999486ee",
+    "kwm/src/wm/host.zig": "53b662b584bf4d81526fdb743f4461e0829f5ec33323cf6acc332d1c58dd5181",
     "kwm/src/wm/context.zig": "1c000113bf952d8b2de12e251336f2bef57417d65f478edad82571287372eb88"
   },
   "claims": {
