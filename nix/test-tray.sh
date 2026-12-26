@@ -1,11 +1,15 @@
 # Tests the collapsed tray (tray.collapse): the bar shows only the items with
 # a symbolic icon and the items that need attention, and all items while the
-# pointer is on the tray. Run it with the environment of `kwm-test-tray` in
-# tests.nix. Refer to src/lib/tray/collapse.zig.
+# pointer is on the tray. Then the menu of an item (TR8): a right click on
+# the icon shows the GTK window of kwm below the bar, Escape closes it with
+# the event "closed", and Return chooses the first row with the event
+# "clicked". Run it with the environment of `kwm-test-tray` in tests.nix.
+# Refer to src/lib/tray/collapse.zig, src/lib/tray/menu_rows.zig and
+# src/wm/tray/menu_window.zig.
 #
 # The items of test-tray.py have the icons of a small hicolor theme in the
 # home of the test: a symbolic square (drawn in the color of the text,
-# #a1a1a1), a red square and a green square.
+# #a1a1a1), a red square and a green square. The red item has a dbusmenu.
 #
 # Usage: kwm-test-tray
 set -euo pipefail
@@ -49,7 +53,8 @@ square_svg 0000ff >"$icons/scalable/apps/blue.svg"
 square_svg 000000 >"$icons/scalable/apps/playsym-symbolic.svg"
 
 mkfifo "$work/tray"
-python3 "$TEST_TRAY" "$work/tray" netsym:netsym:Active colorapp:colorapp:Active attn:attn:Active &
+: >"$work/menu-events"
+python3 "$TEST_TRAY" "$work/tray" "$work/menu-events" netsym:netsym:Active colorapp:colorapp:Active:menu attn:attn:Active &
 pids+=("$!")
 exec {tray_fd}>"$work/tray"
 
@@ -251,9 +256,119 @@ else
 fi
 input move 640 400
 
+# The menu of an item (TR8). The red item has the dbusmenu of test-tray.py.
+# The pointer on the tray shows all items; a right click on the red icon
+# opens the menu: a layer surface of GTK below the bar, at the icon.
+
+# changed <before.png> <after.png> <x0> <y0> <x1> <y1>: the number of
+# pixels of the box that differ between the two images.
+changed() {
+  python3 - "$@" <<'PY'
+import sys
+from PIL import Image, ImageChops
+before = Image.open(sys.argv[1]).convert("RGB")
+after = Image.open(sys.argv[2]).convert("RGB")
+box = tuple(int(v) for v in sys.argv[3:7])
+diff = ImageChops.difference(before.crop(box), after.crop(box)).convert("L")
+print(sum(1 for p in diff.getdata() if p))
+PY
+}
+
+# expect_log <regex> <description>: the log of kwm has a line that matches
+# the extended regex, within 5 seconds.
+expect_log() {
+  for _ in $(seq 50); do
+    if grep -qE "$1" "$work/river.log"; then
+      echo "ok: $2"
+      return
+    fi
+    sleep 0.1
+  done
+  echo "FAIL: $2 (no line matches $1)"
+  failed=1
+}
+
+# expect_event <line> <description>: the events file of the dbusmenu has
+# the line, within 5 seconds.
+expect_event() {
+  for _ in $(seq 50); do
+    if grep -qxF "$1" "$work/menu-events"; then
+      echo "ok: $2"
+      return
+    fi
+    sleep 0.1
+  done
+  echo "FAIL: $2 (events: $(tr '\n' ';' <"$work/menu-events"))"
+  failed=1
+}
+
+input move $((blue_x + 6)) 8
+expect_tray "the pointer on the tray shows all items, for the menu" yes yes yes
+grim "$work/before.png"
+red_x=$(square "$work/before.png" ff0000)
+if [ "$red_x" = none ]; then
+  echo "FAIL: the red item for the menu"
+  failed=1
+else
+  # The box below the bar where the menu shows: the menu ends at the right
+  # edge of the icon, because the icon is near the right edge of the output.
+  box=($((red_x - 400)) 20 $((red_x + 40)) 300)
+  input move $((red_x + 6)) 8
+  input press right
+  input release right
+  expect_log "the menu shows: 6 rows" "a right click on the item shows its menu with the rows of the dbusmenu"
+  sleep 0.5
+  grim "$work/menu.png"
+  n=$(changed "$work/before.png" "$work/menu.png" "${box[@]}")
+  if [ "$n" -gt 200 ]; then
+    echo "ok: the menu draws below the bar at the item ($n pixels)"
+  else
+    echo "FAIL: the menu draws below the bar at the item ($n pixels changed)"
+    failed=1
+  fi
+  if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then cp "$work/menu.png" "$TEST_SCREENSHOT_DIR/tray-menu.png"; fi
+
+  # Escape closes the menu without a choice: the item gets "closed".
+  input key 1 down
+  input key 1 up
+  expect_event "menu closed 0" "Escape closes the menu, and the item gets the event closed"
+  expect_log "the menu closed" "kwm forgets the menu"
+  sleep 0.3
+  grim "$work/after.png"
+  n=$(changed "$work/before.png" "$work/after.png" "${box[@]}")
+  if [ "$n" -lt 50 ]; then
+    echo "ok: the menu is gone ($n pixels differ)"
+  else
+    echo "FAIL: the menu is gone ($n pixels differ)"
+    failed=1
+  fi
+
+  # The menu again: the first row has the keyboard focus, Return chooses
+  # it, and the item gets "clicked" for Open (id 1), then "closed".
+  : >"$work/menu-events"
+  input press right
+  input release right
+  for _ in $(seq 50); do
+    [ "$(grep -c "the menu shows: 6 rows" "$work/river.log")" -ge 2 ] && break
+    sleep 0.1
+  done
+  if [ "$(grep -c "the menu shows: 6 rows" "$work/river.log")" -ge 2 ]; then
+    echo "ok: a second right click shows the menu again"
+  else
+    echo "FAIL: a second right click shows the menu again"
+    failed=1
+  fi
+  sleep 0.5
+  input key 28 down
+  input key 28 up
+  expect_event "menu clicked 1" "Return chooses the first row: the item gets clicked for it"
+  expect_event "menu closed 0" "and the menu closes"
+fi
+input move 640 400
+
 if [ "$failed" -ne 0 ]; then
   echo "kwm-test-tray: the log of kwm:" >&2
-  grep -E "tray|icons" "$work/river.log" | tail -40 >&2 || true
+  grep -E "tray|icons|menu|gtk|Gtk|GLib" "$work/river.log" | tail -60 >&2 || true
   exit 1
 fi
 echo "kwm-test-tray: all tests passed"

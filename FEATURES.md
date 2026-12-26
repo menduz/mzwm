@@ -96,7 +96,9 @@ devices; kwm does not.
 **FD5. The session bus.** With the tray, kwm has one connection to the
 session bus and the name `io.github.menduz.kwm`. The settings portal, the
 present method and the notification server use this connection: without
-the tray, they do not exist.
+the tray, they do not exist. GTK, which draws the menus of the tray, has
+connections of its own to the session bus and to river; its main context
+runs in the poll loop of kwm, on the one thread of kwm.
 
 **FD6. The command line.** `kwm -c PATH` gives the configuration file,
 `-log-level` the log level, `-v` the version. `kwm bindings [MODIFIERS]`
@@ -806,15 +808,23 @@ the item has only a menu, or when `Activate` is unknown), a middle click
 `SecondaryActivate`, a right click the menu; a wheel step sends `Scroll(±1,
 "vertical")`.
 
-**TR8. The menus.** The menu of an item (dbusmenu) runs in an external
-program: kwm writes one row per entry to the standard input of
-`tray.menu_command` (`{title}`, `{x}`, `{y}` and `{right}` give the item
-and its place), and sends "clicked" for the index that the program writes.
-A submenu is a row that cannot be chosen, with its entries indented below
-it and in its search words; check and radio entries show their state;
-separators and hidden entries are skipped. One menu runs at a time; a
-click on the same item, on a window, or on the bar closes it. An item
-without a dbusmenu gets `ContextMenu`.
+**TR8. The menus.** The menu of an item (dbusmenu) is a window of kwm on
+the overlay layer, drawn with GTK in the GTK theme of the session, at the
+item: below a top bar or above a bottom bar, at the left edge of the icon,
+or ending at its right edge when the icon is nearer to the right edge of
+the output. The menu has one row per entry of the dbusmenu: a submenu is a
+heading that cannot be chosen, with its entries indented below it; a check
+or radio entry shows its state; a disabled entry cannot be chosen; a
+separator shows between two rows of its submenu and nowhere else; a hidden
+entry and an empty submenu have no row; an entry with an icon name shows
+the icon. A click on a row, or Return on the focused row, sends "clicked"
+for its entry and closes the menu; the arrow keys move the focus. One menu
+shows at a time; it closes on Escape, on a click on the same item, on a
+window or on the bar, when the keyboard focus leaves it, and when the item
+goes. kwm then sends "closed". An item without a dbusmenu gets
+`ContextMenu`. The menu is drawing and protocol, with no decision rule: its
+check is the Zig tests of the rows and the headless test of the tray
+(`nix/test-tray.sh`), in place of a Rocq claim.
 
 ## 16. Sandbox capabilities (SC)
 

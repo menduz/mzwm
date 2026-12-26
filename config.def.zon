@@ -227,14 +227,7 @@
             .collapse = false,
             // color saturation of the icons: 1 colored, 0 grayscale, 0.1 = 90% gray and 10% color
             .saturation = 1.0,
-            // the menus of the items: rows on stdin, the index of the chosen row on stdout
-            // {title}: name of the item, {x} {y} {right}: place of the icon on its output
-            // this rofi shows the menu at the top right corner, below the bar
-            .menu_command = .{
-                "rofi", "-dmenu", "-i", "-no-custom", "-format", "i", "-p", "{title}",
-                "-show-icons", "-icon-theme", "Adwaita",
-                "-theme-str", "window { location: north east; anchor: north east; x-offset: 0px; y-offset: {y}px; width: 360px; }",
-            },
+            // the menus of the items are windows of kwm, in the GTK theme of the session
         },
 
         // override colors

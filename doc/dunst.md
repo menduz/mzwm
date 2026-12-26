@@ -557,8 +557,8 @@ window does not hold them: they show above it (the overlay layer).
 - dunst opens the menu with `/usr/bin/dmenu -p dunst` (the default; nix-config
   gives none), which NixOS does not have: today the menu does not open, and a
   left click on a notification with more than one action only closes it.
-  kwm shows the menu as the menu of a tray item (`tray/menu.zig`), one line
-  per action label, then the URLs.
+  kwm shows the menu as the menu of a tray item (`tray/menu.zig`, a GTK
+  window at the notification), one row per action label, then the URLs.
 - The menu holds no lock on the notifications (D-6): when the user selects a
   line, kwm checks that the notification is still there.
 - A URL of a notification of a sandbox opens in that sandbox, not on the

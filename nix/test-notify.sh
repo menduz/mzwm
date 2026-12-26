@@ -19,8 +19,8 @@
 # the text color. A critical notification flashes between #ff3333
 # (bar.widget_colors) and the window color.
 #
-# The menu of the actions is a script in place of rofi: it keeps its rows
-# and chooses the second row.
+# The menu of the actions is the menu window of kwm (TR8, a GTK window at
+# the notification): the test chooses the second row with the keyboard.
 #
 # Usage: kwm-test-notify
 #
@@ -28,20 +28,6 @@
 set -euo pipefail
 
 TEST_NAME=notify
-
-menu_script=$(mktemp -d)/menu
-printf '#!%s\ncat >"$HOME/menu-rows"\necho 1\n' "$(command -v bash)" >"$menu_script"
-chmod +x "$menu_script"
-TEST_KWM_CONFIG=$(python3 - "$TEST_DEFAULT_CONFIG" "$menu_script" <<'PY'
-import re
-import sys
-text = open(sys.argv[1]).read()
-text, n = re.subn(r'\.menu_command = \.\{.*?\n            \},', '.menu_command = .{ "%s" },' % sys.argv[2], text, flags=re.S)
-assert n == 1, n
-print(text)
-PY
-)
-grep -q "$menu_script" <<<"$TEST_KWM_CONFIG"
 
 # Two schemes of win-classic-theme: "Windows Standard" and "Teal". The
 # settings portal gives the first, and the second at SIGUSR1.
@@ -397,17 +383,28 @@ expect_line "^closed $(id single) 2$" "a click on the body of a notification wit
 no_line "^action $(id single) " "and invokes no action" 0.5
 
 # The control method Action of a notification with two actions shows the
-# menu of the actions; the script chooses the second row.
+# menu of the actions: a window of kwm with one row per action (TR8). The
+# first row has the keyboard focus; Down then Return chooses the second.
 send notify menu Menu actions=one,First,two,Second
 sleep 0.6
 send call action0 Action u:0
-expect_line "^action $(id menu) two$" "the menu of the actions invokes the chosen action"
-if [ "$(cat "$HOME/menu-rows" 2>/dev/null)" = "$(printf 'First\nSecond')" ]; then
-  echo "ok: the menu shows the labels of the actions"
+for _ in $(seq 50); do
+  grep -q "the menu Menu shows: 2 rows" "$work/river.log" && break
+  sleep 0.1
+done
+if grep -q "the menu Menu shows: 2 rows" "$work/river.log"; then
+  echo "ok: the menu shows the two actions"
 else
-  echo "FAIL: the rows of the menu: $(cat "$HOME/menu-rows" 2>/dev/null)"
+  echo "FAIL: the menu shows the two actions ($(grep -c "the menu" "$work/river.log") menu lines)"
   failed=1
 fi
+sleep 0.5
+if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then grim "$TEST_SCREENSHOT_DIR/notify-menu.png"; fi
+input key 108 down
+input key 108 up
+input key 28 down
+input key 28 up
+expect_line "^action $(id menu) two$" "the menu of the actions invokes the chosen action"
 send close "$(id menu)"
 expect_line "^closed $(id menu) 3$" "CloseNotification closes it"
 

@@ -1,23 +1,24 @@
-//! The menu of a tray item (com.canonical.dbusmenu), in an external program
-//! such as rofi. There is one menu at a time.
+//! The menu of a tray item (com.canonical.dbusmenu), in a window of kwm
+//! (FEATURES.md TR8). There is one menu at a time.
 //!
-//! kwm gets the layout of the menu, and writes one row for each menu item
-//! to the standard input of `bar.tray.menu_command`. A submenu is a row that
-//! cannot be chosen, with its items indented below it. The rows have the row
-//! options of rofi: icon, nonselectable, active, and meta with the names of
-//! the submenus, so that a search for a submenu also finds its items. The
-//! program writes the index of the chosen row to its standard output, and
-//! kwm sends the event "clicked" for that item.
+//! kwm gets the layout of the menu from the item, makes the rows of
+//! lib.tray.menu_rows from it (a submenu is a heading that cannot be
+//! chosen, with its entries indented below it), and shows them in a GTK
+//! window on the overlay layer at the place of the icon (menu_window.zig).
+//! When the user chooses a row, kwm sends the event "clicked" for that
+//! entry to the item, then "closed". `choose` shows rows that kwm gives, for
+//! example the actions of a notification, in the same window.
 
 const std = @import("std");
 const mem = std.mem;
-const linux = std.os.linux;
 const log = std.log.scoped(.tray_menu);
-
-const posix = @import("posix");
 
 const sd = @import("../sd_bus.zig");
 const Context = @import("../context.zig");
+const menu_rows = @import("lib").tray.menu_rows;
+const Node = menu_rows.Node;
+const Row = menu_rows.Row;
+const menu_window = @import("menu_window.zig");
 
 const ctx = Context.get();
 
@@ -26,32 +27,16 @@ const menu_interface = "com.canonical.dbusmenu";
 /// Where the menu shows: the position of the icon in logical pixels of its
 /// output. `x` is the left edge of the icon, `y` is the edge of the bar
 /// below a top bar or above a bottom bar, and `right` is the distance from
-/// the right edge of the icon to the right edge of the output.
+/// the right edge of the icon to the right edge of the output. The menu
+/// starts at the left edge of the icon, or ends at its right edge when the
+/// icon is nearer to the right edge of the output.
 pub const Place = struct {
     x: i32,
     y: i32,
     right: i32,
-};
-
-const ToggleType = enum { none, checkmark, radio };
-
-const Node = struct {
-    id: i32,
-    label: []const u8 = "",
-    icon_name: []const u8 = "",
-    enabled: bool = true,
-    visible: bool = true,
-    separator: bool = false,
-    submenu: bool = false,
-    toggle_type: ToggleType = .none,
-    toggle_state: i32 = -1,
-    children: []Node = &.{},
-};
-
-const Process = struct {
-    pid: posix.pid_t,
-    fd: posix.fd_t,
-    output: std.ArrayList(u8) = .empty,
+    /// For a bottom bar: the distance from the bottom edge of the output to
+    /// `y`. The menu then ends at `y`. null: the menu starts at `y`.
+    bottom: ?i32 = null,
 };
 
 /// A menu of rows that kwm gives (`choose`), not of a tray item: the
@@ -78,18 +63,13 @@ const Menu = struct {
     /// The layout was read again after AboutToShow of the empty submenus.
     refreshed: bool = false,
     root: Node = .{ .id = 0 },
-    /// The id of the menu item of each row. A submenu row has `no_id`.
-    row_ids: std.ArrayList(i32) = .empty,
-    process: ?Process = null,
+    /// The rows of the window, in its order.
+    rows: std.ArrayList(Row) = .empty,
 };
 
 var menu: ?*Menu = null;
 /// The number of menus that opened. Refer to `opened`.
 var open_count: u32 = 0;
-
-const no_id = -1;
-/// The indentation of the items of a submenu, for each level.
-const indent = "    ";
 
 
 /// Show the menu at `path` of the item at `service`.
@@ -117,9 +97,10 @@ pub fn is_open(service: []const u8) bool {
 }
 
 
-/// Close the menu without a choice: send "closed" to the item, then stop
-/// the menu program. kwm does this when the user clicks a different
-/// window, focuses a different window, or goes to a different output.
+/// Close the menu without a choice: send "closed" to the item, then close
+/// the window. kwm does this when the user clicks a different window,
+/// focuses a different window, or goes to a different output; the window
+/// does it at Escape and when the keyboard leaves it.
 pub fn dismiss() void {
     const m = menu orelse return;
     log.debug("{s}: dismiss the menu", .{ m.service });
@@ -133,8 +114,8 @@ pub fn dismiss() void {
 }
 
 
-/// Show `rows` in the menu program, with the title `title`. The callback of
-/// `choice` gets the index of the chosen row, or null without a choice.
+/// Show `rows` in a menu with the title `title`. The callback of `choice`
+/// gets the index of the chosen row, or null without a choice.
 pub fn choose(title: []const u8, rows: []const []const u8, place: Place, choice: Choice) void {
     close();
     open_count +%= 1;
@@ -161,82 +142,52 @@ fn start_choice(title: []const u8, rows: []const []const u8, place: Place, choic
     menu = m;
     const a = m.arena.allocator();
     m.title = try a.dupe(u8, title);
-    var text: std.Io.Writer.Allocating = .init(a);
-    for (rows) |row| {
-        // Each row is one line.
-        for (row) |c| try text.writer.writeByte(if (c == '\n' or c == '\r' or c == 0) ' ' else c);
-        try text.writer.writeByte('\n');
+    for (rows, 0..) |row, i| {
+        try m.rows.append(ctx.gpa, .{ .kind = .entry, .id = @intCast(i), .label = try a.dupe(u8, row) });
     }
-    try run_program(m, text.written());
+    try menu_window.open(m.title, m.rows.items, m.place, false, callbacks);
+    log.info("the menu {s} shows: {} rows", .{ m.title, m.rows.items.len });
 }
 
 
-/// Stop the menu program and forget the menu.
+/// Close the window and forget the menu.
 pub fn close() void {
     const m = menu orelse return;
     menu = null;
+    menu_window.close();
+    log.info("the menu closed", .{});
     _ = sd.sd_bus_slot_unref(m.slot);
     for (m.submenu_slots.items) |slot| _ = sd.sd_bus_slot_unref(slot);
     m.submenu_slots.deinit(ctx.gpa);
-    if (m.process) |*process| {
-        // The program has its own session (setsid), thus its process group
-        // has the same id. Stop the group, so that a wrapper script does
-        // not keep the menu open.
-        _ = std.c.kill(-process.pid, .TERM);
-        posix.close(process.fd);
-        process.output.deinit(ctx.gpa);
-    }
-    m.row_ids.deinit(ctx.gpa);
+    m.rows.deinit(ctx.gpa);
     m.arena.deinit();
     ctx.gpa.destroy(m);
 }
 
 
-/// The standard output of the menu program, for poll.
-pub fn poll_fd() ?posix.pollfd {
-    const m = menu orelse return null;
-    const process = m.process orelse return null;
-    return .{ .fd = process.fd, .events = posix.POLL.IN, .revents = 0 };
-}
+// The window.
+
+const callbacks: menu_window.Callbacks = .{
+    .chosen = on_chosen,
+    .dismissed = dismiss,
+};
 
 
-/// Read the standard output of the menu program. When the program stops,
-/// send "clicked" for the chosen row.
-pub fn handle_fd() void {
+/// The user chose the row at `index`: send "clicked" for its entry, then
+/// "closed". For a menu of `choose`, call its callback.
+fn on_chosen(index: usize) void {
     const m = menu orelse return;
-    const process = &(m.process orelse return);
-    var buffer: [256]u8 = undefined;
-    while (true) {
-        const n = posix.read(process.fd, &buffer) catch |err| switch (err) {
-            error.WouldBlock => return,
-            else => {
-                log.warn("read the menu program failed: {}", .{ err });
-                close();
-                return;
-            },
-        };
-        if (n == 0) break;
-        process.output.appendSlice(ctx.gpa, buffer[0..n]) catch {
-            close();
-            return;
-        };
-    }
-
-    // The program stopped.
-    const text = mem.trim(u8, process.output.items, " \t\r\n");
     if (m.choice) |c| {
-        const row: ?usize = std.fmt.parseInt(usize, text, 10) catch null;
+        const row: ?usize = if (menu_rows.choosable(m.rows.items, index)) index else null;
         close();
         c.callback(c.cookie, row);
         return;
     }
-    if (std.fmt.parseInt(usize, text, 10)) |row| {
-        if (row < m.row_ids.items.len and m.row_ids.items[row] != no_id) {
-            const id = m.row_ids.items[row];
-            log.debug("{s}: clicked {}", .{ m.service, id });
-            send_event(m, id, "clicked");
-        }
-    } else |_| {}
+    if (menu_rows.choosable(m.rows.items, index)) {
+        const id = m.rows.items[index].id;
+        log.debug("{s}: clicked {}", .{ m.service, id });
+        send_event(m, id, "clicked");
+    }
     send_event(m, 0, "closed");
     close();
 }
@@ -249,6 +200,21 @@ fn send_event(m: *Menu, id: i32, event: [:0]const u8) void {
     );
 }
 
+
+/// Show the rows of the tree in the window.
+fn show(m: *Menu) !void {
+    try menu_rows.rows(&m.rows, ctx.gpa, &m.root, 0);
+    if (m.rows.items.len == 0) {
+        log.info("{s}: the menu is empty", .{ m.service });
+        close();
+        return;
+    }
+    try menu_window.open(m.title, m.rows.items, m.place, true, callbacks);
+    log.info("{s}: the menu shows: {} rows", .{ m.service, m.rows.items.len });
+}
+
+
+// The dbusmenu of the item.
 
 fn start(bus: *sd.Bus, service: []const u8, path: []const u8, title: []const u8, place: Place) !void {
     const m = try ctx.gpa.create(Menu);
@@ -318,7 +284,7 @@ fn on_layout(msg: *sd.Message, userdata: ?*anyopaque, _: *sd.Error) callconv(.c)
         if (m.pending > 0) return 0;
     }
     show(m) catch |err| {
-        log.err("{s}: start the menu program failed: {}", .{ m.service, err });
+        log.err("{s}: show the menu failed: {}", .{ m.service, err });
         close();
     };
     return 0;
@@ -426,180 +392,4 @@ fn read_node(msg: *sd.Message, a: mem.Allocator) !Node {
     node.children = children.items;
     if (node.children.len > 0) node.submenu = true;
     return node;
-}
-
-
-// The rows.
-
-/// Write the rows of the children of `node`. `depth` is the number of
-/// submenus above the children, and `parents` has their names.
-fn write_rows(m: *Menu, w: *std.Io.Writer, node: *const Node, depth: usize, parents: []const u8) !void {
-    const a = m.arena.allocator();
-    for (node.children) |*child| {
-        if (!child.visible or child.separator) continue;
-        if (child.submenu and child.children.len == 0) continue;
-        const label = try strip_mnemonics(a, child.label);
-        const on = child.toggle_state == 1;
-        const mark = switch (child.toggle_type) {
-            .none => "",
-            .checkmark => if (on) "✓ " else "☐ ",
-            .radio => if (on) "● " else "○ ",
-        };
-
-        for (0..depth) |_| try w.writeAll(indent);
-        try w.print("{s}{s}", .{ mark, label });
-        // The row options of rofi: "\x00" before the first, "\x1f" between.
-        var separator: []const u8 = "\x00";
-        if (child.icon_name.len > 0) {
-            try w.print("{s}icon\x1f{s}", .{ separator, child.icon_name });
-            separator = "\x1f";
-        }
-        if (!child.enabled or child.submenu) {
-            try w.print("{s}nonselectable\x1ftrue", .{ separator });
-            separator = "\x1f";
-        }
-        if (on) {
-            try w.print("{s}active\x1ftrue", .{ separator });
-            separator = "\x1f";
-        }
-        if (parents.len > 0) try w.print("{s}meta\x1f{s}", .{ separator, parents });
-        try w.writeByte('\n');
-        try m.row_ids.append(ctx.gpa, if (child.submenu) no_id else child.id);
-
-        if (child.submenu) {
-            const sub_parents =
-                if (parents.len > 0) try std.fmt.allocPrint(a, "{s} {s}", .{ parents, label })
-                else label;
-            try write_rows(m, w, child, depth + 1, sub_parents);
-        }
-    }
-}
-
-
-/// Remove the "_" before a mnemonic letter. "__" is one "_". A new line is
-/// a space, because each row is one line.
-fn strip_mnemonics(a: mem.Allocator, label: []const u8) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    var i: usize = 0;
-    while (i < label.len) : (i += 1) {
-        switch (label[i]) {
-            '_' => if (i + 1 < label.len and label[i + 1] == '_') {
-                try out.append(a, '_');
-                i += 1;
-            },
-            '\n', '\r', 0 => try out.append(a, ' '),
-            else => |c| try out.append(a, c),
-        }
-    }
-    return out.items;
-}
-
-
-// The menu program.
-
-fn show(m: *Menu) !void {
-    const a = m.arena.allocator();
-
-    var rows: std.Io.Writer.Allocating = .init(a);
-    try write_rows(m, &rows.writer, &m.root, 0, "");
-    if (m.row_ids.items.len == 0) {
-        log.info("{s}: the menu is empty", .{ m.service });
-        close();
-        return;
-    }
-    try run_program(m, rows.written());
-}
-
-
-/// Start the menu program with the rows `rows`, with the title and the
-/// place of `m` in its arguments.
-fn run_program(m: *Menu, rows: []const u8) !void {
-    const cfg = ctx.cfg.bar.tray orelse return error.NoTray;
-    const a = m.arena.allocator();
-
-    // The arguments, with the places of the menu.
-    const argv = try a.allocSentinel(?[*:0]const u8, cfg.menu_command.len, null);
-    for (cfg.menu_command, 0..) |arg, i| {
-        var out: std.Io.Writer.Allocating = .init(a);
-        var rest = arg;
-        while (mem.indexOfScalar(u8, rest, '{')) |open_i| {
-            try out.writer.writeAll(rest[0..open_i]);
-            rest = rest[open_i..];
-            // A "{" that does not start a placeholder stays, for example in
-            // the theme strings of rofi.
-            if (mem.indexOfScalar(u8, rest, '}')) |end| {
-                if (try write_placeholder(&out.writer, m, rest[1..end])) {
-                    rest = rest[end + 1 ..];
-                    continue;
-                }
-            }
-            try out.writer.writeByte('{');
-            rest = rest[1..];
-        }
-        try out.writer.writeAll(rest);
-        argv[i] = (try a.dupeSentinel(u8, out.written(), 0)).ptr;
-    }
-    if (argv.len == 0) return error.NoMenuCommand;
-
-    m.process = try spawn(a, argv, rows);
-}
-
-
-/// Write the value of the placeholder `name`. Return false for an unknown
-/// name.
-fn write_placeholder(w: *std.Io.Writer, m: *const Menu, name: []const u8) !bool {
-    if (mem.eql(u8, name, "title")) try w.writeAll(m.title)
-    else if (mem.eql(u8, name, "x")) try w.print("{}", .{ m.place.x })
-    else if (mem.eql(u8, name, "y")) try w.print("{}", .{ m.place.y })
-    else if (mem.eql(u8, name, "right")) try w.print("{}", .{ m.place.right })
-    else return false;
-    return true;
-}
-
-
-/// Start the program with `input` on its standard input. Its standard output
-/// goes to a pipe that the main loop polls.
-fn spawn(a: mem.Allocator, argv: [:null]?[*:0]const u8, input: []const u8) !Process {
-    const env_block = try ctx.env.createPosixBlock(a, .{});
-
-    var stdin: [2]i32 = undefined;
-    if (linux.errno(linux.pipe2(&stdin, .{ .CLOEXEC = true })) != .SUCCESS) return error.Pipe;
-    defer posix.close(stdin[1]);
-    var stdout: [2]i32 = undefined;
-    if (linux.errno(linux.pipe2(&stdout, .{ .CLOEXEC = true })) != .SUCCESS) {
-        posix.close(stdin[0]);
-        return error.Pipe;
-    }
-
-    const pid = posix.fork() catch |err| {
-        posix.close(stdin[0]);
-        posix.close(stdout[0]);
-        posix.close(stdout[1]);
-        return err;
-    };
-    if (pid == 0) {
-        _ = posix.setsid() catch {};
-        _ = posix.system.sigprocmask(posix.SIG.SETMASK, &posix.sigemptyset(), null);
-        // dup2 clears close-on-exec on the new descriptors.
-        if (linux.errno(linux.dup2(stdin[0], 0)) != .SUCCESS) posix.exit(127);
-        if (linux.errno(linux.dup2(stdout[1], 1)) != .SUCCESS) posix.exit(127);
-        if (ctx.env.get("HOME")) |home| posix.chdir(home) catch {};
-        const err = posix.execve(argv[0].?, argv.ptr, env_block.slice.ptr);
-        log.err("execve {s} failed: {}", .{ argv[0].?, err });
-        posix.exit(127);
-    }
-    posix.close(stdin[0]);
-    posix.close(stdout[1]);
-
-    // The rows are small, and the program reads them when it starts.
-    var written: usize = 0;
-    while (written < input.len) {
-        const n = linux.write(stdin[1], input[written..].ptr, input.len - written);
-        if (linux.errno(n) != .SUCCESS) break;
-        written += n;
-    }
-
-    const flags = posix.fcntl(stdout[0], posix.F.GETFL, 0) catch 0;
-    _ = posix.fcntl(stdout[0], posix.F.SETFL, flags | (1 << @bitOffsetOf(posix.O, "NONBLOCK"))) catch {};
-    return .{ .pid = pid, .fd = stdout[0] };
 }

@@ -15,7 +15,10 @@ const Window = @import("window.zig");
 const Context = @import("context.zig");
 const widgets = @import("widgets.zig");
 const tray = @import("tray.zig");
-const tray_menu = @import("tray/menu.zig");
+// GTK comes with the tray: without it, the build has no GTK modules.
+const gtk = if (build_options.tray_enabled) @import("gtk.zig") else struct {
+    pub const max_fds = 0;
+};
 const poll_timeout = @import("lib").poll_timeout;
 
 const FDType = enum {
@@ -25,7 +28,9 @@ const FDType = enum {
     key_repeat,
     widget_script,
     tray,
-    tray_menu,
+    /// A file descriptor of the main context of GLib (GTK, the menus of
+    /// the tray). Refer to gtk.zig.
+    glib,
     overlay,
     sandbox_ps,
 };
@@ -62,8 +67,9 @@ pub fn run(wl_display: *wl.Display) !void {
     const signal_fd = try posix.signalfd(-1, &mask, (1 << @bitOffsetOf(posix.O, "NONBLOCK")) | (1 << @bitOffsetOf(posix.O, "CLOEXEC")));
     defer posix.close(signal_fd);
 
-    // One more file descriptor for each widget script.
-    const fd_type_num = @typeInfo(FDType).@"enum".field_names.len + 2 * widgets.max_widgets;
+    // One more file descriptor for each widget script, and the file
+    // descriptors of the main context of GLib.
+    const fd_type_num = @typeInfo(FDType).@"enum".field_names.len + 2 * widgets.max_widgets + gtk.max_fds;
     var fd_buffer: [fd_type_num]posix.pollfd = undefined;
     var fd_type_buffer: [fd_type_num]FDType = undefined;
     var poll_fds: std.ArrayList(posix.pollfd) = .initBuffer(&fd_buffer);
@@ -117,9 +123,13 @@ pub fn run(wl_display: *wl.Display) !void {
                 try poll_fds.appendBounded(fd);
                 try fd_types.appendBounded(.tray);
             }
-            if (tray_menu.poll_fd()) |fd| {
-                try poll_fds.appendBounded(fd);
-                try fd_types.appendBounded(.tray_menu);
+            // The main context of GLib: prepare and query before the
+            // poll, check and dispatch after it (gtk.zig). Its timeout
+            // caps the timeout of the poll.
+            tray_timeout = poll_timeout.min(tray_timeout, gtk.prepare());
+            for (gtk.poll_fds()) |fd| {
+                try poll_fds.appendBounded(.{ .fd = fd.f_fd, .events = @bitCast(fd.f_events), .revents = 0 });
+                try fd_types.appendBounded(.glib);
             }
         }
 
@@ -151,8 +161,10 @@ pub fn run(wl_display: *wl.Display) !void {
             // A script that stops gives POLL.HUP. Read to the end of the pipe.
             // sd-bus reads and writes the bus, and finds the errors.
             const events: i16 = switch (fd_type) {
-                .widget_script, .tray_menu, .overlay, .sandbox_ps => posix.POLL.IN | posix.POLL.HUP,
+                .widget_script, .overlay, .sandbox_ps => posix.POLL.IN | posix.POLL.HUP,
                 .tray => poll_fd.events | posix.POLL.HUP | posix.POLL.ERR,
+                // GLib gets all its events below.
+                .glib => 0,
                 else => posix.POLL.IN,
             };
             if (poll_fd.revents & events != 0) {
@@ -169,11 +181,25 @@ pub fn run(wl_display: *wl.Display) !void {
                     },
                     .widget_script => if (comptime build_options.bar_enabled) widgets.handle_script_fd(poll_fd.fd),
                     .tray => if (comptime build_options.tray_enabled) tray.dispatch(),
-                    .tray_menu => if (comptime build_options.tray_enabled) tray_menu.handle_fd(),
+                    .glib => {},
                     .overlay => if (comptime build_options.overlay_enabled) @import("overlay.zig").handle_fd(),
                     .sandbox_ps => if (comptime build_options.bar_enabled) @import("tooltip.zig").handle_ps_fd(),
                 }
             }
+        }
+
+        // The sources of GLib that are ready, and its timers: each prepare
+        // above gets this check and dispatch, also when no file descriptor
+        // of GLib has an event.
+        if (comptime build_options.tray_enabled) {
+            var revents_buffer: [gtk.max_fds]i16 = undefined;
+            var count: usize = 0;
+            for (fd_types.items, poll_fds.items) |fd_type, poll_fd| {
+                if (fd_type != .glib) continue;
+                revents_buffer[count] = poll_fd.revents;
+                count += 1;
+            }
+            gtk.dispatch(revents_buffer[0..count]);
         }
     }
 }

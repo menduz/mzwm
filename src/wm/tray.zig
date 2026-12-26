@@ -455,7 +455,7 @@ pub fn click(item: *Item, button: types.Button, x: i32, y: i32, place: MenuPlace
 }
 
 
-/// Show the dbusmenu of the item in the menu program. An item without a
+/// Show the dbusmenu of the item in a window of kwm. An item without a
 /// dbusmenu gets ContextMenu, and shows its menu itself.
 fn show_menu(item: *Item) void {
     const b = bus orelse return;
@@ -586,6 +586,11 @@ fn open() !void {
     try keep(slot);
 
     log.info("connected to the session bus as {s}", .{ unique_name });
+
+    // The menus of the items are GTK windows: GTK starts with the tray,
+    // once (tray/menu_window.zig, gtk.zig). Without GTK, the tray works
+    // without menus.
+    _ = @import("gtk.zig").init();
 
     // The GTK theme of the desktop shares this connection.
     @import("settings_portal.zig").attach(b.?);

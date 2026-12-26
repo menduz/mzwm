@@ -253,6 +253,11 @@ pub fn handle_click(self: *Self, seat: *Seat) void {
                     .bottom => self.output.height - self.height(true),
                 },
                 .right = self.output.width - right,
+                // Above a bottom bar, the menu ends at the top of the bar.
+                .bottom = switch (ctx.cfg.bar.position) {
+                    .top => null,
+                    .bottom => self.height(true),
+                },
             });
             return;
         }
