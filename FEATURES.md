@@ -803,31 +803,28 @@ the item has only a menu, or when `Activate` is unknown), a middle click
 `SecondaryActivate`, a right click the menu; a wheel step sends `Scroll(±1,
 "vertical")`.
 
-**TR8. The menus.** The menu of an item (dbusmenu) is a window of kwm on
-the overlay layer, drawn with GTK in the GTK theme, the icon theme and the
-color scheme that kwm follows (`TH1`, `TH3`, `TH4`): kwm gives them to GTK
-at its start and after each change, so a menu has the theme of the desktop
-also when the session gives GTK no settings. The menu has the nodes of a
-GTK menu (`popover.menu`, `contents`, `modelbutton`, a `label.title` for
-the name of a submenu), so the theme draws it as its own menus: their
-frame, the sizes and margins of their items, and the color of the item
-under the pointer or with the keyboard focus; the indentation of a submenu
-is inside its items, and the color of an item spans the menu. The menu
-shows at the item: below a top bar or above a bottom bar, at the left edge of the icon,
-or ending at its right edge when the icon is nearer to the right edge of
-the output. The menu has one row per entry of the dbusmenu: a submenu is a
-heading that cannot be chosen, with its entries indented below it; a check
-or radio entry shows its state; a disabled entry cannot be chosen; a
-separator shows between two rows of its submenu and nowhere else; a hidden
-entry and an empty submenu have no row; an entry with an icon name shows
-the icon. A click on a row, or Return on the focused row, sends "clicked"
-for its entry and closes the menu; the arrow keys move the focus. One menu
-shows at a time; it closes on Escape, on a click on the same item, on a
-window or on the bar, when the keyboard focus leaves it, and when the item
-goes. kwm then sends "closed". An item without a dbusmenu gets
-`ContextMenu`. The menu is drawing and protocol, with no decision rule: its
-check is the Zig tests of the rows and the headless test of the tray
-(`nix/test-tray.sh`), in place of a Rocq claim.
+**TR8. The menus.** The menu of an item (dbusmenu) is a native GTK menu
+(a popover menu of a GTK menu model), the popup of a small window of kwm on
+the overlay layer, in the GTK theme, the icon theme and the color scheme
+that kwm follows (`TH1`, `TH3`, `TH4`): kwm gives them to GTK at its start
+and after each change, so a menu has the theme of the desktop also when
+the session gives GTK no settings, and GTK draws it as every menu of the
+theme. The menu shows at the item: below a top bar or above a bottom bar,
+starting at the left edge of the icon, or ending at its right edge when
+the icon is nearer to the right edge of the output. The menu has one item
+per entry of the dbusmenu: a submenu is a submenu of the GTK menu, which
+opens beside it; a check or radio entry shows its state; a disabled entry
+cannot be chosen; a separator divides the items of its submenu into
+sections, and shows only between two items; a hidden entry and an empty
+submenu have no item; an entry with an icon name gives GTK the icon. A
+click on an item, or Return on the selected item, sends "clicked" for its
+entry and closes the menu; the keyboard moves as in every GTK menu. One
+menu shows at a time; it closes on Escape, on a click outside it, when the
+keyboard leaves it, and when the item goes. kwm then sends "closed". An
+item without a dbusmenu gets `ContextMenu`. The menu is drawing and
+protocol, with no decision rule: its check is the Zig tests of the rows
+and the headless test of the tray (`nix/test-tray.sh`), in place of a Rocq
+claim.
 
 ## 16. Sandbox capabilities (SC)
 

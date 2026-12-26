@@ -419,6 +419,20 @@ else
     echo "FAIL: the item under the pointer has the selection color of the theme ($selected pixels; TR8)"
     failed=1
   fi
+  # The submenu "More" is a submenu of the GTK menu: the pointer on its item
+  # opens it beside the menu, a second panel in the face color.
+  face_before=$(count "$work/menu-hover.png" d4d0c8 0 20 1280 400)
+  input move $((red_x - 20)) 92
+  sleep 0.8
+  grim "$work/menu-submenu.png"
+  if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then cp "$work/menu-submenu.png" "$TEST_SCREENSHOT_DIR/tray-menu-submenu.png"; fi
+  face_after=$(count "$work/menu-submenu.png" d4d0c8 0 20 1280 400)
+  if [ "$face_after" -gt $((face_before + 1000)) ]; then
+    echo "ok: the pointer on the item of a submenu opens the submenu beside the menu ($face_before, then $face_after pixels of the face)"
+  else
+    echo "FAIL: the pointer on the item of a submenu opens the submenu beside the menu ($face_before, then $face_after pixels of the face)"
+    failed=1
+  fi
   # Back on the tray: the pointer left it, and the tray collapses without
   # it; the pointer on the blue item gives the state of before.png.
   input move $((blue_x + 6)) 8
@@ -466,9 +480,13 @@ else
     echo "FAIL: the menu has the face of the new theme (#$menu_face for #c0c0c0; TR8)"
     failed=1
   fi
+  # The keyboard of a GTK menu: Down selects the first item, Return
+  # chooses it.
+  input key 108 down
+  input key 108 up
   input key 28 down
   input key 28 up
-  expect_event "menu clicked 1" "Return chooses the first row: the item gets clicked for it"
+  expect_event "menu clicked 1" "Down and Return choose the first item: the item gets clicked for it"
   expect_event "menu closed 0" "and the menu closes"
 fi
 input move 640 400

@@ -395,8 +395,9 @@ expect_line "^closed $(id single) 2$" "a click on the body of a notification wit
 no_line "^action $(id single) " "and invokes no action" 0.5
 
 # The control method Action of a notification with two actions shows the
-# menu of the actions: a window of kwm with one row per action (TR8). The
-# first row has the keyboard focus; Down then Return chooses the second.
+# menu of the actions: a native GTK menu with one item per action (TR8).
+# No item is selected; Down selects the first, Down again the second, and
+# Return chooses it.
 send notify menu Menu actions=one,First,two,Second
 sleep 0.6
 send call action0 Action u:0
@@ -412,6 +413,8 @@ else
 fi
 sleep 0.5
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then grim "$TEST_SCREENSHOT_DIR/notify-menu.png"; fi
+input key 108 down
+input key 108 up
 input key 108 down
 input key 108 up
 input key 28 down

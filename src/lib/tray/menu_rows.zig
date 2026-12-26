@@ -109,6 +109,30 @@ pub fn choosable(list: []const Row, index: usize) bool {
 }
 
 
+/// The index after the rows of the submenu of the heading at `index`: the
+/// rows below it that are deeper. A GTK menu model takes them as the
+/// submenu of the heading (TR8).
+pub fn submenu_end(list: []const Row, index: usize) usize {
+    const depth = list[index].depth;
+    var i = index + 1;
+    while (i < list.len and list[i].depth > depth) : (i += 1) {}
+    return i;
+}
+
+
+/// The label for GTK with its mnemonics: a label without mnemonics gets
+/// "__" for each "_", so GTK shows it as it is.
+pub fn mnemonic_label(a: mem.Allocator, label: []const u8, mnemonics: bool) mem.Allocator.Error![:0]const u8 {
+    if (mnemonics) return a.dupeSentinel(u8, label, 0);
+    var out: std.ArrayList(u8) = .empty;
+    for (label) |c| {
+        try out.append(a, c);
+        if (c == '_') try out.append(a, '_');
+    }
+    return out.toOwnedSliceSentinel(a, 0);
+}
+
+
 /// The label without the "_" of a mnemonic, as a dbusmenu writes it: "__"
 /// is one "_", one "_" before a letter is not shown. For a row that GTK
 /// does not read with its mnemonics, for example a heading.
@@ -300,4 +324,27 @@ test "plain_label: the mnemonic goes, a double underscore is one" {
     try testing.expectEqualStrings("snake_case", try plain_label(a, "snake__case"));
     try testing.expectEqualStrings("plain", try plain_label(a, "plain"));
     try testing.expectEqualStrings("end", try plain_label(a, "end_"));
+}
+
+test "submenu_end: the deeper rows after a heading" {
+    const list = [_]Row{
+        .{ .kind = .entry, .depth = 0 },
+        .{ .kind = .heading, .depth = 0 },
+        .{ .kind = .entry, .depth = 1 },
+        .{ .kind = .heading, .depth = 1 },
+        .{ .kind = .entry, .depth = 2 },
+        .{ .kind = .separator, .depth = 1 },
+        .{ .kind = .entry, .depth = 1 },
+        .{ .kind = .entry, .depth = 0 },
+    };
+    try testing.expectEqual(@as(usize, 7), submenu_end(&list, 1));
+    try testing.expectEqual(@as(usize, 5), submenu_end(&list, 3));
+    try testing.expectEqual(@as(usize, 1), submenu_end(&list, 0));
+}
+
+test "mnemonic_label: a label without mnemonics keeps its underscores" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    try testing.expectEqualStrings("Open_file", try mnemonic_label(arena.allocator(), "Open_file", true));
+    try testing.expectEqualStrings("a__b", try mnemonic_label(arena.allocator(), "a_b", false));
 }
