@@ -354,6 +354,19 @@ pub fn set_floating(self: *Self, floating: bool) void {
 }
 
 
+/// The maximized state (WS8) ends for all the tabs of the host window: a
+/// drag of the host window out of the title area of the bar (HW21). A tab
+/// that is not maximized stays as it is. Refer to window.zig.
+pub fn unmaximize(self: *Self) void {
+    const list = self.all_windows(ctx.gpa) catch |err| {
+        log.err("<{*}> unmaximize failed: {}", .{ self, err });
+        return;
+    };
+    defer ctx.gpa.free(list);
+    for (list) |window| window.toggle_maximize(false);
+}
+
+
 /// All the tabs of this host window (one pane) go into the pane `pane` of
 /// `target` at the gap `index`, in their order, as `add_to` puts one
 /// window there: the active tab stays active and shows in the place of

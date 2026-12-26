@@ -1,5 +1,5 @@
 {
-  "scope": "The tabs of the host windows of kwm (src/lib/tabs.zig, applied in src/wm/host.zig): which windows share a host window (a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, that a window is in at most one host window, that a host window moved by the pointer (its tag, the empty part of its tab bar, or the pointer binding) floats, is tiled and merges with all its tabs (HW21, HW22), and that a tab moved alone leaves it. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out. A change of the tags or of the output of a tab moves its host window with all its tabs (HW23).",
+  "scope": "The tabs of the host windows of kwm (src/lib/tabs.zig, applied in src/wm/host.zig): which windows share a host window (a new window joins the host window of its sandbox that had the focus last, with its own tags and visible, else one of its own), which tab is active after a new tab, a close, a drag along the tab bar and a drop, that a window is in at most one host window, that a host window moved by the pointer (its tag, the empty part of its tab bar, the pointer binding, or the title area of the bar while it shows its tabs) floats, is tiled and merges with all its tabs (HW21, HW22), and that a tab moved alone leaves it. The outputs, the geometry of the places, the order of the focus stack, the drawing and the pointer are left out. A change of the tags or of the output of a tab moves its host window with all its tabs (HW23).",
   "roots": {
     "kwm": "../.."
   },
@@ -159,11 +159,18 @@
       "The window keeps its host window, or gets one of its own"
     ],
     [
+      "D01",
+      "kwm",
+      "src/lib/window/drag.zig",
+      "pub fn moves_host(grip: Grip) bool {",
+      "The grip of the press that moves the host window (bind.py reads it)"
+    ],
+    [
       "S01",
       "kwm",
       "src/wm/seat.zig",
-      "const whole_host = !op_data.tab and !op_data.from_bar;",
-      "The move is of the host window (bind.py reads it)"
+      "const whole_host = drag_zig.moves_host(.{ .tab = op_data.tab, .bar = op_data.from_bar, .bar_tabs = op_data.bar_tabs });",
+      "The move is of the host window: the decision of drag.moves_host on the grip of the press"
     ],
     [
       "X01",
@@ -545,19 +552,21 @@
       "id": "C42",
       "theorem": "Findings.shipped_whole_host_iff",
       "anchors": [
+        "D01",
         "S01"
       ],
-      "says": "The code moves the host window exactly when the press was not on a tab and not on the title in the bar (HW21)."
+      "says": "The code moves the host window exactly when the press was not on a tab and not on the title of a window in the bar: from the bar, only while it shows the tabs of the host window (HW21)."
     },
     {
       "id": "C43",
       "theorem": "Findings.drag_edges",
       "anchors": [
+        "D01",
         "S01",
         "W04",
         "H07"
       ],
-      "says": "The edges of a drag with the decision of the code: by the tag, a host window of two tabs floats with both; by a tab, that tab floats alone and the other stays tiled; a lone tab is a host window of its own either way; a drop at an edge tiles both; a drag from the bar moves the window alone (HW21)."
+      "says": "The edges of a drag with the decision of the code: by the tag, a host window of two tabs floats with both; by a tab, that tab floats alone and the other stays tiled; a lone tab is a host window of its own either way; a drop at an edge tiles both; a drag of the title of a window in the bar moves the window alone; a drag from the bar while it shows the tabs of the host window floats both in their host window (HW21)."
     },
     {
       "id": "C44",
@@ -674,10 +683,22 @@
       "replace": "(to =? from)"
     },
     {
-      "why": "the move by the tag or the empty part of the tab bar takes the active tab out alone, as before HW21",
-      "in": "kwm:src/wm/seat.zig",
-      "find": "const whole_host = !op_data.tab and !op_data.from_bar;",
-      "replace": "const whole_host = !op_data.tab or !op_data.from_bar;"
+      "why": "a press on a tab moves the host window: the tab never leaves alone",
+      "in": "kwm:src/lib/window/drag.zig",
+      "find": "    return !grip.tab and (!grip.bar or grip.bar_tabs);",
+      "replace": "    return !grip.tab or (!grip.bar or grip.bar_tabs);"
+    },
+    {
+      "why": "a drag from the bar of a maximized host window takes the active tab out alone, as before the rule of HW21 for the bar",
+      "in": "kwm:src/lib/window/drag.zig",
+      "find": "    return !grip.tab and (!grip.bar or grip.bar_tabs);",
+      "replace": "    return !grip.tab and !grip.bar;"
+    },
+    {
+      "why": "a drag of the title of a window in the bar moves its host window",
+      "in": "kwm:src/lib/window/drag.zig",
+      "find": "    return !grip.tab and (!grip.bar or grip.bar_tabs);",
+      "replace": "    return !grip.tab;"
     },
     {
       "why": "the active tab of the target after a merge is the first tab of the moved host window",

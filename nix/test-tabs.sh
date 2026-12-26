@@ -1,9 +1,11 @@
 # Tests the host windows of kwm: the tiled windows of a sandbox on the same
 # tags share one window in the layout, with a tab for each of them in its
 # title bar; only the active tab shows. The keyboard, the pointer (a click,
-# a drag, a middle click that closes a tab) and the tabs in the bar. Refer
-# to src/wm/host.zig, tabs.zig and tab_bar.zig. Run it with the environment
-# of `kwm-test-tabs` in tests.nix.
+# a drag, a middle click that closes a tab) and the tabs in the bar; a drag
+# from the title area of the bar moves a maximized host window with all its
+# tabs, out of the maximized state (HW21 of FEATURES.md). Refer to
+# src/wm/host.zig, tabs.zig, tab_bar.zig and src/lib/window/drag.zig. Run it
+# with the environment of `kwm-test-tabs` in tests.nix.
 #
 # The sandbox of the test: kwm reads the cgroup of a client from
 # KWM_TEST_SANDBOX_PROC/<pid>/cgroup (test-client.py writes it, with
@@ -261,8 +263,49 @@ grim "$work/tabs-bar.png"
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
   cp "$work/tabs-bar.png" "$TEST_SCREENSHOT_DIR/"
 fi
-chord $SUPER $M
-expect_state w1 "maximized=0" "the host window is tiled again"
+
+# A drag from the title area of the bar moves the maximized host window
+# with all its tabs (HW21): the maximized state ends for the host window,
+# both tabs float as one host window at two thirds of the area below the
+# bar (DR1; remember_floating_geometry is false), the active tab stays
+# active, and no tab leaves or joins a host window. The press is on the
+# empty part of the title area, after the tabs: bar.draw_tabs logs the span
+# of the row in the dynamic component of the bar and the width of the tags
+# before it (the output has the scale 1: a physical pixel is a logical
+# pixel). Before this rule, the active tab left alone at that size, and
+# the other tab stayed in the layout.
+bar_row=$(grep -E "tabs of pane [0-9]+ of .* in the bar, [0-9]+ to [0-9]+, after [0-9]+ of the tags" "$work/river.log" | tail -1 | sed -E 's/.*in the bar, ([0-9]+) to ([0-9]+), after ([0-9]+) of the tags.*/\1 \2 \3/')
+read -r row_x0 row_x1 tags_width <<<"$bar_row"
+press_x=$((tags_width + row_x1 - 20))
+echo "press on the empty part of the title area of the bar at $press_x, 11 (the row: $row_x0-$row_x1, after $tags_width)"
+detach_height=$(( (720 - bar_height) * 2 / 3 ))
+joins=$(log_count "joins as tab")
+leaves=$(log_count "leaves, ")
+floats=$(log_count "floating: true with 2 tabs")
+unmaximized=$(log_count "toggle maximize: false")
+input "move $press_x 11"
+input "press"
+input "move $((press_x - 100)) 300"
+expect_state w1 "^maximized=0 activated=1 .* tiled=0 .* width=853 height=$detach_height$" \
+  "the drag from the bar: the host window floats, not maximized, at two thirds of the area, w1 active"
+expect_state w2 "^maximized=0 activated=0 .* tiled=0 .* width=853 height=$detach_height$" \
+  "the hidden tab floats with it, at the same size"
+expect_log_count "floating: true with 2 tabs" $((floats + 1)) "the host window floats with its 2 tabs"
+expect_log_count "toggle maximize: false" $((unmaximized + 1)) "the maximized state ends"
+if [ "$(log_count "joins as tab")" -eq "$joins" ] && [ "$(log_count "leaves, ")" -eq "$leaves" ]; then
+  echo "ok: no tab left or joined a host window on the drag from the bar"
+else
+  echo "FAIL: a tab left or joined a host window on the drag from the bar ($(log_count "joins as tab") joins, were $joins; $(log_count "leaves, ") leaves, were $leaves)"
+  failed=1
+fi
+# The release at the left edge tiles the host window again with both tabs,
+# as the master window (DR2, HW21), for the next steps.
+masters=$(log_count "drop .*: master")
+input "move 4 300"
+input "release"
+expect_log_count "drop .*: master" $((masters + 1)) "the release at the left edge: the host window is tiled again"
+expect_state w1 "^maximized=0 activated=1 .* tiled=1 " "the host window is tiled again with w1 active, not maximized"
+expect_state w2 "^maximized=0 activated=0 .* tiled=1 " "the other tab is tiled with it"
 
 # A change of the tags of a tab moves the host window with all its tabs
 # (HW23): w1 (the active tab) and w2 go to the tag 2 together, the active
@@ -523,11 +566,12 @@ else
   failed=1
 fi
 # At the left edge: tiled again with both tabs, as the master window.
+masters=$(log_count "drop .*: master")
 tag_press w7 -12
 input "move 200 300"
 input "move 4 300"
 input "release"
-expect_log "drop .*: master" "a drop at the left edge"
+expect_log_count "drop .*: master" $((masters + 1)) "a drop at the left edge"
 expect_state w7 "tiled=1.*activated=1|activated=1.*tiled=1" "the host window is tiled again, w7 active"
 expect_state w6 "tiled=1" "the hidden tab is tiled with it"
 # Another host window of the sandbox: w8 joins, and tab_detach gives it a

@@ -1073,8 +1073,18 @@ a tiled host window floats with all its tabs when the pointer goes farther
 than `drag.float_distance`, at the size it had, and a floating host window
 released at an edge of the output (`DR2`) is tiled with all its tabs; the
 tabs keep their host window, and the active tab stays active. Only a press
-on a tab moves the tab alone (`HW9`), and a drag of the title in the bar
-(`BR8`, `DR1`) moves the window alone. A press on the tag or on the empty
+on a tab moves the tab alone (`HW9`), and a drag of the title of a window
+in the bar (`BR8`, `DR1`) moves that window alone. A drag from the title
+area of the bar while it shows the tag and the tabs of a host window
+(`HW12`, `HW20`: the host window is maximized or fills the output) moves
+the host window with all its tabs, from the tag, from a tab or from the
+empty part: the maximized state (`WS8`) ends for the host window and all
+its tabs, they float as one host window at the size and the place of
+`DR1`, no tab leaves, and the active tab stays active (a press on a tab
+there shows it first, `HW12`). The floating state of this rule has its
+claims in `proofs/host-tabs/`; the end of the maximized state has a Zig
+test and the headless test `nix/test-tabs.sh` in place of a claim, and
+the rule has no look of its own. A press on the tag or on the empty
 part of the row of any pane (`HW16`) moves the host window with all its
 panes. This refines `HW11`: a window that changes its floating state with
 its host window keeps it.
@@ -1327,7 +1337,8 @@ notify, pinned, tabs. The tests of the sandboxes use a fake sandbox
 to `HW5`, `HW9` and the gaps of `HW10` (the merge rule, the active tab
 after a close, a new tab and a drop, one host window per window, the join
 with the tags of the window), on `HW21` and `HW22` (a host window
-moved by the pointer floats, is tiled and merges with all its tabs), and
+moved by the pointer, also from the title area of the bar while it shows
+its tabs, floats, is tiled and merges with all its tabs), and
 on `HW23` (a change of the tags of a tab moves its host window with all
 its tabs, and the active tab stays).
 `proofs/host-panes/` proves 24 claims on `HW14`, `HW15`, `HW17`, `HW18`

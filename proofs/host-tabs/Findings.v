@@ -124,23 +124,30 @@ Example merge_edges :
 Proof. repeat split. Qed.
 
 (* The move of a host window (HW21). The code decides: the press was not on
-   a tab, and not on the title in the bar. *)
-Theorem shipped_whole_host_iff : forall tab from_bar,
-  shipped_whole_host tab from_bar = true <-> tab = false /\ from_bar = false.
-Proof. intros [] []; simpl; intuition discriminate. Qed.
+   a tab, and not on the title of a window in the bar; from the bar, the
+   move is of the host window only while the bar shows the tabs of the host
+   window (HW12: it is maximized or fills the output). *)
+Theorem shipped_whole_host_iff : forall tab bar bar_tabs,
+  shipped_whole_host tab bar bar_tabs = true <-> tab = false /\ (bar = false \/ bar_tabs = true).
+Proof. intros [] [] []; simpl; intuition (try discriminate; auto). Qed.
 
 (* The edges of a drag: the host window of two tabs by its tag floats with
    both; by a tab, that tab floats alone and the other stays tiled; a lone
-   tab by its tab is a host window of its own either way. *)
+   tab by its tab is a host window of its own either way; a drop at an edge
+   tiles both; a drag of the title of a window in the bar moves the window
+   alone; a drag from the bar while it shows the tabs of the host window
+   (HW12) floats both, in their host window. *)
 Example drag_edges :
-  drag_float (grip_of (shipped_whole_host false false)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
+  drag_float (grip_of (shipped_whole_host false false false)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
     = [FHost 0 [FWindow 1 true; FWindow 2 true]] /\
-  drag_float (grip_of (shipped_whole_host true false)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
+  drag_float (grip_of (shipped_whole_host true false false)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
     = [FHost 0 [FWindow 2 false]; FHost 9 [FWindow 1 true]] /\
-  drag_float (grip_of (shipped_whole_host true false)) 1 9 (FHost 0 [FWindow 1 false])
+  drag_float (grip_of (shipped_whole_host true false false)) 1 9 (FHost 0 [FWindow 1 false])
     = [FHost 9 [FWindow 1 true]] /\
-  drop_tile (grip_of (shipped_whole_host false false)) 1 9 (FHost 0 [FWindow 1 true; FWindow 2 true])
+  drop_tile (grip_of (shipped_whole_host false false false)) 1 9 (FHost 0 [FWindow 1 true; FWindow 2 true])
     = [FHost 0 [FWindow 1 false; FWindow 2 false]] /\
-  drag_float (grip_of (shipped_whole_host false true)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
-    = [FHost 0 [FWindow 2 false]; FHost 9 [FWindow 1 true]].
+  drag_float (grip_of (shipped_whole_host false true false)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
+    = [FHost 0 [FWindow 2 false]; FHost 9 [FWindow 1 true]] /\
+  drag_float (grip_of (shipped_whole_host false true true)) 1 9 (FHost 0 [FWindow 1 false; FWindow 2 false])
+    = [FHost 0 [FWindow 1 true; FWindow 2 true]].
 Proof. repeat split. Qed.

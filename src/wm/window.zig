@@ -58,6 +58,10 @@ const MoveState = union(enum) {
         /// A press on a tab of the tab bar (not on the tag, nor on the empty
         /// part): the tab goes along the tab bar first. Refer to host.zig.
         tab: bool = false,
+        /// The title area of the bar showed the tag and the tabs of the
+        /// host window (HW12): the move is of the host window (HW21).
+        /// Refer to drag.moves_host.
+        bar_tabs: bool = false,
     };
 
     start: Data,
@@ -256,6 +260,11 @@ operator: union(enum) {
         tab: bool = false,
         /// The press was on the title of the window in the bar.
         from_bar: bool = false,
+        /// The title area of the bar showed the tag and the tabs of the
+        /// host window of the window at the press (HW12): the move is of
+        /// the host window with all its tabs (HW21). Refer to
+        /// drag.moves_host.
+        bar_tabs: bool = false,
         /// The pane that the window leaves by the drag (the press on its
         /// tab): a drop at the center of that pane gives the window a host
         /// window of its own (HW18). 0: none.
@@ -1559,7 +1568,11 @@ pub fn float_from_drag(self: *Self, width: i32, height: i32, whole_host: bool) v
 /// the pointer, at the same place along the width. `start_x`, `start_width`
 /// and `start_height` are the place of the window at the press at `press_x`.
 /// The pointer is at (`pointer_x`, `pointer_y`). The coordinates of the
-/// pointer are those of the compositor. Refer to drag.zig.
+/// pointer are those of the compositor. With `whole_host`, the bar showed
+/// the tabs of the host window of the window (HW12) and the move is of the
+/// host window (HW21): it floats with all its tabs, which keep it, and the
+/// maximized state ends for all of them; else the window alone floats, and
+/// leaves its host window (HW11). Refer to drag.zig and host.zig.
 pub fn detach_from_bar(
     self: *Self,
     start_x: i32,
@@ -1569,6 +1582,7 @@ pub fn detach_from_bar(
     press_x: i32,
     pointer_x: i32,
     pointer_y: i32,
+    whole_host: bool,
 ) void {
     const output = self.output orelse return;
     const current: drag_zig.Size = .{ .width = start_width, .height = start_height };
@@ -1577,8 +1591,13 @@ pub fn detach_from_bar(
         else if (self.floating_geometry) |g| .{ .width = g.width, .height = g.height }
         else null;
 
-    self.toggle_floating(true);
-    self.toggle_maximize(false);
+    if (whole_host and self.host != null) {
+        self.host.?.set_floating(true);
+        self.host.?.unmaximize();
+    } else {
+        self.toggle_floating(true);
+        self.toggle_maximize(false);
+    }
 
     const size = drag_zig.detach_size(full, current, remembered, .{
         .width = output.exclusive_width(),
@@ -2192,13 +2211,15 @@ pub fn handle_events(self: *Self) void {
                                 .start_height = self.height,
                                 .pointer_x = data.seat.pointer_position.x,
                                 .pointer_y = data.seat.pointer_position.y,
-                                // A maximized window of the float layout
-                                // also stays in its place until the distance.
-                                .tiled = self.managed_by_layout() or (data.from_bar and self.maximize),
+                                // A maximized window of the float layout,
+                                // and a host window whose tabs the bar shows,
+                                // also stay in their place until the distance.
+                                .tiled = self.managed_by_layout() or (data.from_bar and (self.maximize or data.bar_tabs)),
                                 .detach = data.from_bar,
-                                .full = self.maximize or self.fills_output(),
+                                .full = drag_zig.detach_full(self.maximize, self.fills_output(), data.bar_tabs),
                                 .tab = data.tab,
                                 .from_bar = data.from_bar,
+                                .bar_tabs = data.bar_tabs,
                                 .from_pane = if (data.tab and self.host != null) (if (self.host.?.pane_of(self)) |p| p.id else 0) else 0,
                                 .seat = data.seat,
                             },

@@ -16,10 +16,12 @@ has the findings and the claims.
 `bind.py` reads three decisions of the code and writes `Shipped.v`: the
 line of `host.find_for` (a new window joins only a host window with its
 own tags, the repair of F01), `tabs.merged_active` (the active tab after a
-merge, HW22) and the `whole_host` line of `seat.zig` (a move by the pointer
-is of the host window when the press was not on a tab and not on the title
-in the bar, HW21); any other shape of the code stops the gate. A change of
-the anchored lines of `tabs.zig`, `host.zig`, `window.zig`, `seat.zig` and
+merge, HW22) and the return of `drag.moves_host` (`src/lib/window/drag.zig`,
+applied in `seat.zig`: a move by the pointer is of the host window when the
+press was not on a tab and not on the title of a window in the bar; from
+the bar only while it shows the tabs of the host window, HW21); any other
+shape of the code stops the gate. A change of the anchored lines of
+`tabs.zig`, `drag.zig`, `host.zig`, `window.zig`, `seat.zig` and
 `context.zig` turns the gate red until `./gate drift` is read and
 recorded.
 

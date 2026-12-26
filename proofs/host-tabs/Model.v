@@ -158,10 +158,12 @@ Definition uniform (h : fhost) : bool :=
   | w0 :: _ => forallb (fun w => Bool.eqb (floating w) (floating w0)) (wins h)
   end.
 
-(* seat.zig: the move of the pointer is of the host window (the press on
-   the tag or on the empty part of the tab bar, or the pointer binding),
-   or of one tab (the press on a tab, or a drag of the title in the bar).
-   Shipped.v gives the decision of the code. *)
+(* drag.moves_host, applied in seat.zig: the move of the pointer is of the
+   host window (the press on the tag or on the empty part of the tab bar,
+   the pointer binding, or a press on the title area of the bar while it
+   shows the tabs of the host window: HW12), or of one tab (the press on a
+   tab, or a drag of the title of a window in the bar). Shipped.v gives the
+   decision of the code. *)
 Inductive grip := on_tab | on_bar.
 Definition grip_of (whole_host : bool) : grip := if whole_host then on_bar else on_tab.
 

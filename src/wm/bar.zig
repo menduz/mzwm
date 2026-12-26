@@ -365,6 +365,16 @@ pub fn tabs_at(self: *const Self, surface: *wl.Surface, surface_x: i32, surface_
 }
 
 
+/// True when the title area shows the tag and the tabs of the host window
+/// of `window` (HW12, HW20): `window` is a tab of the host window of
+/// `tabs_window`. A drag from the title area then moves the host window
+/// (HW21). Refer to drag.moves_host.
+pub fn shows_tabs_of(self: *const Self, window: *const Window) bool {
+    const shown = self.tabs_window orelse return false;
+    return shown.host != null and shown.host == window.host;
+}
+
+
 /// The row of a pane in the title area at `x` of the dynamic component
 /// (`pane_tabs`). null: no row there.
 fn pane_tabs_at(self: *const Self, x: i32) ?*const PaneTabs {
@@ -1395,7 +1405,10 @@ fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window:
             layout.deinit(ctx.gpa);
             return;
         };
-        log.debug("<{*}> tabs of pane {} of {*} in the bar, {} to {}", .{ self, pane.id, host, span.x0, span.x1 });
+        // The span in the dynamic component, then the width of the static
+        // component (the tags) before it, in physical pixels: a test adds
+        // the two to press on the row.
+        log.debug("<{*}> tabs of pane {} of {*} in the bar, {} to {}, after {} of the tags", .{ self, pane.id, host, span.x0, span.x1, self.static_component_width() });
     }
     self.tabs_window = window;
 }

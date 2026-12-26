@@ -4,6 +4,10 @@
 //!
 //! - A move of a tiled window by its title bar makes the window floating
 //!   when the pointer goes farther than `drag.float_distance`.
+//! - A move by the pointer is of the host window with all its tabs, or of
+//!   one window (`moves_host`): the grip of the press decides. A drag from
+//!   the title area of the bar while it shows the tabs of a host window
+//!   moves the host window, out of its maximized state (HW12, HW21).
 //! - A floating window that the pointer releases at an edge of the output
 //!   becomes tiled (`drag.tile_edge`). The edge on the side of the master
 //!   area gives a master window. The opposite edge gives a window at the top
@@ -29,6 +33,46 @@ pub fn floats(dx: i32, dy: i32, distance: ?i32) bool {
     const x: i64 = dx;
     const y: i64 = dy;
     return x * x + y * y > limit * limit;
+}
+
+
+/// What the pointer holds at the press that starts a move (DR1, HW9, HW21
+/// of FEATURES.md). All false: the pointer binding, or the tag or the empty
+/// part of a tab bar.
+pub const Grip = struct {
+    /// A tab of a tab bar (HW9).
+    tab: bool = false,
+    /// The title area of the bar (BR8).
+    bar: bool = false,
+    /// The title area of the bar shows the tag and the tabs of the host
+    /// window of the window (HW12, HW20): the host window has no title bar
+    /// there, it is maximized or fills the output. Only with `bar`.
+    bar_tabs: bool = false,
+};
+
+
+/// True when the move is of the host window with all its tabs (HW21): a
+/// press on the tag or on the empty part of a tab bar, the pointer binding,
+/// or a press on the title area of the bar while it shows the tabs of the
+/// host window (on the tag, on a tab or on the empty part: the press on a
+/// tab there has `tab` false, the tab is the window of the move). False:
+/// the window alone, for a press on a tab of a tab bar (HW9) or a drag of
+/// the title of a window in the bar. bind.py of proofs/host-tabs reads the
+/// line of the return.
+pub fn moves_host(grip: Grip) bool {
+    return !grip.tab and (!grip.bar or grip.bar_tabs);
+}
+
+
+/// True when a drag of the title in the bar takes the window out of a
+/// place as large as the output (`detach_size`): the window is maximized
+/// or fills the output, or the bar showed the tabs of its host window at
+/// the press (`bar_tabs` of `Grip`: the host window had no title bar then,
+/// HW12). The last case keeps the size of `DR1` when a press on a hidden
+/// tab in the bar shows that tab first (HW12), and this focus ends the
+/// maximized state before the drag (WS8).
+pub fn detach_full(maximized: bool, fills_output: bool, bar_tabs: bool) bool {
+    return maximized or fills_output or bar_tabs;
 }
 
 
@@ -196,6 +240,26 @@ test "floats: only farther than the distance" {
     // 23 * 23 + 23 * 23 = 1058 > 1024: farther than 32 on a diagonal.
     try testing.expect(floats(23, 23, 32));
     try testing.expect(!floats(22, 22, 32));
+}
+
+test "moves_host: the host window by its tag, by the binding, or from the bar with its tabs (HW21)" {
+    // The pointer binding, or the tag or the empty part of a tab bar.
+    try testing.expect(moves_host(.{}));
+    // A press on a tab of a tab bar moves the tab alone (HW9).
+    try testing.expect(!moves_host(.{ .tab = true }));
+    // A drag of the title of a window in the bar moves that window alone.
+    try testing.expect(!moves_host(.{ .bar = true }));
+    // The bar shows the tag and the tabs of a maximized host window (HW12):
+    // a drag from it moves the host window with all its tabs.
+    try testing.expect(moves_host(.{ .bar = true, .bar_tabs = true }));
+}
+
+test "detach_full: a maximized window, one that fills the output, or the tabs of a host window in the bar" {
+    try testing.expect(detach_full(true, false, false));
+    try testing.expect(detach_full(false, true, false));
+    try testing.expect(detach_full(false, false, true));
+    // A tiled window in the stack, or a floating window: its own size.
+    try testing.expect(!detach_full(false, false, false));
 }
 
 test "floats: null keeps the window tiled" {

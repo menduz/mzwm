@@ -81,6 +81,10 @@ decoration_move: ?struct {
     from_bar: bool = false,
     /// The press was on a tab of the tab bar.
     tab: bool = false,
+    /// The title area of the bar showed the tag and the tabs of the host
+    /// window of the window (HW12): the move is of the host window (HW21).
+    /// Refer to drag.moves_host.
+    bar_tabs: bool = false,
 } = null,
 /// A press on the border of this window. The next manage sequence starts to
 /// resize it. Refer to border_resize.zig.
@@ -311,7 +315,7 @@ pub fn manage(self: *Self) void {
     if (self.decoration_move) |move| {
         self.decoration_move = null;
         self.window_interaction(move.window);
-        move.window.prepare_move(.{ .start = .{ .seat = self, .from_bar = move.from_bar, .tab = move.tab } });
+        move.window.prepare_move(.{ .start = .{ .seat = self, .from_bar = move.from_bar, .tab = move.tab, .bar_tabs = move.bar_tabs } });
     }
 
     // A press on the band between two panes changes the ratio of the split.
@@ -1144,11 +1148,14 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                         // A press on the tag or on the empty part of the tab
                         // bar, or the pointer binding, moves the host window
                         // with all its tabs: a tiled one floats with all of
-                        // them (HW21 of FEATURES.md). Only a press on a tab,
-                        // or a drag of the title in the bar, moves the window
-                        // alone. Refer to host.zig.
+                        // them (HW21 of FEATURES.md); so does a drag from the
+                        // bar while it shows the tabs of the host window
+                        // (HW12), out of its maximized state. Only a press on
+                        // a tab, or a drag of the title of a window in the
+                        // bar, moves the window alone. Refer to
+                        // drag.moves_host and host.zig.
                         const tabbed = op_data.tab and (if (window.host) |host| (if (host.pane_of(window)) |pane| pane.tabs.len() > 1 else false) else false);
-                        const whole_host = !op_data.tab and !op_data.from_bar;
+                        const whole_host = drag_zig.moves_host(.{ .tab = op_data.tab, .bar = op_data.from_bar, .bar_tabs = op_data.bar_tabs });
                         if (op_data.tiled) {
                             if (tabbed) window.drag_tab(op_data.pointer_x + data.dx);
                             if (!drag_zig.floats(if (tabbed) 0 else data.dx, data.dy, ctx.cfg.drag.float_distance)) return;
@@ -1164,8 +1171,9 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                             window.update_host(.own);
                             ctx.manage_dirty(@src());
                         }
-                        // A drag from the bar: the window goes under the
-                        // pointer once, and the move continues from there.
+                        // A drag from the bar: the window (or the host
+                        // window with all its tabs) goes under the pointer
+                        // once, and the move continues from there.
                         if (op_data.detach) {
                             op_data.detach = false;
                             window.detach_from_bar(
@@ -1176,6 +1184,7 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                                 op_data.pointer_x,
                                 op_data.pointer_x + data.dx,
                                 op_data.pointer_y + data.dy,
+                                whole_host,
                             );
                             op_data.start_x = window.x - data.dx;
                             op_data.start_y = window.y - data.dy;
@@ -1270,7 +1279,7 @@ fn rwm_seat_listener(rwm_seat: *river.SeatV1, event: river.SeatV1.Event, seat: *
                                 window,
                                 data.pointer_x + data.dx,
                                 data.pointer_y + data.dy,
-                                !data.tab and !data.from_bar,
+                                drag_zig.moves_host(.{ .tab = data.tab, .bar = data.from_bar, .bar_tabs = data.bar_tabs }),
                                 data.from_pane,
                             );
                         }
@@ -1504,13 +1513,16 @@ fn wl_pointer_listener(wl_pointer: *wl.Pointer, event: wl.Pointer.Event, seat: *
 
             // The title of a window in the bar, as its title bar: a drag
             // makes the window floating. A floating window moves at once.
+            // While the bar shows the tag and the tabs of a host window
+            // (HW12, HW20), the drag moves the host window with all its
+            // tabs (HW21): refer to drag.moves_host.
             if (comptime build_options.bar_enabled) {
                 var outputs = ctx.outputs.safeIterator(.forward);
                 while (outputs.next()) |output| {
                     const window = output.bar.title_window_at(surface, seat.pointer_surface_x, seat.pointer_surface_y) orelse continue;
                     const moves_now = !window.managed_by_layout() and !window.maximize;
                     if (window.fullscreen == .none and (moves_now or ctx.cfg.drag.float_distance != null)) {
-                        seat.decoration_move = .{ .window = window, .from_bar = true };
+                        seat.decoration_move = .{ .window = window, .from_bar = true, .bar_tabs = output.bar.shows_tabs_of(window) };
                         ctx.manage_dirty(@src());
                     }
                     return;
