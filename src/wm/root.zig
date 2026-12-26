@@ -157,6 +157,26 @@ pub fn run(wl_display: *wl.Display) !void {
         log.debug("poll timeout: {}", .{ timeout });
         _ = try posix.poll(poll_fds.items, @intCast(timeout));
 
+        // The sources of GLib that are ready, and its timers: each prepare
+        // above gets this check and dispatch, also when no file descriptor
+        // of GLib has an event. Before the handlers of the other file
+        // descriptors: from the prepare to the check, the event source of
+        // GDK holds a read of the Wayland display of GTK
+        // (wl_display_prepare_read), and a handler below that calls GTK
+        // can wait for that display (gtk_layer_is_supported makes a
+        // roundtrip): it would wait for the read of GDK for ever, on the
+        // one thread of kwm. Refer to gtk.zig.
+        if (comptime build_options.tray_enabled) {
+            var revents_buffer: [gtk.max_fds]i16 = undefined;
+            var count: usize = 0;
+            for (fd_types.items, poll_fds.items) |fd_type, poll_fd| {
+                if (fd_type != .glib) continue;
+                revents_buffer[count] = poll_fd.revents;
+                count += 1;
+            }
+            gtk.dispatch(revents_buffer[0..count]);
+        }
+
         for (fd_types.items, poll_fds.items) |fd_type, poll_fd| {
             // A script that stops gives POLL.HUP. Read to the end of the pipe.
             // sd-bus reads and writes the bus, and finds the errors.
@@ -186,20 +206,6 @@ pub fn run(wl_display: *wl.Display) !void {
                     .sandbox_ps => if (comptime build_options.bar_enabled) @import("tooltip.zig").handle_ps_fd(),
                 }
             }
-        }
-
-        // The sources of GLib that are ready, and its timers: each prepare
-        // above gets this check and dispatch, also when no file descriptor
-        // of GLib has an event.
-        if (comptime build_options.tray_enabled) {
-            var revents_buffer: [gtk.max_fds]i16 = undefined;
-            var count: usize = 0;
-            for (fd_types.items, poll_fds.items) |fd_type, poll_fd| {
-                if (fd_type != .glib) continue;
-                revents_buffer[count] = poll_fd.revents;
-                count += 1;
-            }
-            gtk.dispatch(revents_buffer[0..count]);
         }
     }
 }

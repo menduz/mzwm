@@ -6,6 +6,16 @@
 //! g_main_context_prepare(3)). kwm never calls gtk_main or g_main_loop_run,
 //! and GTK never runs on a second thread.
 //!
+//! The check and the dispatch come right after the poll, before kwm
+//! handles its own file descriptors (root.zig). From the prepare to the
+//! check, the event source of GDK holds a read of the Wayland display of
+//! GTK (wl_display_prepare_read, balanced in its check). A call of GTK
+//! from a handler of kwm in that span that waits for the display, for
+//! example gtk_layer_is_supported, which makes a roundtrip, waits for the
+//! other reader to read first (libwayland), and that reader is this same
+//! thread: kwm would never move again. After the check, a handler can call
+//! GTK.
+//!
 //! GTK opens a second connection to river (kwm is a client of river twice)
 //! and a connection of its own to the session bus, for the settings portal.
 //! It starts with the tray, because the menus need the session bus.
@@ -56,7 +66,7 @@ pub fn ready() bool {
 /// Prepare the main context for poll(): after this call, `poll_fds` gives
 /// the file descriptors to poll. Returns the timeout of the context in
 /// milliseconds, or null without a timeout. Each call needs a `dispatch`
-/// after the poll.
+/// right after the poll, before any code that can call GTK.
 pub fn prepare() ?i64 {
     const c = context orelse return null;
     _ = c.prepare(&max_priority);
