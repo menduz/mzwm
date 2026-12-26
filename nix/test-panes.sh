@@ -80,6 +80,29 @@ log_count() {
   grep -cE "$1" "$work/river.log" || true
 }
 
+# log_lines: the number of lines of the log of kwm now.
+log_lines() {
+  wc -l <"$work/river.log"
+}
+
+# log_since <line>: the report of a FAIL: the lines of the log of kwm after
+# the line <line> about the host windows, the panes, the title bars and the
+# maximized state, on stderr.
+log_since() {
+  tail -n +"$(( $1 + 1 ))" "$work/river.log" \
+    | grep -E "maximize|row of pane|tabs of pane|floating|focus|pane [0-9]+|tab [0-9]+|title bar|deinit|rendering to|pointer enter|manage start|render start|managed|host" \
+    | grep -vE "append key binding|solid_color_component|render\.component" >&2
+}
+
+# The rows of the panes of the host window of the sandbox: title_bar.zig
+# logs "row of pane N (<app id of the active tab>)" for each row it draws,
+# and the tabs of the sandbox are w1 to w4. The window of the host (plain)
+# is in a host window of its own too (HW7), and its title bar is a row
+# "(plain)" that comes and goes with the layout: alone in the layout it
+# fills the output and has none (HW12). The counts below take only the rows
+# of the sandbox.
+sandbox_row='row of pane [0-9]+ \(w[0-9]+\)'
+
 expect_log_count() {
   for _ in $(seq 50); do
     if [ "$(log_count "$1")" -ge "$2" ]; then
@@ -339,7 +362,8 @@ sleep 1
 # the host window of before the change of tags (the row twice, in the bar
 # and in the window).
 panes_gone=$(log_count "pane [0-9]+ goes")
-rows=$(log_count "row of pane")
+rows=$(log_count "$sandbox_row")
+rows_line=$(log_lines)
 bar_tabs=$(log_count "tabs of pane .* in the bar")
 chord $SUPER $SHIFT $KEY_2
 expect_log_count "set tag: 10$" 3 "the three tabs of the two panes take the tag 2"
@@ -353,16 +377,17 @@ else
 fi
 expect_log_count "tabs of pane .* in the bar" $((bar_tabs + 2)) "alone on the tag 2, the host window fills the output: the bar shows the rows of its two panes (HW12, HW20)"
 sleep 0.5
-if [ "$(log_count "row of pane")" -eq "$rows" ]; then
+if [ "$(log_count "$sandbox_row")" -eq "$rows" ]; then
   echo "ok: no pane of the host window that fills the output draws a row of its own (HW20)"
 else
-  echo "FAIL: a pane of the host window that fills the output drew a row of its own ($(($(log_count "row of pane") - rows)) rows; HW20)"
+  echo "FAIL: a pane of the host window that fills the output drew a row of its own ($(($(log_count "$sandbox_row") - rows)) rows; HW20)"
   failed=1
+  log_since "$rows_line"
 fi
 chord $SUPER $SHIFT $KEY_1
 chord $SUPER $KEY_1
 expect_state w4 "activated=1" "the host window is back on the tag 1 with its active tab"
-expect_log_count "row of pane" $((rows + 2)) "back on the tag 1, beside the window of the host, the two panes draw their rows in the title bar again (HW16)"
+expect_log_count "$sandbox_row" $((rows + 2)) "back on the tag 1, beside the window of the host, the two panes draw their rows in the title bar again (HW16)"
 
 # The maximize of a tab of a floating host window with panes (HW20, WS8):
 # a press on the tag of the sandbox (in the row of w4, the first pane) and
@@ -375,6 +400,13 @@ expect_log_count "row of pane" $((rows + 2)) "back on the tag 1, beside the wind
 # their rows (the rows in the bar and in the window). Super+M again: the
 # host window stays tiled (WS8), beside the window of the host, with the
 # rows in its title bar.
+#
+# The count takes the rows of the sandbox only ($sandbox_row): while the
+# host window floats, the window of the host is alone in the layout, fills
+# the output and has no title bar; the maximize tiles the host window
+# beside it, and the window of the host draws the row of its own host
+# window again. That row is not a row of a pane of the maximized host
+# window.
 read -r a_x a_y a_w a_h <<<"$(pane_place w4)"
 read -r t0 t1 <<<"$(tab_place w4)"
 tag_x=$((a_x + t0 / 2))
@@ -390,7 +422,8 @@ expect_log "floating: true with 3 tabs" "the host window floats with its three t
 expect_state w3 "tiled=0" "the other pane floats with it"
 expect_state w4 "activated=1" "the press on the tag focused w4, the active tab of the first pane"
 sleep 1
-rows=$(log_count "row of pane")
+rows=$(log_count "$sandbox_row")
+rows_line=$(log_lines)
 bar_tabs=$(log_count "tabs of pane .* in the bar")
 leaves=$(log_count "leaves, ")
 chord $SUPER $M
@@ -406,16 +439,17 @@ else
 fi
 expect_log_count "tabs of pane .* in the bar" $((bar_tabs + 2)) "the bar shows the rows of the two panes of the maximized host window (HW20)"
 sleep 0.5
-if [ "$(log_count "row of pane")" -eq "$rows" ]; then
+if [ "$(log_count "$sandbox_row")" -eq "$rows" ]; then
   echo "ok: no pane of the maximized host window draws a row of its own (HW20)"
 else
-  echo "FAIL: a pane of the maximized host window drew a row of its own ($(($(log_count "row of pane") - rows)) rows; HW20)"
+  echo "FAIL: a pane of the maximized host window drew a row of its own ($(($(log_count "$sandbox_row") - rows)) rows; HW20)"
   failed=1
+  log_since "$rows_line"
 fi
 chord $SUPER $M
 expect_state w4 "maximized=0" "the host window is not maximized"
 expect_state w4 "tiled=1" "the host window stays tiled after the maximize (WS8)"
-expect_log_count "row of pane" $((rows + 2)) "beside the window of the host, the two panes draw their rows in the title bar again (HW16)"
+expect_log_count "$sandbox_row" $((rows + 2)) "beside the window of the host, the two panes draw their rows in the title bar again (HW16)"
 
 # tab_detach of the only tab of a pane (HW6, HW19): the pane of w4 goes,
 # the sibling takes its place, and w4 gets a host window of its own. The
