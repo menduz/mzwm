@@ -3,21 +3,21 @@
 # it with the environment of `kwm-test-notify` in tests.nix. Refer to
 # src/wm/notify.zig and doc/dunst.md.
 #
-# test-notify.py is the client. The output is 1280x720 and the bar of
-# config.def.zon is 20 pixels high: a notification is 420 pixels wide, 4
-# pixels from the right edge (x 856 to 1275), and the first one starts at
-# y 24. The GTK theme is the scheme "Windows Standard" of
-# win-classic-theme (win-classic-standard): a notification has the colors
-# of a window of the theme. The body has the window color #d4d0c8, with
-# black text (notify_colors.contrast). The frame of a palette window is 2
-# pixels, the two raised edges of a window border: face #d4d0c8, highlight
-# #ffffff, shadow #808080 and frame #404040; the close button, the buttons
-# of the actions and the progress bar have the same colors. The title row is
-# the title bar of the theme: a gradient from #0a246a at the left to #a6caf0
-# at the right, the name of the program in white, the glyph of the close
-# button in black. The timeout bar is the 3 last rows inside the frame, in
-# the text color. A critical notification flashes between #ff3333
-# (bar.widget_colors) and the window color.
+# test-notify.py is the client. The output is 1280x720 and the bar is 20
+# pixels high (config.def.zon without the host windows, below): a notification
+# is 420 pixels wide, 4 pixels from the right edge (x 856 to 1275), and the
+# first one starts at y 24. The GTK theme is the scheme "Windows Standard" of
+# win-classic-theme (win-classic-standard): a notification has the colors of a
+# window of the theme. The body has the window color #d4d0c8, with black text
+# (notify_colors.contrast). The frame of a palette window is 2 pixels, the two
+# raised edges of a window border: face #d4d0c8, highlight #ffffff, shadow
+# #808080 and frame #404040; the close button, the buttons of the actions and
+# the progress bar have the same colors. The title row is the title bar of the
+# theme: a gradient from #0a246a at the left to #a6caf0 at the right, the name
+# of the program in white, the glyph of the close button in black. The timeout
+# bar is the 3 last rows inside the frame, in the text color. A critical
+# notification flashes between #ff3333 (bar.widget_colors) and the window
+# color.
 #
 # The menu of the actions is the menu window of kwm (TR8, a GTK window at
 # the notification): the test chooses the second row with the keyboard.
@@ -28,6 +28,18 @@
 set -euo pipefail
 
 TEST_NAME=notify
+
+# No host windows in this test (HW13): with tabs, the bar is as tall as a
+# tab bar, 23 px (HW12), and the first notification starts below it; this
+# test is about the notifications, below the bar of 20 px of config.def.zon.
+TEST_KWM_CONFIG=$(python3 - "$TEST_DEFAULT_CONFIG" <<'PY'
+import sys
+text = open(sys.argv[1]).read()
+tabs = ".tabs = .{\n        .enabled = true,"
+assert text.count(tabs) == 1
+print(text.replace(tabs, tabs.replace("true", "false")), end="")
+PY
+)
 
 # Two schemes of win-classic-theme: "Windows Standard" and "Teal". The
 # settings portal gives the first, and the second at SIGUSR1.

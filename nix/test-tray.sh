@@ -27,6 +27,17 @@ TEST_KWM_CONFIG=$(sed -e 's/\.collapse = false,/.collapse = true,/' \
 grep -q '\.collapse = true,' <<<"$TEST_KWM_CONFIG"
 grep -q 'playsym-symbolic' <<<"$TEST_KWM_CONFIG"
 
+# No host windows in this test (HW13): with tabs, the bar is as tall as a
+# tab bar, 23 px (HW12); the measures of this test are below a bar of 20 px.
+TEST_KWM_CONFIG=$(python3 - "$TEST_KWM_CONFIG" <<'PY'
+import sys
+text = sys.argv[1]
+tabs = ".tabs = .{\n        .enabled = true,"
+assert text.count(tabs) == 1
+print(text.replace(tabs, tabs.replace("true", "false")), end="")
+PY
+)
+
 # shellcheck source=test-lib.sh
 source "$TEST_LIB"
 
@@ -312,7 +323,10 @@ if [ "$red_x" = none ]; then
 else
   # The box below the bar where the menu shows: the menu ends at the right
   # edge of the icon, because the icon is near the right edge of the output.
-  box=($((red_x - 400)) 20 $((red_x + 40)) 300)
+  # The box starts below the row of the tooltip of the item under the
+  # pointer (18 pixels below the bar): the tooltip comes and goes with the
+  # hover, also while the menu shows.
+  box=($((red_x - 400)) 40 $((red_x + 40)) 300)
   input move $((red_x + 6)) 8
   input press right
   input release right
@@ -368,7 +382,7 @@ input move 640 400
 
 if [ "$failed" -ne 0 ]; then
   echo "kwm-test-tray: the log of kwm:" >&2
-  grep -E "tray|icons|menu|gtk|Gtk|GLib" "$work/river.log" | tail -60 >&2 || true
+  grep -E "tray|icons|menu|gtk|Gtk|Gdk|GLib" "$work/river.log" | tail -60 >&2 || true
   exit 1
 fi
 echo "kwm-test-tray: all tests passed"

@@ -37,11 +37,13 @@ export WLR_RENDERER=pixman
 export WLR_HEADLESS_OUTPUTS=1
 export WLR_LIBINPUT_NO_DEVICES=1
 
-# The GTK of kwm (the menus of the tray): the Wayland backend, and the
-# cairo renderer, because the sandbox has no GPU. The wrapper of kwm
-# gives the GSettings schemas and the data directories of GTK.
+# The GTK of kwm (the menus of the tray): the Wayland backend, the cairo
+# renderer, because the sandbox has no GPU, and no accessibility bus, which
+# the sandbox does not have (GTK warns about it). The wrapper of kwm gives
+# the GSettings schemas and the data directories of GTK.
 export GDK_BACKEND=wayland
 export GSK_RENDERER=cairo
+export GTK_A11Y=none
 
 dbus-daemon --config-file="$DBUS_SESSION_CONF" --fork \
   --print-address=3 --print-pid=4 3>"$work/bus-address" 4>"$work/bus-pid"
