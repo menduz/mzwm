@@ -289,7 +289,7 @@ fi
 # its tab dragged out and dropped at the left edge of the pane makes a
 # pane at the left; then the host window maximized with Super+M is so with
 # both panes: they divide the usable area of the output, and the bar shows
-# the title, not the tabs.
+# the rows of the two panes of the top row in its title area.
 in_sandbox w4
 expect_state w4 "activated=1" "a new window joins the pane as the active tab"
 read -r w4_x w4_y <<<"$(window_place w4)"
@@ -306,16 +306,11 @@ input "release"
 expect_log "splits: pane [0-9]+ at the left with 1 tabs, 2 panes" "the drop at the left edge of the pane splits it"
 expect_state w4 "tiled=1.*activated=1|activated=1.*tiled=1" "w4 is the active tab of the new pane at the left, with the focus"
 sleep 0.5
-bar_tabs=$(log_count "tabs of .* in the bar")
+bar_tabs=$(log_count "tabs of pane .* in the bar")
 chord $SUPER $M
 expect_state w4 "maximized=1" "the host window is maximized"
+expect_log_count "tabs of pane .* in the bar" $((bar_tabs + 2)) "the bar shows the rows of the two panes of the maximized host window (HW20)"
 sleep 1
-if [ "$(log_count "tabs of .* in the bar")" -eq "$bar_tabs" ]; then
-  echo "ok: the bar shows the title of the maximized host window with panes, not its tabs"
-else
-  echo "FAIL: the bar shows the tabs of the maximized host window with panes"
-  failed=1
-fi
 read -r a_x a_y a_w a_h <<<"$(pane_place w4)"
 read -r b_x b_y b_w b_h <<<"$(pane_place w3)"
 if [ "$a_x" -lt "$b_x" ] && [ "$((a_w + 4 + b_w))" -gt "$host_width" ]; then

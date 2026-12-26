@@ -259,7 +259,7 @@ pub fn render(ctx: *Ctx) !void {
 /// (`title`), nowhere (`none`: a window of one pane without title bar shows
 /// its tabs in the bar), at the top of the place of the pane, or at its
 /// bottom (`split_tabs`: the tabs hang below the client, upside down).
-const Row = enum { title, none, top, bottom };
+const Row = enum { title, none, top, bottom, bar };
 
 const Slot = struct {
     pane: *Pane,
@@ -280,9 +280,11 @@ const Layout = struct {
 /// has no other row (a maximized window shows its tabs in the bar); every
 /// other pane has a row inside its place, at its top, or at its bottom
 /// with `split_tabs = bottom` (a tab bar only: a title bar stays at the
-/// top).
+/// top); the panes of the top row of a maximized host window have their
+/// rows in the bar (HW20, `.bar`).
 fn window_layout(ctx: *Ctx, win: *Window, r: LRect, title: bool) !Layout {
     const split = win.tree.* == .split;
+    const in_bar = split and win.maximized and has_tab_bar(ctx.cfg, win);
     var slots: std.ArrayListUnmanaged(Tree.Slot) = .empty;
     var bands: std.ArrayListUnmanaged(Tree.Band) = .empty;
     try Tree.slots(win.tree, .{ .x = r.x, .y = r.y, .w = r.w, .h = r.h }, if (split) split_tree.split_width else 0, &slots, &bands, ctx.frame);
@@ -291,7 +293,7 @@ fn window_layout(ctx: *Ctx, win: *Window, r: LRect, title: bool) !Layout {
     const panes = try ctx.frame.alloc(Slot, slots.items.len);
     for (slots.items, panes) |s, *q| {
         const rect: LRect = .{ .x = s.rect.x, .y = s.rect.y, .w = s.rect.w, .h = s.rect.h };
-        const row: Row = if (title and rect.y == r.y) .title else if (!split) .none else below;
+        const row: Row = if (title and rect.y == r.y) .title else if (!split) .none else if (in_bar and rect.y == r.y) .bar else below;
         const inner_h = @max(0, rect.h - th);
         q.* = .{
             .pane = s.pane,
@@ -299,7 +301,7 @@ fn window_layout(ctx: *Ctx, win: *Window, r: LRect, title: bool) !Layout {
             .client = switch (row) {
                 .top => .{ .x = rect.x, .y = rect.y + th, .w = rect.w, .h = inner_h },
                 .bottom => .{ .x = rect.x, .y = rect.y, .w = rect.w, .h = inner_h },
-                .title, .none => rect,
+                .title, .none, .bar => rect,
             },
             .row = row,
         };
@@ -772,13 +774,12 @@ fn draw_bar(ctx: *Ctx) !i32 {
 
     // The title of the window of the bar (`bar_window`: the maximized
     // window, else the focused one, BR8, BR12), with the colors of its title
-    // bar (BR9). A host window of one pane without title bar: its tag and
-    // its tabs in place of the title, also with one tab (HW12). With panes,
-    // each pane keeps its row of tabs inside the window (HW20).
+    // bar (BR9). A host window without title bar: its tag and its tabs in
+    // place of the title, also with one tab (HW12); with panes, the rows of
+    // the panes of the top row (HW20).
     const win = bar_window(ctx.sc) orelse return ctx.p2l(h);
     if (cfg.bar_title and end_x > title_start) {
-        const one_pane = win.tree.* == .pane;
-        if (!has_title_bar(win) and hosted(cfg, win) and one_pane) {
+        if (!has_title_bar(win) and hosted(cfg, win)) {
             draw_bar_tabs(ctx, win, title_start, end_x, h);
         } else {
             draw_bar_title(ctx, win, title_start, end_x, h, text_y, pad);
@@ -839,33 +840,74 @@ fn holds_bar(win: *Window) bool {
     return decoration.holds_bar(.{ .maximized = win.maximized, .fills_output = false });
 }
 
-/// bar.zig (draw_tabs): the tag and the tabs of a host window without
-/// title bar, in the title area of the bar. The last row of the bar is the
-/// top edge of the page: the active tab is joined to the window below.
+/// bar.zig (draw_tabs): the rows of the panes of the top row of a host
+/// window without title bar in the title area of the bar (HW12, HW20): each
+/// over a share of the area in the proportion of the width of its pane
+/// (split_tree.bar_spans), the band between two rows; a row is the caption
+/// of its pane with the tag (the first row) and the tabs, and the last row
+/// of the bar is the top edge of the page: the active tab is joined to the
+/// window below.
 fn draw_bar_tabs(ctx: *Ctx, win: *Window, start: i32, end: i32, h: i32) void {
     const c = ctx.c;
     const focused = ctx.cfg.output_focused;
     const sb = sandbox_of(ctx.cfg, win);
     const map = if (sb != null) ctx.sb else ctx.host;
-    const colors = palette.title_colors(map, focused);
     var bv = bevel_of(ctx.cfg, map, true);
     bv.outline = 0;
-    const width = end - start;
     const unit = ctx.unit();
-    const pane = win.tree.pane;
-    c.push_clip(start, 0, width, h);
+    c.push_clip(start, 0, end - start, h);
     defer c.pop_clip();
-    var col: i32 = 0;
-    while (col < width) : (col += 1) c.fill(start + col, 0, 1, h, decoration.gradient(colors.start, colors.end, col, width));
-    c.region("title (the tabs of the window)", start, 0, width, h, .{ .kind = .titlebar, .win = win.id, .pane = pane.id });
-    c.fill(start, h - unit, width, unit, bv.highlight);
+
+    // The panes of the top row (the one pane of a window without panes),
+    // with the widths of their places.
+    const r = window_rect(ctx, win);
+    const lay = window_layout(ctx, win, r, false) catch return;
+    var count: usize = 0;
+    for (lay.panes) |q| {
+        if (q.row == .bar or q.row == .none) count += 1;
+    }
+    if (count == 0) return;
+    const panes = ctx.frame.alloc(Slot, count) catch return;
+    const widths = ctx.frame.alloc(i32, count) catch return;
+    var k: usize = 0;
+    for (lay.panes) |q| {
+        if (q.row != .bar and q.row != .none) continue;
+        panes[k] = q;
+        widths[k] = q.rect.w;
+        k += 1;
+    }
+    const spans = ctx.frame.alloc(split_tree.Span, count) catch return;
+    const gap = ctx.l2p(split_tree.split_width);
+    split_tree.bar_spans(widths, spans, start, end, gap);
+
     const band_top = @max(0, h - unit - ctx.l2p(decoration.caption_height));
-    draw_tabs(ctx, win, pane, sb, focused, colors, bv, start, end, start, end, .{
-        .top = @max(0, band_top - ctx.l2p(tab_bar.selected_rise)),
-        .band_top = band_top,
-        .edge = h - unit,
-        .bottom = h,
-    });
+    const fp = Scene.focused_pane(win);
+    for (panes, spans, 0..) |q, span, i| {
+        const width = span.x1 - span.x0;
+        if (width <= 0) continue;
+        if (i > 0) {
+            c.region("band between the rows", span.x0 - gap, 0, gap, h, null);
+            for (split_tree.band_fills(.horizontal, gap, h, unit)) |f| {
+                c.fill(span.x0 - gap + f.x, f.y, f.w, f.h, switch (f.part) {
+                    .face => bv.face,
+                    .shadow => bv.shadow,
+                    .highlight => bv.highlight,
+                });
+            }
+        }
+        const active_row = focused and q.pane == fp;
+        const colors = palette.title_colors(map, active_row);
+        var col: i32 = 0;
+        while (col < width) : (col += 1) c.fill(span.x0 + col, 0, 1, h, decoration.gradient(colors.start, colors.end, col, width));
+        c.region(if (count > 1) ctx.print("title (the tabs of pane {d})", .{i}) else "title (the tabs of the window)", span.x0, 0, width, h, .{ .kind = .titlebar, .win = win.id, .pane = q.pane.id });
+        c.fill(span.x0, h - unit, width, unit, bv.highlight);
+        draw_tabs(ctx, win, q.pane, if (i == 0) sb else null, active_row, colors, bv, span.x0, span.x1, span.x0, span.x1, .{
+            .top = @max(0, band_top - ctx.l2p(tab_bar.selected_rise)),
+            .band_top = band_top,
+            .edge = h - unit,
+            .bottom = h,
+        });
+    }
 }
 
 /// bar.zig: draw_title().

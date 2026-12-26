@@ -347,12 +347,43 @@ pub fn row_inside(tiled: bool, top: bool, maximized: bool) bool {
 
 
 /// True when a window of a host window with `panes` panes has a row of
-/// tabs of its own, also when the host window has no title bar (it is
-/// maximized or fills the output; HW16, HW20): the title bars are on
-/// (`title_bar`), the window has server side decorations and is not
-/// fullscreen, and the host window has more than one pane.
-pub fn pane_has_row(title_bar: bool, ssd: bool, fullscreen: bool, panes: usize) bool {
-    return title_bar and ssd and !fullscreen and panes > 1;
+/// tabs of its own (HW16, HW20): the title bars are on (`title_bar`), the
+/// window has server side decorations and is not fullscreen, the host
+/// window has more than one pane, and the row is not in the bar: the bar
+/// shows the rows of the panes of the top row (`top`) of a maximized host
+/// window (`maximized`, also one that fills the output).
+pub fn pane_has_row(title_bar: bool, ssd: bool, fullscreen: bool, panes: usize, top: bool, maximized: bool) bool {
+    return title_bar and ssd and !fullscreen and panes > 1 and !(top and maximized);
+}
+
+
+/// A span of the title area of the bar, in physical pixels: the row of a
+/// pane from `x0` to `x1`.
+pub const Span = struct { x0: i32, x1: i32 };
+
+/// The spans of the rows of the panes of the top row of a maximized host
+/// window in the title area of the bar, from `start` to `end` (HW20): one
+/// span for each of `widths` (the widths of the places of the panes, in
+/// their order), in the proportion of the width, with `gap` between two
+/// spans; the last span ends at `end`.
+pub fn bar_spans(widths: []const i32, spans: []Span, start: i32, end: i32, gap: i32) void {
+    std.debug.assert(spans.len == widths.len);
+    if (widths.len == 0) return;
+    const n: i32 = @intCast(widths.len);
+    var total: i64 = 0;
+    for (widths) |w| total += @max(0, w);
+    const avail: i64 = @max(0, end - start - gap * (n - 1));
+    var x = start;
+    for (widths, spans, 0..) |w, *span, i| {
+        const share: i32 = if (i + 1 == widths.len)
+            @max(0, end - x)
+        else if (total == 0)
+            0
+        else
+            @intCast(@divFloor(avail * @max(0, w) + @divFloor(total, 2), total));
+        span.* = .{ .x0 = x, .x1 = x + share };
+        x += share + gap;
+    }
 }
 
 
@@ -609,11 +640,30 @@ test "top_row, row_inside and pane_has_row: where the row of a pane is" {
     try testing.expect(!row_inside(false, true, false));
     try testing.expect(row_inside(false, false, false));
     try testing.expect(row_inside(false, true, true));
-    try testing.expect(pane_has_row(true, true, false, 2));
-    try testing.expect(!pane_has_row(true, true, false, 1));
-    try testing.expect(!pane_has_row(false, true, false, 2));
-    try testing.expect(!pane_has_row(true, false, false, 2));
-    try testing.expect(!pane_has_row(true, true, true, 2));
+    try testing.expect(pane_has_row(true, true, false, 2, true, false));
+    try testing.expect(!pane_has_row(true, true, false, 1, true, false));
+    try testing.expect(!pane_has_row(false, true, false, 2, true, false));
+    try testing.expect(!pane_has_row(true, false, false, 2, true, false));
+    try testing.expect(!pane_has_row(true, true, true, 2, true, false));
+    // A maximized host window: the rows of the top row are in the bar, a
+    // pane below the top row keeps its row (HW20).
+    try testing.expect(!pane_has_row(true, true, false, 2, true, true));
+    try testing.expect(pane_has_row(true, true, false, 2, false, true));
+}
+
+test "bar_spans: the rows of the panes share the title area in the proportion of their widths (HW20)" {
+    var spans: [2]Span = undefined;
+    bar_spans(&.{ 300, 100 }, &spans, 10, 210, 4);
+    // 196 for the rows: 147 and the rest; the gap of 4 between them.
+    try testing.expectEqual(Span{ .x0 = 10, .x1 = 157 }, spans[0]);
+    try testing.expectEqual(Span{ .x0 = 161, .x1 = 210 }, spans[1]);
+    var one: [1]Span = undefined;
+    bar_spans(&.{640}, &one, 10, 210, 4);
+    try testing.expectEqual(Span{ .x0 = 10, .x1 = 210 }, one[0]);
+    // No room: the spans are empty, the last one at the end.
+    bar_spans(&.{ 1, 1 }, &spans, 100, 100, 4);
+    try testing.expectEqual(Span{ .x0 = 100, .x1 = 100 }, spans[0]);
+    try testing.expectEqual(Span{ .x0 = 104, .x1 = 104 }, spans[1]);
 }
 
 test "host_frame: the border around the place, from the pane of the window in the layout" {

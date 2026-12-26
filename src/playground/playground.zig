@@ -500,6 +500,46 @@ test "stacking: a floating window is above a maximized window, also when the max
     try testing.expectEqual(floating.id, c.hit_at(600, 400).?.hit.?.win);
 }
 
+test "bar: a maximized host window with panes shows the rows of its top row in the bar (HW20)" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_scene(preset("splits-fullscreen").?);
+    const win = pg.scene.windows.items[0];
+    const left = win.tree.split.left.pane;
+    const top_right = win.tree.split.right.split.left.pane;
+    const bottom_right = win.tree.split.right.split.right.pane;
+    try testing.expect(Scene.focused_pane(win) == bottom_right);
+    var c = try pg.render(0);
+    // The bar is 23 px tall (a tab bar). The tabs of the two panes of the
+    // top row are in it, in the order of the panes; the tabs of the pane
+    // below the top row are not.
+    var left_tab: ?canvas_zig.Rect = null;
+    var right_tab: ?canvas_zig.Rect = null;
+    var bottom_in_bar = false;
+    for (c.regions.items) |reg| {
+        const h = reg.hit orelse continue;
+        if (h.kind != .tab or reg.rect.y >= 23) continue;
+        if (h.pane == left.id and left_tab == null) left_tab = reg.rect;
+        if (h.pane == top_right.id and right_tab == null) right_tab = reg.rect;
+        if (h.pane == bottom_right.id) bottom_in_bar = true;
+    }
+    try testing.expect(left_tab != null and right_tab != null and !bottom_in_bar);
+    try testing.expect(left_tab.?.x < right_tab.?.x);
+    // The panes of the top row have no row inside the window: their clients
+    // start at the top of the window, below the bar; the pane below the top
+    // row keeps its row.
+    try testing.expect(region_ending(c, "pane 0 › row") == null);
+    try testing.expect(region_ending(c, "pane 1 › row") == null);
+    try testing.expect(region_ending(c, "pane 2 › row") != null);
+    try testing.expectEqual(@as(i32, 23), region_ending(c, "pane 0 › client").?.rect.y);
+    // A click on a tab of the left pane in the bar focuses that pane.
+    _ = pg.pointer_down(left_tab.?.x + 4, left_tab.?.y + 4, 0);
+    _ = pg.pointer_up();
+    try testing.expect(Scene.focused_pane(win) == left);
+    c = try pg.render(0);
+    try testing.expect(region_ending(c, "pane 0 › row") == null);
+}
+
 test "bar: the bar keeps the maximized window in its title area while a floating window has the focus (BR12)" {
     var pg = try test_playground();
     defer pg.deinit();

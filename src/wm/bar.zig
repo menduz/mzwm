@@ -22,9 +22,14 @@ const render_ = @import("render.zig");
 const sandbox = @import("sandbox.zig");
 const decoration = @import("lib").decoration;
 const tab_bar = @import("lib").tabs.tab_bar;
+const split_tree = @import("lib").tabs.split_tree;
 const tab_row = @import("lib").tabs.tab_row;
 const PixmanCanvas = @import("render/pixman_canvas.zig");
 const Host = @import("host.zig");
+
+/// A row of the panes in the title area (HW20): a pane, its span in physical
+/// pixels of the dynamic component, and the places of its tabs.
+pub const PaneTabs = struct { pane: *Host.Pane, x0: i32, x1: i32, layout: tab_row.Layout };
 const tag_mark = @import("lib").bar.tag_mark;
 const tag_menu_zig = @import("lib").bar.tag_menu;
 const bar_update = @import("lib").bar.update;
@@ -68,10 +73,12 @@ hidden: bool,
 /// dynamic component, and its window. The pointer on it shows the tooltip of
 /// the sandbox. null: no name.
 sandbox_cell: ?struct { x0: i32, x1: i32, window: *Window } = null,
-/// The tabs of a host window without title bar in the title area, in
-/// physical pixels of the dynamic component, and that window. null: the
-/// title area shows a title. Refer to host.zig and tab_row.zig.
-tabs: tab_row.Layout = .{},
+/// The rows of the panes of the top row of a host window without title bar
+/// in the title area (HW12, HW20): each pane, its span in physical pixels of
+/// the dynamic component, and the places of its tabs; and the window of that
+/// host window in the layout. Empty: the title area shows a title. Refer to
+/// host.zig and tab_row.zig.
+pane_tabs: std.ArrayListUnmanaged(PaneTabs) = .empty,
 tabs_window: ?*Window = null,
 
 dynamic_splits_buffer: [@typeInfo(types.BarArea).@"enum".field_names.len-2]i32 = undefined,
@@ -140,7 +147,8 @@ pub fn deinit(self: *Self) void {
     self.font.deinit();
 
     self.static_splits.deinit(ctx.gpa);
-    self.tabs.deinit(ctx.gpa);
+    self.clear_pane_tabs();
+    self.pane_tabs.deinit(ctx.gpa);
 }
 
 
@@ -259,17 +267,16 @@ pub fn handle_click(self: *Self, seat: *Seat) void {
                 // The tabs of a host window in the title area: a click on a
                 // tab shows its window, a click on the close button of the
                 // active tab closes it. Refer to host.zig.
-                if (area_type == .title) if (self.tabs_window) |window| {
+                if (area_type == .title and self.tabs_window != null) {
                     const top = switch (ctx.cfg.bar.position) {
                         .top => self.output.y,
                         .bottom => self.output.y + self.output.height - self.height(true),
                     };
                     const y = utils.logical2physics(i32, pointer_y - top, self.scale);
-                    switch (self.tabs.hover_at(x, y)) {
+                    // The row of the pane under the pointer (HW20).
+                    if (self.pane_tabs_at(x)) |row| switch (row.layout.hover_at(x, y)) {
                         .tab => |index| {
-                            // The bar shows the tabs of a host window of one
-                            // pane (HW20): its first pane.
-                            const windows = Host.windows_of(window.host.?.tree.pane);
+                            const windows = Host.windows_of(row.pane);
                             if (index < windows.len) {
                                 ctx.focus(windows[index], true);
                                 ctx.manage_dirty(@src());
@@ -277,12 +284,14 @@ pub fn handle_click(self: *Self, seat: *Seat) void {
                             return;
                         },
                         .close => {
-                            window.close_button();
+                            // The close button of the active tab of the pane.
+                            const windows = Host.windows_of(row.pane);
+                            if (row.pane.tabs.active < windows.len) windows[row.pane.tabs.active].close_button();
                             return;
                         },
                         else => {},
-                    }
-                };
+                    };
+                }
                 action = area.click.getter.get(seat.button) orelse return;
                 return;
             }
@@ -327,14 +336,28 @@ pub fn title_window_at(self: *const Self, surface: *wl.Surface, surface_x: i32, 
     const window = ctx.bar_window_in(self.output) orelse return null;
     if (!decoration.bar_shows_title(area.only_without_title_bar, window.host_title_bar())) return null;
     // The tabs of a host window: a press on a tab moves the window of the
-    // tab.
+    // tab (the row of the pane under the pointer, HW20).
     if (self.tabs_window == window) {
-        if (self.tabs.tab_at(x, utils.logical2physics(i32, surface_y, self.scale))) |index| {
-            const windows = Host.windows_of(window.host.?.tree.pane);
+        const y = utils.logical2physics(i32, surface_y, self.scale);
+        if (self.pane_tabs_at(x)) |row| if (row.layout.tab_at(x, y)) |index| {
+            const windows = Host.windows_of(row.pane);
             if (index < windows.len) return windows[index];
-        }
+        };
     }
     return window;
+}
+
+
+/// The row of a pane in the title area at `x` of the dynamic component
+/// (`pane_tabs`). null: no row there.
+fn pane_tabs_at(self: *const Self, x: i32) ?*const PaneTabs {
+    for (self.pane_tabs.items) |*row| if (x >= row.x0 and x < row.x1) return row;
+    return null;
+}
+
+fn clear_pane_tabs(self: *Self) void {
+    for (self.pane_tabs.items) |*row| row.layout.deinit(ctx.gpa);
+    self.pane_tabs.clearRetainingCapacity();
 }
 
 
@@ -1125,6 +1148,7 @@ fn render_dynamic_component(self: *Self) void {
 fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
     self.sandbox_cell = null;
     self.tabs_window = null;
+    self.clear_pane_tabs();
     if (end <= start) return;
     const area = ctx.cfg.bar.title orelse return;
     const window = ctx.bar_window_in(self.output) orelse return;
@@ -1132,9 +1156,9 @@ fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
     log.debug("<{*}> shows <{*}> in the title area", .{ self, window });
 
     // A host window without title bar (it fills the output, or it is
-    // maximized): its tag and its tabs in place of the title. With panes,
-    // the rows stay inside the panes and the bar shows the title (HW20).
-    if (window.host) |host| if (!window.host_title_bar() and host.tree.* == .pane) {
+    // maximized): its tag and its tabs in place of the title; with panes,
+    // the rows of the panes of the top row (HW12, HW20).
+    if (window.host) |host| if (!window.host_title_bar()) {
         self.draw_tabs(buffer, start, end, window, host);
         return;
     };
@@ -1258,73 +1282,105 @@ fn draw_title(self: *Self, buffer: *render_.Buffer, start: i16, end: i16) void {
 }
 
 
-/// The tab bar of the host window `window` in the title area, from `start`
-/// to `end`: the caption of the title bar of the window with its tag and
-/// its tabs, and the top edge of the page in the last row. The tabs are as
-/// in the title bar of a host window (the bar is as tall). Refer to
-/// tab_row.zig.
+/// The title area of the bar for a host window without title bar, from
+/// `start` to `end`: the rows of the panes of the top row of the host
+/// window (HW12, HW20), each over a share of the area in the proportion of
+/// the width of its pane (split_tree.bar_spans), the band between two rows
+/// as the band between the panes; a row is the caption of the title bar of
+/// its pane (the active colors for the focused pane) with the tag of the
+/// sandbox in the first row and the tabs, and the top edge of the page in
+/// the last row. The tabs are as in the title bar of a host window (the bar
+/// is as tall). Refer to tab_row.zig.
 fn draw_tabs(self: *Self, buffer: *render_.Buffer, start: i16, end: i16, window: *Window, host: *Host) void {
     const h: i32 = self.height(false);
-    const width: i32 = end - start;
     const unit: i32 = @intCast(@max(1, self.scale / 120));
     const focused = self.output == ctx.current_output;
     const theme_name = window.title_theme();
-    const colors = theme.title_colors_of(theme_name, focused);
     var bevel = theme.bevel_of(theme_name, true);
     bevel.outline = 0;
+    var canvas: PixmanCanvas = .{ .buffer = buffer, .font = &self.font };
 
-    var col: i32 = 0;
-    while (col < width) : (col += 1) {
-        const c = render_.utils.color(decoration.gradient(colors.start, colors.end, col, width));
-        var rect = [_]pixman.Rectangle16 {
-            .{ .x = @intCast(start + col), .y = 0, .width = 1, .height = @intCast(h) },
-        };
-        _ = pixman.Image.fillRectangles(.src, buffer.image, &c, 1, &rect);
+    // The panes of the top row in their order, with the widths of their
+    // places; a host window of one pane: that pane.
+    var panes: std.ArrayListUnmanaged(*Host.Pane) = .empty;
+    defer panes.deinit(ctx.gpa);
+    var widths: std.ArrayListUnmanaged(i32) = .empty;
+    defer widths.deinit(ctx.gpa);
+    const place = host.place() orelse return;
+    if (host.tree.* == .pane) {
+        panes.append(ctx.gpa, host.tree.pane) catch return;
+        widths.append(ctx.gpa, place.w) catch return;
+    } else for (host.slots.items) |slot| {
+        if (!split_tree.top_row(slot.rect, place)) continue;
+        panes.append(ctx.gpa, slot.pane) catch return;
+        widths.append(ctx.gpa, slot.rect.w) catch return;
     }
-    const edge = render_.utils.color(bevel.highlight);
-    var edge_rect = [_]pixman.Rectangle16 {
-        .{ .x = start, .y = @intCast(h - unit), .width = @intCast(width), .height = @intCast(unit) },
-    };
-    _ = pixman.Image.fillRectangles(.src, buffer.image, &edge, 1, &edge_rect);
+    if (panes.items.len == 0) return;
+    const spans = ctx.gpa.alloc(split_tree.Span, panes.items.len) catch return;
+    defer ctx.gpa.free(spans);
+    const gap = utils.logical2physics(i32, split_tree.split_width, self.scale);
+    split_tree.bar_spans(widths.items, spans, start, end, gap);
 
     const band_top = @max(0, h - unit - utils.logical2physics(i32, decoration.caption_height, self.scale));
-    const pane = host.tree.pane;
-    const tabs = Host.tabs_of(pane, ctx.gpa) catch |err| {
-        log.err("<{*}> draw tabs failed: {}", .{ self, err });
-        return;
-    };
-    defer ctx.gpa.free(tabs);
-    var canvas: PixmanCanvas = .{ .buffer = buffer, .font = &self.font };
-    tab_row.draw(&canvas, ctx.gpa, .{
-        .tabs = tabs,
-        .active = pane.tabs.active,
-        .sandbox = window.title_sandbox(),
-        .focused = focused,
-        .colors = colors,
-        .bevel = bevel,
-        .hover = .none,
-        .pressed = false,
-        .icons = ctx.cfg.title_bar_icon,
-        .scale = self.scale,
-        .x0 = start,
-        .x1 = end,
-        .caption_x0 = start,
-        .caption_x1 = end,
-        .rows = .{
-            .top = @max(0, band_top - utils.logical2physics(i32, tab_bar.selected_rise, self.scale)),
-            .band_top = band_top,
-            .edge = h - unit,
-            .bottom = h,
-        },
-    }, &self.tabs) catch |err| {
-        log.err("<{*}> draw tabs failed: {}", .{ self, err });
-        return;
-    };
-    self.tabs_window = window;
-    if (self.tabs.tag) |tag| {
-        self.sandbox_cell = .{ .x0 = tag.x, .x1 = tag.x + tag.width, .window = window };
+    for (panes.items, spans, 0..) |pane, span, i| {
+        const width = span.x1 - span.x0;
+        if (width <= 0) continue;
+        if (i > 0) {
+            for (split_tree.band_fills(.horizontal, gap, h, unit)) |f| {
+                canvas.fill(span.x0 - gap + f.x, f.y, f.w, f.h, switch (f.part) {
+                    .face => bevel.face,
+                    .shadow => bevel.shadow,
+                    .highlight => bevel.highlight,
+                });
+            }
+        }
+        const active_row = focused and host.focused == pane;
+        const colors = theme.title_colors_of(theme_name, active_row);
+        var col: i32 = 0;
+        while (col < width) : (col += 1) canvas.fill(span.x0 + col, 0, 1, h, decoration.gradient(colors.start, colors.end, col, width));
+        canvas.fill(span.x0, h - unit, width, unit, bevel.highlight);
+        const tabs = Host.tabs_of(pane, ctx.gpa) catch |err| {
+            log.err("<{*}> draw tabs failed: {}", .{ self, err });
+            return;
+        };
+        defer ctx.gpa.free(tabs);
+        var layout: tab_row.Layout = .{};
+        tab_row.draw(&canvas, ctx.gpa, .{
+            .tabs = tabs,
+            .active = pane.tabs.active,
+            .sandbox = if (i == 0) window.title_sandbox() else null,
+            .focused = active_row,
+            .colors = colors,
+            .bevel = bevel,
+            .hover = .none,
+            .pressed = false,
+            .icons = ctx.cfg.title_bar_icon,
+            .scale = self.scale,
+            .x0 = span.x0,
+            .x1 = span.x1,
+            .caption_x0 = span.x0,
+            .caption_x1 = span.x1,
+            .rows = .{
+                .top = @max(0, band_top - utils.logical2physics(i32, tab_bar.selected_rise, self.scale)),
+                .band_top = band_top,
+                .edge = h - unit,
+                .bottom = h,
+            },
+        }, &layout) catch |err| {
+            log.err("<{*}> draw tabs failed: {}", .{ self, err });
+            layout.deinit(ctx.gpa);
+            return;
+        };
+        if (i == 0) if (layout.tag) |tag| {
+            self.sandbox_cell = .{ .x0 = tag.x, .x1 = tag.x + tag.width, .window = window };
+        };
+        self.pane_tabs.append(ctx.gpa, .{ .pane = pane, .x0 = span.x0, .x1 = span.x1, .layout = layout }) catch {
+            layout.deinit(ctx.gpa);
+            return;
+        };
+        log.debug("<{*}> tabs of pane {} of {*} in the bar, {} to {}", .{ self, pane.id, host, span.x0, span.x1 });
     }
-    log.debug("<{*}> tabs of {*} in the bar", .{ self, host });
+    self.tabs_window = window;
 }
 
 

@@ -1057,11 +1057,13 @@ close, a tab taken out), the pane goes, and its sibling takes the place of
 their split; when it was the focused pane, the first pane of the sibling
 gets the focus. When the last pane goes, the host window goes (`HW5`).
 
-**HW20. A maximized host window with panes.** A maximized
-host window with one pane shows its tabs in the bar (`HW12`); with more
-panes, the rows stay inside the panes and the bar shows the title
-(`BR8`). A maximized host window, or one that fills the output, is so with
-all its panes, and has one border around its place (`HW15`).
+**HW20. A maximized host window with panes.** A maximized host window
+shows the rows of the panes of its top row in the title area of the bar
+(`HW12`, `BR12`): each row over a share of the area in the proportion of
+the width of its pane, in the order of the panes; a pane below the top
+row keeps its row inside its place (`HW16`). A maximized host window, or
+one that fills the output, is so with all its panes, and has one border
+around its place (`HW15`).
 
 **HW21. A move of the host window.** A press on the tag or on the
 empty part of the tab bar, or the pointer binding that moves a window

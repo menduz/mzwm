@@ -841,13 +841,14 @@ pub fn holds_bar(self: *const Self) bool {
 
 /// True when the window has a title bar of its own: the title bar of its
 /// host window (or of the window alone), or the row of its pane in a host
-/// window with panes, also when that host window is maximized or fills the
-/// output (HW16, HW20).
+/// window with panes; when that host window is maximized or fills the
+/// output, the bar shows the rows of the panes of the top row, and only a
+/// pane below it has a row of its own (HW16, HW20).
 pub fn has_title_bar(self: *const Self) bool {
     if (self.host_title_bar()) return true;
     if (comptime !build_options.bar_enabled) return false;
     const host = self.host orelse return false;
-    return split_tree.pane_has_row(ctx.cfg.title_bar, !self.uses_csd(), self.fullscreen != .none, host.pane_count());
+    return split_tree.pane_has_row(ctx.cfg.title_bar, !self.uses_csd(), self.fullscreen != .none, host.pane_count(), self.pane_top, self.host_maximized());
 }
 
 

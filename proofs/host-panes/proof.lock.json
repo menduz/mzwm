@@ -1,11 +1,11 @@
 {
-  "because": "BR12 rebased on master 386917c (HW23, dim tabs): window.zig holds_bar and bar_shows_title through bar_window_in, context.zig bar_window_in; the anchored lines of this model are unchanged.",
+  "because": "HW20: the rows of the panes of the top row of a maximized host window are in the bar: window.has_title_bar passes pane_top and host_maximized to split_tree.pane_has_row; the anchored lines of this model are unchanged.",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "53e8b964b4f774a69346f0afd45b70b1df0d334d"
+    "kwm": "dd06dc145307d2ecc526e1b0d6a8213df6a1f8e2"
   },
   "files": {
-    "kwm/src/lib/tabs/split_tree.zig": "549e8263a8ec16eeda4f1c81105d54754ec0052c94641dc60b9d0c6a34bbacd0",
+    "kwm/src/lib/tabs/split_tree.zig": "bc04a0c13e66915310e66f6003dd66d249bc19158be1a40003b2300dd24741a0",
     "kwm/src/wm/host.zig": "3ad26d5824df4d808ec285d45f11667c8e6e0546eb2d661846338cdda733d0f4",
     "kwm/src/wm/context.zig": "0c6a282982999745c73397765c5e3377ee918dd39d7c4b0a56081c017e7eaccb"
   },
