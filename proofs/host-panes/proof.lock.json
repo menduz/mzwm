@@ -1,13 +1,13 @@
 {
-  "because": "c8b0d50 (CF7, spawn with _exit) merged into the working tree: context.zig gets the import of forked.zig and the end of spawn, outside the modeled decisions",
+  "because": "context.zig: only the SIGCHLD handler changed (child_exited of tray/menu.zig gets the wait status); no anchored declaration moved, the model is unchanged",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "c8b0d507d4ffc9ab892e062860c138a85b934e7e"
+    "kwm": "2506843dcfc98978bf5613cca2f6bce83b45f2c2"
   },
   "files": {
     "kwm/src/lib/tabs/split_tree.zig": "dfad6f504cf3a4e32f2ae364a6cbc75689037e6799d19ed143883f0867dc6dfd",
     "kwm/src/wm/host.zig": "7e5ac0222d6f4cf47492e076daeca0ce495baa9b6cd86e3a2da8c33de23e5665",
-    "kwm/src/wm/context.zig": "494b2088a2cd5e61021298c1a437117091fdcb190958ff08c7697cb7c90f528a"
+    "kwm/src/wm/context.zig": "43ba1b0ddc2fadac4e1037d625d1b9bc268ed1209d366966d369b9eb29c91530"
   },
   "claims": {
     "C01": {

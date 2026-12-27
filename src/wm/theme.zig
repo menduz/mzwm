@@ -74,7 +74,6 @@ pub fn set_gtk_theme(name: []const u8) void {
     gtk_theme = copy;
 
     load(&colors, name);
-    if (comptime build_options.tray_enabled) @import("gtk.zig").apply_theme();
     ctx.desktop_color_changed();
     if (ctx.cfg.bar.gtk_colors != null or bar_caption()) ctx.bar_colors_changed();
     // The notifications of the host have the colors of the theme.
@@ -94,7 +93,6 @@ pub fn gtk_theme_name() ?[]const u8 {
 pub fn set_prefer_dark(dark: bool) void {
     if (prefer_dark == dark) return;
     prefer_dark = dark;
-    if (comptime build_options.tray_enabled) @import("gtk.zig").apply_theme();
     if (bar_caption()) ctx.bar_colors_changed();
     // The notifications of a sandbox have the colors of its dark or light
     // theme.

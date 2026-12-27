@@ -96,9 +96,9 @@ devices; kwm does not.
 **FD5. The session bus.** With the tray, kwm has one connection to the
 session bus and the name `io.github.menduz.kwm`. The settings portal, the
 present method and the notification server use this connection: without
-the tray, they do not exist. GTK, which draws the menus of the tray, has
-connections of its own to the session bus and to river; its main context
-runs in the poll loop of kwm, on the one thread of kwm.
+the tray, they do not exist. kwm has no toolkit: the menus are a program of
+their own, `kwm-menu`, with its own connections to the session bus and to
+river.
 
 **FD6. The command line.** `kwm -c PATH` gives the configuration file,
 `-log-level` the log level, `-v` the version. `kwm bindings [MODIFIERS]`
@@ -803,28 +803,28 @@ the item has only a menu, or when `Activate` is unknown), a middle click
 `SecondaryActivate`, a right click the menu; a wheel step sends `Scroll(±1,
 "vertical")`.
 
-**TR8. The menus.** The menu of an item (dbusmenu) is a native GTK menu
-(a popover menu of a GTK menu model), the popup of a small window of kwm on
-the overlay layer, in the GTK theme, the icon theme and the color scheme
-that kwm follows (`TH1`, `TH3`, `TH4`): kwm gives them to GTK at its start
-and after each change, so a menu has the theme of the desktop also when
-the session gives GTK no settings, and GTK draws it as every menu of the
-theme. The menu shows at the item: below a top bar or above a bottom bar,
-starting at the left edge of the icon, or ending at its right edge when
-the icon is nearer to the right edge of the output. The menu has one item
-per entry of the dbusmenu: a submenu is a submenu of the GTK menu, which
-opens beside it; a check or radio entry shows its state; a disabled entry
-cannot be chosen; a separator divides the items of its submenu into
-sections, and shows only between two items; a hidden entry and an empty
-submenu have no item; an entry with an icon name gives GTK the icon. A
-click on an item, or Return on the selected item, sends "clicked" for its
-entry and closes the menu; the keyboard moves as in every GTK menu. One
-menu shows at a time; it closes on Escape, on a click outside it, when the
-keyboard leaves it, and when the item goes. kwm then sends "closed". An
-item without a dbusmenu gets `ContextMenu`. The menu is drawing and
-protocol, with no decision rule: its check is the Zig tests of the rows
-and the headless test of the tray (`nix/test-tray.sh`), in place of a Rocq
-claim.
+**TR8. The menus.** A menu of kwm is a GTK 3 menu, as the menus of the
+tray in waybar and in the panel of Xfce: kwm starts the program `kwm-menu`,
+next to its executable, for each menu, and the program stops when the menu
+closes. The menu has the GTK theme, the icon theme and the color scheme
+that kwm follows at that time (`TH1`, `TH3`, `TH4`), also when the session
+gives GTK no settings, and GTK draws it as every menu of the theme. It
+shows at the item: below a top bar or above a bottom bar, starting at the
+left edge of the icon, or ending at its right edge when the icon is nearer
+to the right edge of the output. The menu of an item is its dbusmenu, as
+libdbusmenu shows it: an entry with its icon beside its label, a submenu
+that opens beside the menu, the state of a check or radio entry, a
+disabled entry that cannot be chosen, separators; the item gets the events
+of the entries and of the submenus from libdbusmenu ("clicked", "opened",
+"closed"). The keyboard moves as in every GTK menu, and a click or Return
+chooses an entry. One menu shows at a time; it closes on Escape, on a
+choice, on a click outside it, and when the item goes; kwm then sends
+"closed" for the menu. An item without a dbusmenu gets `ContextMenu`. The
+menu of the actions of a notification is the same menu, with one
+entry per row that kwm gives. The menu is drawing and protocol, with no
+decision rule: its check is the headless tests of the tray
+(`nix/test-tray.sh`) and of the notifications (`nix/test-notify.sh`), in
+place of a Rocq claim.
 
 ## 16. Sandbox capabilities (SC)
 

@@ -1,11 +1,12 @@
 # Tests the collapsed tray (tray.collapse): the bar shows only the items with
 # a symbolic icon and the items that need attention, and all items while the
 # pointer is on the tray. Then the menu of an item (TR8): a right click on
-# the icon shows the GTK window of kwm below the bar, Escape closes it with
-# the event "closed", and Return chooses the first row with the event
-# "clicked". Run it with the environment of `kwm-test-tray` in tests.nix.
-# Refer to src/lib/tray/collapse.zig, src/lib/tray/menu_rows.zig and
-# src/wm/tray/menu_window.zig.
+# the icon shows the GTK 3 menu of kwm-menu below the bar, the pointer opens
+# its submenu, Escape closes it with the event "closed", and Down and Return
+# choose the first entry with the event "clicked". Run it with the
+# environment of `kwm-test-tray` in tests.nix. Refer to
+# src/lib/tray/collapse.zig, src/wm/tray/menu.zig and
+# src/menu-helper/kwm-menu.c.
 #
 # The items of test-tray.py have the icons of a small hicolor theme in the
 # home of the test: a symbolic square (drawn in the color of the text,
@@ -40,8 +41,8 @@ PY
 
 # The settings portal of test-portal.py gives the GTK theme "Windows
 # Standard" of win-classic-theme (the face #d4d0c8), and "Teal" (the face
-# #c0c0c0) at SIGUSR1: the menu of kwm has the theme that kwm follows
-# (TR8), also without the GSettings of a session.
+# #c0c0c0) at SIGUSR1: the menu has the theme that kwm follows (TR8), also
+# without the GSettings of a session.
 export XDG_DATA_DIRS=$TEST_NOTIFY_THEMES${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}
 before_river() {
   python3 "$TEST_PORTAL" "$work/portal.ready" win-classic-standard win-classic-teal 2>"$work/portal.log" &
@@ -379,7 +380,7 @@ else
   input move $((red_x + 6)) 8
   input press right
   input release right
-  expect_log "the menu shows: 6 rows" "a right click on the item shows its menu with the rows of the dbusmenu"
+  expect_log "the menu shows: kwm-menu" "a right click on the item shows its menu with the rows of the dbusmenu"
   sleep 0.5
   grim "$work/menu.png"
   n=$(changed "$work/before.png" "$work/menu.png" "${box[@]}")
@@ -408,7 +409,12 @@ else
     echo "FAIL: an item has the selection color when the menu opens ($selected pixels)"
     failed=1
   fi
-  input move $((red_x - 20)) 50
+  # A pointer moves in steps: GTK 3 ignores the enter of a menu until a
+  # motion in it (the menu came without a click in it), and it keeps a
+  # motion that crosses from one item to the next until the next event.
+  input move $((red_x - 20)) 46
+  input move $((red_x - 20)) 55
+  input move $((red_x - 20)) 56
   sleep 0.5
   grim "$work/menu-hover.png"
   if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then cp "$work/menu-hover.png" "$TEST_SCREENSHOT_DIR/tray-menu-hover.png"; fi
@@ -422,7 +428,9 @@ else
   # The submenu "More" is a submenu of the GTK menu: the pointer on its item
   # opens it beside the menu, a second panel in the face color.
   face_before=$(count "$work/menu-hover.png" d4d0c8 0 20 1280 400)
-  input move $((red_x - 20)) 92
+  input move $((red_x - 20)) 86
+  input move $((red_x - 20)) 87
+  input move $((red_x - 20)) 88
   sleep 0.8
   grim "$work/menu-submenu.png"
   if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then cp "$work/menu-submenu.png" "$TEST_SCREENSHOT_DIR/tray-menu-submenu.png"; fi
@@ -437,7 +445,11 @@ else
   # it; the pointer on the blue item gives the state of before.png.
   input move $((blue_x + 6)) 8
 
-  # Escape closes the menu without a choice: the item gets "closed".
+  # Escape closes the submenu, a second Escape the menu, without a choice:
+  # the item gets "closed".
+  input key 1 down
+  input key 1 up
+  sleep 0.2
   input key 1 down
   input key 1 up
   expect_event "menu closed 0" "Escape closes the menu, and the item gets the event closed"
@@ -456,16 +468,16 @@ else
   # the new theme (TR8). The first row has the keyboard focus, Return
   # chooses it, and the item gets "clicked" for Open (id 1), then "closed".
   kill -USR1 "$portal"
-  expect_log "GTK theme: win-classic-teal" "kwm gives GTK the new theme of the portal"
+  expect_log "GTK theme win-classic-teal: " "kwm follows the new theme of the portal"
   : >"$work/menu-events"
   input move $((red_x + 6)) 8
   input press right
   input release right
   for _ in $(seq 50); do
-    [ "$(grep -c "the menu shows: 6 rows" "$work/river.log")" -ge 2 ] && break
+    [ "$(grep -c "the menu shows: kwm-menu" "$work/river.log")" -ge 2 ] && break
     sleep 0.1
   done
-  if [ "$(grep -c "the menu shows: 6 rows" "$work/river.log")" -ge 2 ]; then
+  if [ "$(grep -c "the menu shows: kwm-menu" "$work/river.log")" -ge 2 ]; then
     echo "ok: a second right click shows the menu again"
   else
     echo "FAIL: a second right click shows the menu again"
@@ -491,6 +503,9 @@ else
 fi
 input move 640 400
 
+if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
+  cp "$work/river.log" "$TEST_SCREENSHOT_DIR/river.log"
+fi
 if [ "$failed" -ne 0 ]; then
   echo "kwm-test-tray: the log of kwm:" >&2
   grep -E "tray|icons|menu|gtk|Gtk|Gdk|GLib" "$work/river.log" | tail -60 >&2 || true

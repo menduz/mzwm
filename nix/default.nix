@@ -35,11 +35,12 @@
   libspng,
   resvg,
   libghostty-vt,
-  gtk4,
-  gtk4-layer-shell,
+  gtk3,
+  libdbusmenu-gtk3,
+  gtk-layer-shell,
   glib,
   gsettings-desktop-schemas,
-  wrapGAppsHook4,
+  wrapGAppsHook3,
   pulseaudio,
   sound-theme-freedesktop,
   kwmSource ? ../.,
@@ -84,7 +85,7 @@ stdenv.mkDerivation (finalAttrs: {
     version = "zon-" + builtins.substring 0 12 (builtins.hashFile "sha256" (kwmSource + "/build.zig.zon"));
     # fcft and pixman are lazy dependencies. Only the bar uses them.
     fetchAll = true;
-    hash = "sha256-MI5X7oR13EIz7o26XXhkOUgcGxa+3P60Q+uPyOWro4Y=";
+    hash = "sha256-8FOprauaLZ8J/a7pCUypgbBTzJu6KaH9NrM62f9ZUGM=";
   };
 
   strictDeps = true;
@@ -93,11 +94,18 @@ stdenv.mkDerivation (finalAttrs: {
     pkg-config
     wayland-scanner
     kwmZig
-    # The menus of the tray are GTK windows: the wrapper gives kwm the
-    # GSettings schemas and the data directories of GTK. kwm runs from a
-    # systemd unit, without the environment of a desktop session.
-    wrapGAppsHook4
+    # The wrapper of kwm-menu (GTK 3) gives it the GSettings schemas, the
+    # data directories and the loaders of gdk-pixbuf (SVG icons): kwm runs
+    # from a systemd unit, without the environment of a desktop session, and
+    # kwm-menu gets the environment of kwm.
+    wrapGAppsHook3
   ];
+
+  # Only kwm-menu uses GTK: kwm itself has no wrapper.
+  dontWrapGApps = true;
+  postFixup = ''
+    wrapGApp "$out/bin/kwm-menu"
+  '';
 
   buildInputs = [
     fcft
@@ -109,10 +117,11 @@ stdenv.mkDerivation (finalAttrs: {
     resvg
     # The terminal of the overlay.
     libghostty-vt
-    # The menus of the tray: GTK 4 windows on the overlay layer. Refer to
-    # src/wm/tray/menu_window.zig.
-    gtk4
-    gtk4-layer-shell
+    # The menus: kwm-menu, GTK 3 with libdbusmenu-gtk3, as waybar. Refer to
+    # src/menu-helper/kwm-menu.c.
+    gtk3
+    libdbusmenu-gtk3
+    gtk-layer-shell
     glib
     gsettings-desktop-schemas
     wayland

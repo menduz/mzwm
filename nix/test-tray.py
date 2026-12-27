@@ -91,16 +91,42 @@ class Menu(ServiceInterface):
 
     @method()
     def GetGroupProperties(self, ids: "ai", props: "as") -> "a(ia{sv})":
-        return []
+        # The properties of the entries of the ids, as libdbusmenu asks for
+        # them after GetLayout (kwm-menu, waybar).
+        found = []
+
+        def walk(node):
+            id_, node_props, children = node
+            if id_ in ids:
+                found.append([id_, {key: variant(value) for key, value in node_props.items()
+                                    if not props or key in props}])
+            for child in children:
+                walk(child)
+
+        walk(LAYOUT)
+        return found
 
     @method()
     def AboutToShow(self, id_: "i") -> "b":
         return False
 
     @method()
+    def AboutToShowGroup(self, ids: "ai") -> "aiai":
+        return [[], []]
+
+    @method()
     def Event(self, id_: "i", event_id: "s", data: "v", timestamp: "u"):
         with open(self.events, "a") as f:
             f.write(f"menu {event_id} {id_}\n")
+
+    # Version 3 of dbusmenu: libdbusmenu (kwm-menu) sends its events in
+    # groups.
+    @method()
+    def EventGroup(self, events: "a(isvu)") -> "ai":
+        with open(self.events, "a") as f:
+            for id_, event_id, _, _ in events:
+                f.write(f"menu {event_id} {id_}\n")
+        return []
 
 
 class Item(ServiceInterface):

@@ -592,6 +592,7 @@ pub fn handle_signal(self: *Self, sig: posix.SIG) void {
                 };
                 if (res.pid <= 0) break;
                 log.debug("wait pid {}", .{ res.pid });
+                if (comptime build_options.tray_enabled) @import("tray/menu.zig").child_exited(res.pid, res.status);
 
                 if (self.quit_hook) |hook| if (res.pid == hook.pid) {
                     self.quit_hook = null;

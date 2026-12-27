@@ -53,6 +53,7 @@ const Globals = struct {
 
 
 pub fn main(init: process.Init) !void {
+    kwm.block_signals();
     const args = try init.minimal.args.toSlice(init.arena.allocator());
 
     const options = flags.parser(

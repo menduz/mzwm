@@ -53,13 +53,6 @@
             .hash = "pixman-0.3.0-LClMnz2VAAAs7QSCGwLimV5VUYx0JFnX5xWU6HwtMuDX",
             .lazy = true,
         },
-        // The Zig bindings of GLib, GObject, GIO, GDK and GTK 4 (zig-gobject),
-        // the build of Ghostty. Only the menus of the tray use them.
-        .gobject = .{
-            .url = "https://deps.files.ghostty.org/gobject-2026-10-02-38-1.tar.zst",
-            .hash = "gobject-0.3.2-Skun7LuIogBbEh-6WrLeEzMaRCnOMB3eOf__RaPYSMCZ",
-            .lazy = true,
-        },
     },
     .paths = .{
         "build.zig",

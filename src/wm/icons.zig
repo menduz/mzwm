@@ -166,7 +166,6 @@ pub fn set_app_theme(name: []const u8) void {
     if (mem.eql(u8, name, app_theme) or name.len > app_theme_buffer.len) return;
     @memcpy(app_theme_buffer[0..name.len], name);
     app_theme = app_theme_buffer[0..name.len];
-    if (comptime build_options.tray_enabled) @import("gtk.zig").apply_theme();
     ctx.bar_colors_changed();
     ctx.manage_dirty(@src());
 }

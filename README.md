@@ -168,6 +168,9 @@ zig build -Doptimize=ReleaseSafe
 - `wasm/`: the WebAssembly of the playground: the functions that the page
   calls (`root.zig`) and the tool that writes `playground/kwm-wasm.js`
   (`embed.zig`).
+- `menu-helper/`: `kwm-menu`, the one C program of kwm: the menus, as GTK 3
+  menus with libdbusmenu-gtk3 (as waybar). kwm itself links no toolkit; it
+  starts `kwm-menu` for each menu (`wm/tray/menu.zig`).
 - `main.zig` (the executable), `flags.zig`, `posix.zig` and
   `preprocess_config.zig` (the build tool of `config.zon`).
 

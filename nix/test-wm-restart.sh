@@ -50,7 +50,7 @@ else
 fi
 
 # kwm hangs: river runs the command at Super+Ctrl+Alt+F12.
-# The package of kwm runs a wrapper: the process is .kwm-wrapped.
+# The process is kwm (a package with a wrapper had .kwm-wrapped).
 kwm_pid=$(pgrep -x -- '\.?kwm(-wrapped)?' | head -1 || true)
 if [ -z "$kwm_pid" ]; then
   echo "FAIL: no process of kwm"

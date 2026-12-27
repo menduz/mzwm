@@ -455,8 +455,8 @@ pub fn click(item: *Item, button: types.Button, x: i32, y: i32, place: MenuPlace
 }
 
 
-/// Show the dbusmenu of the item in a window of kwm. An item without a
-/// dbusmenu gets ContextMenu, and shows its menu itself.
+/// Show the dbusmenu of the item (kwm-menu, tray/menu.zig). An item without
+/// a dbusmenu gets ContextMenu, and shows its menu itself.
 fn show_menu(item: *Item) void {
     const b = bus orelse return;
     // A second click on the item closes its menu.
@@ -468,13 +468,8 @@ fn show_menu(item: *Item) void {
         call_action(item, "ContextMenu");
         return;
     }
-    const props = &item.props;
-    const title =
-        if (props.title.len > 0) props.title
-        else if (props.tooltip_title.len > 0) props.tooltip_title
-        else props.id;
-    log.debug("{s}: menu {s}", .{ item.key, props.menu });
-    tray_menu.open(b, item.service, props.menu, title, item.click_place);
+    log.debug("{s}: menu {s}", .{ item.key, item.props.menu });
+    tray_menu.open(b, item.service, item.props.menu, item.click_place);
 }
 
 
@@ -586,11 +581,6 @@ fn open() !void {
     try keep(slot);
 
     log.info("connected to the session bus as {s}", .{ unique_name });
-
-    // The menus of the items are GTK windows: GTK starts with the tray,
-    // once (tray/menu_window.zig, gtk.zig). Without GTK, the tray works
-    // without menus.
-    _ = @import("gtk.zig").init();
 
     // The GTK theme of the desktop shares this connection.
     @import("settings_portal.zig").attach(b.?);

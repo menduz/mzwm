@@ -1,28 +1,33 @@
-//! The menu of a tray item (com.canonical.dbusmenu), in a window of kwm
-//! (FEATURES.md TR8). There is one menu at a time.
+//! The menus of kwm (FEATURES.md TR8): the menu of a tray item
+//! (com.canonical.dbusmenu), and the rows that kwm gives (`choose`, for
+//! example the actions of a notification). There is one menu at a time.
 //!
-//! kwm gets the layout of the menu from the item, makes the rows of
-//! lib.tray.menu_rows from it (a submenu is a heading that cannot be
-//! chosen, with its entries indented below it), and shows them in a GTK
-//! window on the overlay layer at the place of the icon (menu_window.zig).
-//! When the user chooses a row, kwm sends the event "clicked" for that
-//! entry to the item, then "closed". `choose` shows rows that kwm gives, for
-//! example the actions of a notification, in the same window.
+//! kwm has no toolkit. It starts kwm-menu (src/menu-helper/kwm-menu.c, next
+//! to the executable of kwm) for each menu: a GTK 3 program that shows a
+//! GtkMenu of the GTK theme of kwm, as waybar and the panel of Xfce do. For
+//! a tray item, libdbusmenu-gtk3 in kwm-menu reads the dbusmenu of the item
+//! and sends the events of the menu to it. For `choose`, the exit status of
+//! kwm-menu tells the chosen row. kwm stops kwm-menu (SIGTERM) to close the
+//! menu, and forgets the menu when kwm-menu exits (`child_exited`, from
+//! SIGCHLD).
 
 const std = @import("std");
 const mem = std.mem;
 const log = std.log.scoped(.tray_menu);
 
+const posix = @import("posix");
 const sd = @import("../sd_bus.zig");
 const Context = @import("../context.zig");
-const menu_rows = @import("lib").tray.menu_rows;
-const Node = menu_rows.Node;
-const Row = menu_rows.Row;
-const menu_window = @import("menu_window.zig");
+const forked = @import("../forked.zig");
+const theme = @import("../theme.zig");
+const icons = @import("../icons.zig");
 
 const ctx = Context.get();
 
 const menu_interface = "com.canonical.dbusmenu";
+
+/// The most rows of a menu of `choose` (kwm-menu.c, max_rows).
+const max_rows = 200;
 
 /// Where the menu shows: the position of the icon in logical pixels of its
 /// output. `x` is the left edge of the icon, `y` is the edge of the bar
@@ -47,39 +52,58 @@ pub const Choice = struct {
 };
 
 const Menu = struct {
-    arena: std.heap.ArenaAllocator,
-    bus: *sd.Bus,
+    /// The bus of the tray item. null for a menu of `choose`.
+    bus: ?*sd.Bus,
     /// A menu of `choose`, not of a tray item.
     choice: ?Choice = null,
-    service: [:0]const u8,
-    path: [:0]const u8,
-    title: []const u8,
-    place: Place,
-    slot: ?*sd.Slot = null,
-    /// The slots of AboutToShow of the empty submenus.
-    submenu_slots: std.ArrayList(*sd.Slot) = .empty,
-    /// AboutToShow calls of empty submenus that did not reply yet.
-    pending: usize = 0,
-    /// The layout was read again after AboutToShow of the empty submenus.
-    refreshed: bool = false,
-    root: Node = .{ .id = 0 },
-    /// The rows of the window, in its order.
-    rows: std.ArrayList(Row) = .empty,
+    /// The bus name of the tray item, and the path of its menu.
+    service: [:0]const u8 = "",
+    path: [:0]const u8 = "",
+    /// The process of kwm-menu that shows the menu.
+    helper: posix.pid_t,
 };
 
-var menu: ?*Menu = null;
+var menu: ?Menu = null;
 /// The number of menus that opened. Refer to `opened`.
 var open_count: u32 = 0;
 
 
 /// Show the menu at `path` of the item at `service`.
-pub fn open(bus: *sd.Bus, service: []const u8, path: []const u8, title: []const u8, place: Place) void {
+pub fn open(bus: *sd.Bus, service: []const u8, path: []const u8, place: Place) void {
     close();
     open_count +%= 1;
-    start(bus, service, path, title, place) catch |err| {
-        log.err("open the menu of {s} failed: {}", .{ service, err });
-        close();
+    var arena: std.heap.ArenaAllocator = .init(ctx.gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const args = [_][]const u8{ "dbusmenu", service, path };
+    const pid = start_helper(a, place, &args) orelse return;
+    const service_z = ctx.gpa.dupeSentinel(u8, service, 0) catch return stop(pid);
+    const path_z = ctx.gpa.dupeSentinel(u8, path, 0) catch {
+        ctx.gpa.free(service_z);
+        return stop(pid);
     };
+    menu = .{ .bus = bus, .service = service_z, .path = path_z, .helper = pid };
+    log.info("{s}: the menu shows: kwm-menu {}", .{ service, pid });
+}
+
+
+/// Show `rows` in a menu with the title `title`. The callback of `choice`
+/// gets the index of the chosen row, or null without a choice.
+pub fn choose(title: []const u8, rows: []const []const u8, place: Place, choice: Choice) void {
+    close();
+    open_count +%= 1;
+    if (rows.len == 0) return choice.callback(choice.cookie, null);
+    var arena: std.heap.ArenaAllocator = .init(ctx.gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const n = @min(rows.len, max_rows);
+    const args = a.alloc([]const u8, 2 + n) catch return choice.callback(choice.cookie, null);
+    args[0] = "rows";
+    args[1] = title;
+    @memcpy(args[2..], rows[0..n]);
+    const pid = start_helper(a, place, args) orelse return choice.callback(choice.cookie, null);
+    menu = .{ .bus = null, .choice = choice, .helper = pid };
+    log.info("the menu {s} shows: {} rows", .{ title, n });
 }
 
 
@@ -93,303 +117,117 @@ pub fn opened() u32 {
 /// True when the menu of the item at `service` shows.
 pub fn is_open(service: []const u8) bool {
     const m = menu orelse return false;
-    return mem.eql(u8, m.service, service);
+    return m.bus != null and mem.eql(u8, m.service, service);
 }
 
 
-/// Close the menu without a choice: send "closed" to the item, then close
-/// the window. kwm does this when the user clicks a different window,
-/// focuses a different window, or goes to a different output; the window
-/// does it at Escape and when the keyboard leaves it.
+/// Close the menu without a choice. kwm does this when the user clicks a
+/// different window or the bar, focuses a different window, or goes to a
+/// different output. kwm-menu stops without the event "closed" of
+/// libdbusmenu: kwm sends it to the item.
 pub fn dismiss() void {
     const m = menu orelse return;
     log.debug("{s}: dismiss the menu", .{ m.service });
-    if (m.choice) |c| {
-        close();
-        c.callback(c.cookie, null);
-        return;
-    }
-    send_event(m, 0, "closed");
+    if (m.bus) |bus| send_event(bus, m.service, m.path, "closed");
     close();
+    if (m.choice) |c| c.callback(c.cookie, null);
 }
 
 
-/// Show `rows` in a menu with the title `title`. The callback of `choice`
-/// gets the index of the chosen row, or null without a choice.
-pub fn choose(title: []const u8, rows: []const []const u8, place: Place, choice: Choice) void {
-    close();
-    open_count +%= 1;
-    start_choice(title, rows, place, choice) catch |err| {
-        log.err("open the menu {s} failed: {}", .{ title, err });
-        close();
-        choice.callback(choice.cookie, null);
-    };
-}
-
-
-fn start_choice(title: []const u8, rows: []const []const u8, place: Place, choice: Choice) !void {
-    if (rows.len == 0) return error.NoRows;
-    const m = try ctx.gpa.create(Menu);
-    m.* = .{
-        .arena = .init(ctx.gpa),
-        .bus = undefined,
-        .choice = choice,
-        .service = "",
-        .path = "",
-        .title = "",
-        .place = place,
-    };
-    menu = m;
-    const a = m.arena.allocator();
-    m.title = try a.dupe(u8, title);
-    for (rows, 0..) |row, i| {
-        try m.rows.append(ctx.gpa, .{ .kind = .entry, .id = @intCast(i), .label = try a.dupe(u8, row) });
-    }
-    try menu_window.open(m.title, m.rows.items, m.place, false, callbacks);
-    log.info("the menu {s} shows: {} rows", .{ m.title, m.rows.items.len });
-}
-
-
-/// Close the window and forget the menu.
+/// Stop kwm-menu and forget the menu.
 pub fn close() void {
     const m = menu orelse return;
-    menu = null;
-    menu_window.close();
-    log.info("the menu closed", .{});
-    _ = sd.sd_bus_slot_unref(m.slot);
-    for (m.submenu_slots.items) |slot| _ = sd.sd_bus_slot_unref(slot);
-    m.submenu_slots.deinit(ctx.gpa);
-    m.rows.deinit(ctx.gpa);
-    m.arena.deinit();
-    ctx.gpa.destroy(m);
+    stop(m.helper);
+    forget();
 }
 
 
-// The window.
-
-const callbacks: menu_window.Callbacks = .{
-    .chosen = on_chosen,
-    .dismissed = dismiss,
-};
-
-
-/// The user chose the row at `index`: send "clicked" for its entry, then
-/// "closed". For a menu of `choose`, call its callback.
-fn on_chosen(index: usize) void {
+/// The process `pid` exited (SIGCHLD) with the wait status `status`. When it
+/// is kwm-menu, its menu closed. libdbusmenu sent the events of the entries
+/// and of the submenus to the item, not the event "closed" of the menu: kwm
+/// sends it. The exit status tells the row of a menu of `choose`.
+pub fn child_exited(pid: posix.pid_t, status: u32) void {
     const m = menu orelse return;
-    if (m.choice) |c| {
-        const row: ?usize = if (menu_rows.choosable(m.rows.items, index)) index else null;
-        close();
-        c.callback(c.cookie, row);
-        return;
-    }
-    if (menu_rows.choosable(m.rows.items, index)) {
-        const id = m.rows.items[index].id;
-        log.debug("{s}: clicked {}", .{ m.service, id });
-        send_event(m, id, "clicked");
-    }
-    send_event(m, 0, "closed");
-    close();
+    if (m.helper != pid) return;
+    log.debug("kwm-menu {} exited, status {}", .{ pid, status });
+    if (m.bus) |bus| send_event(bus, m.service, m.path, "closed");
+    forget();
+    const c = m.choice orelse return;
+    const exited = posix.W.IFEXITED(status);
+    const code = posix.W.EXITSTATUS(status);
+    c.callback(c.cookie, if (exited and code >= 1 and code <= max_rows) code - 1 else null);
 }
 
 
-fn send_event(m: *Menu, id: i32, event: [:0]const u8) void {
+fn forget() void {
+    const m = menu orelse return;
+    menu = null;
+    if (m.bus != null) {
+        ctx.gpa.free(m.service);
+        ctx.gpa.free(m.path);
+    }
+    log.info("the menu closed", .{});
+}
+
+
+fn stop(pid: posix.pid_t) void {
+    _ = std.c.kill(pid, .TERM);
+}
+
+
+fn send_event(bus: *sd.Bus, service: [:0]const u8, path: [:0]const u8, event: [:0]const u8) void {
     _ = sd.sd_bus_call_method_async(
-        m.bus, null, m.service, m.path, menu_interface, "Event",
-        null, null, "isvu", @as(c_int, id), event.ptr, "i", @as(c_int, 0), @as(u32, 0),
+        bus, null, service, path, menu_interface, "Event",
+        null, null, "isvu", @as(c_int, 0), event.ptr, "i", @as(c_int, 0), @as(u32, 0),
     );
 }
 
 
-/// Show the rows of the tree in the window.
-fn show(m: *Menu) !void {
-    try menu_rows.rows(&m.rows, ctx.gpa, &m.root, 0);
-    if (m.rows.items.len == 0) {
-        log.info("{s}: the menu is empty", .{ m.service });
-        close();
-        return;
-    }
-    try menu_window.open(m.title, m.rows.items, m.place, true, callbacks);
-    log.info("{s}: the menu shows: {} rows", .{ m.service, m.rows.items.len });
+/// The path of kwm-menu: next to the executable of kwm. null: no kwm-menu.
+fn helper_path(buffer: []u8) ?[:0]const u8 {
+    var exe: [std.fs.max_path_bytes]u8 = undefined;
+    const n = std.c.readlink("/proc/self/exe", &exe, exe.len);
+    if (n <= 0) return null;
+    const dir = std.fs.path.dirname(exe[0..@intCast(n)]) orelse return null;
+    const path = std.fmt.bufPrintSentinel(buffer, "{s}/kwm-menu", .{dir}, 0) catch return null;
+    if (std.c.access(path.ptr, std.c.X_OK) != 0) return null;
+    return path;
 }
 
 
-// The dbusmenu of the item.
-
-fn start(bus: *sd.Bus, service: []const u8, path: []const u8, title: []const u8, place: Place) !void {
-    const m = try ctx.gpa.create(Menu);
-    m.* = .{
-        .arena = .init(ctx.gpa),
-        .bus = bus,
-        .service = "",
-        .path = "",
-        .title = "",
-        .place = place,
+/// Start kwm-menu at `place` with the arguments of the menu `menu_args`
+/// (kwm-menu.c, "Usage"). null when it cannot start.
+fn start_helper(a: mem.Allocator, place: Place, menu_args: []const []const u8) ?posix.pid_t {
+    var path_buffer: [std.fs.max_path_bytes]u8 = undefined;
+    const path = helper_path(&path_buffer) orelse {
+        log.err("no kwm-menu next to kwm: no menus", .{});
+        return null;
     };
-    menu = m;
-    const a = m.arena.allocator();
-    m.service = try a.dupeSentinel(u8, service, 0);
-    m.path = try a.dupeSentinel(u8, path, 0);
-    m.title = try a.dupe(u8, title);
-
-    // The item can fill the menu now. Errors do not matter.
-    _ = try sd.check(sd.sd_bus_call_method_async(
-        bus, &m.slot, m.service, m.path, menu_interface, "AboutToShow",
-        on_about_to_show_root, m, "i", @as(c_int, 0),
-    ), "AboutToShow");
-}
-
-
-/// The menu of a callback, when it is still the current menu.
-fn current(userdata: ?*anyopaque) ?*Menu {
-    const m: *Menu = @ptrCast(@alignCast(userdata orelse return null));
-    return if (menu == m) m else null;
-}
-
-
-fn on_about_to_show_root(_: *sd.Message, userdata: ?*anyopaque, _: *sd.Error) callconv(.c) c_int {
-    const m = current(userdata) orelse return 0;
-    m.slot = sd.sd_bus_slot_unref(m.slot);
-    get_layout(m);
-    return 0;
-}
-
-
-fn get_layout(m: *Menu) void {
-    _ = sd.check(sd.sd_bus_call_method_async(
-        m.bus, &m.slot, m.service, m.path, menu_interface, "GetLayout",
-        on_layout, m, "iias", @as(c_int, 0), @as(c_int, -1), @as(c_int, 0),
-    ), "GetLayout") catch close();
-}
-
-
-fn on_layout(msg: *sd.Message, userdata: ?*anyopaque, _: *sd.Error) callconv(.c) c_int {
-    const m = current(userdata) orelse return 0;
-    m.slot = sd.sd_bus_slot_unref(m.slot);
-    if (sd.sd_bus_message_get_error(msg)) |err| {
-        log.warn("{s}: GetLayout failed: {s}", .{ m.service, err.message orelse err.name orelse "" });
-        close();
-        return 0;
-    }
-    read_layout(msg, m) catch |err| {
-        log.warn("{s}: read the menu failed: {}", .{ m.service, err });
-        close();
-        return 0;
+    const right: i32 = if (place.right < place.x) place.right else -1;
+    const place_args = [_][]const u8{
+        std.fmt.allocPrint(a, "{}", .{place.x}) catch return null,
+        std.fmt.allocPrint(a, "{}", .{place.y}) catch return null,
+        std.fmt.allocPrint(a, "{}", .{right}) catch return null,
+        std.fmt.allocPrint(a, "{}", .{place.bottom orelse -1}) catch return null,
+        theme.gtk_theme_name() orelse "",
+        icons.app_theme_name(),
+        if (theme.prefer_dark) "1" else "0",
     };
+    const argv = a.allocSentinel(?[*:0]const u8, 1 + place_args.len + menu_args.len, null) catch return null;
+    argv[0] = path.ptr;
+    for (place_args, 0..) |arg, i| argv[1 + i] = (a.dupeSentinel(u8, arg, 0) catch return null).ptr;
+    for (menu_args, 0..) |arg, i| argv[1 + place_args.len + i] = (a.dupeSentinel(u8, arg, 0) catch return null).ptr;
+    const env_block = ctx.env.createPosixBlock(a, .{}) catch return null;
 
-    // Some items fill a submenu only after AboutToShow of that submenu.
-    if (!m.refreshed) {
-        m.refreshed = true;
-        about_to_show_empty(m, &m.root);
-        if (m.pending > 0) return 0;
-    }
-    show(m) catch |err| {
-        log.err("{s}: show the menu failed: {}", .{ m.service, err });
-        close();
+    const pid = posix.fork() catch |err| {
+        log.err("fork for kwm-menu failed: {}", .{err});
+        return null;
     };
-    return 0;
-}
-
-
-fn about_to_show_empty(m: *Menu, node: *const Node) void {
-    for (node.children) |*child| {
-        if (child.submenu and child.children.len == 0 and child.visible) {
-            var slot: ?*sd.Slot = null;
-            const rc = sd.sd_bus_call_method_async(
-                m.bus, &slot, m.service, m.path, menu_interface, "AboutToShow",
-                on_about_to_show_submenu, m, "i", @as(c_int, child.id),
-            );
-            if (rc >= 0) {
-                m.submenu_slots.append(ctx.gpa, slot.?) catch {
-                    _ = sd.sd_bus_slot_unref(slot);
-                    continue;
-                };
-                m.pending += 1;
-            }
-        }
-        about_to_show_empty(m, child);
+    if (pid == 0) {
+        _ = posix.setsid() catch {};
+        _ = posix.system.sigprocmask(posix.SIG.SETMASK, &posix.sigemptyset(), null);
+        const err = posix.execveZ(path.ptr, argv.ptr, env_block.slice.ptr);
+        forked.fail("execve kwm-menu", err, 127);
     }
-}
-
-
-fn on_about_to_show_submenu(_: *sd.Message, userdata: ?*anyopaque, _: *sd.Error) callconv(.c) c_int {
-    const m = current(userdata) orelse return 0;
-    m.pending -= 1;
-    if (m.pending == 0) {
-        for (m.submenu_slots.items) |slot| _ = sd.sd_bus_slot_unref(slot);
-        m.submenu_slots.clearRetainingCapacity();
-        get_layout(m);
-    }
-    return 0;
-}
-
-
-// The layout: u(ia{sv}av).
-
-fn read_layout(msg: *sd.Message, m: *Menu) !void {
-    var revision: u32 = 0;
-    _ = try sd.check(sd.sd_bus_message_read_basic(msg, 'u', @ptrCast(&revision)), "read u");
-    _ = try sd.check(sd.sd_bus_message_enter_container(msg, 'r', "ia{sv}av"), "enter (ia{sv}av)");
-    m.root = try read_node(msg, m.arena.allocator());
-    _ = try sd.check(sd.sd_bus_message_exit_container(msg), "exit (ia{sv}av)");
-}
-
-
-fn read_node(msg: *sd.Message, a: mem.Allocator) !Node {
-    var node: Node = .{ .id = 0 };
-    _ = try sd.check(sd.sd_bus_message_read_basic(msg, 'i', @ptrCast(&node.id)), "read i");
-
-    _ = try sd.check(sd.sd_bus_message_enter_container(msg, 'a', "{sv}"), "enter a{sv}");
-    while (try sd.check(sd.sd_bus_message_enter_container(msg, 'e', "sv"), "enter {sv}") > 0) {
-        var key_z: ?[*:0]const u8 = null;
-        _ = try sd.check(sd.sd_bus_message_read_basic(msg, 's', @ptrCast(&key_z)), "read key");
-        const key = mem.span(key_z orelse "");
-        var contents: ?[*:0]const u8 = null;
-        _ = try sd.check(sd.sd_bus_message_peek_type(msg, null, &contents), "peek");
-        const signature = mem.span(contents orelse "");
-
-        if (mem.eql(u8, signature, "s")) {
-            var value_z: ?[*:0]const u8 = null;
-            _ = try sd.check(sd.sd_bus_message_read(msg, "v", "s", &value_z), "read s");
-            const value = mem.span(value_z orelse "");
-            if (mem.eql(u8, key, "label")) {
-                node.label = try a.dupe(u8, value);
-            } else if (mem.eql(u8, key, "icon-name")) {
-                node.icon_name = try a.dupe(u8, value);
-            } else if (mem.eql(u8, key, "type")) {
-                node.separator = mem.eql(u8, value, "separator");
-            } else if (mem.eql(u8, key, "children-display")) {
-                node.submenu = mem.eql(u8, value, "submenu");
-            } else if (mem.eql(u8, key, "toggle-type")) {
-                node.toggle_type =
-                    if (mem.eql(u8, value, "checkmark")) .checkmark
-                    else if (mem.eql(u8, value, "radio")) .radio
-                    else .none;
-            }
-        } else if (mem.eql(u8, signature, "b")) {
-            var value: c_int = 0;
-            _ = try sd.check(sd.sd_bus_message_read(msg, "v", "b", &value), "read b");
-            if (mem.eql(u8, key, "enabled")) node.enabled = value != 0;
-            if (mem.eql(u8, key, "visible")) node.visible = value != 0;
-        } else if (mem.eql(u8, signature, "i") and mem.eql(u8, key, "toggle-state")) {
-            _ = try sd.check(sd.sd_bus_message_read(msg, "v", "i", &node.toggle_state), "read i");
-        } else {
-            _ = try sd.check(sd.sd_bus_message_skip(msg, "v"), "skip v");
-        }
-        _ = try sd.check(sd.sd_bus_message_exit_container(msg), "exit {sv}");
-    }
-    _ = try sd.check(sd.sd_bus_message_exit_container(msg), "exit a{sv}");
-
-    var children: std.ArrayList(Node) = .empty;
-    _ = try sd.check(sd.sd_bus_message_enter_container(msg, 'a', "v"), "enter av");
-    while (try sd.check(sd.sd_bus_message_enter_container(msg, 'v', "(ia{sv}av)"), "enter v") > 0) {
-        _ = try sd.check(sd.sd_bus_message_enter_container(msg, 'r', "ia{sv}av"), "enter (ia{sv}av)");
-        try children.append(a, try read_node(msg, a));
-        _ = try sd.check(sd.sd_bus_message_exit_container(msg), "exit (ia{sv}av)");
-        _ = try sd.check(sd.sd_bus_message_exit_container(msg), "exit v");
-    }
-    _ = try sd.check(sd.sd_bus_message_exit_container(msg), "exit av");
-    node.children = children.items;
-    if (node.children.len > 0) node.submenu = true;
-    return node;
+    return pid;
 }

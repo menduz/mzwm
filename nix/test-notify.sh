@@ -19,8 +19,9 @@
 # notification flashes between #ff3333 (bar.widget_colors) and the window
 # color.
 #
-# The menu of the actions is the menu window of kwm (TR8, a GTK window at
-# the notification): the test chooses the second row with the keyboard.
+# The menu of the actions is a menu of kwm (TR8, the GTK 3 menu of
+# kwm-menu at the notification): the test chooses the second row with the
+# keyboard.
 #
 # Usage: kwm-test-notify
 #
@@ -395,7 +396,7 @@ expect_line "^closed $(id single) 2$" "a click on the body of a notification wit
 no_line "^action $(id single) " "and invokes no action" 0.5
 
 # The control method Action of a notification with two actions shows the
-# menu of the actions: a native GTK menu with one item per action (TR8).
+# menu of the actions: a GTK menu with one item per action (TR8).
 # No item is selected; Down selects the first, Down again the second, and
 # Return chooses it.
 send notify menu Menu actions=one,First,two,Second

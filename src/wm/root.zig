@@ -15,10 +15,6 @@ const Window = @import("window.zig");
 const Context = @import("context.zig");
 const widgets = @import("widgets.zig");
 const tray = @import("tray.zig");
-// GTK comes with the tray: without it, the build has no GTK modules.
-const gtk = if (build_options.tray_enabled) @import("gtk.zig") else struct {
-    pub const max_fds = 0;
-};
 const poll_timeout = @import("lib").poll_timeout;
 
 const FDType = enum {
@@ -28,9 +24,6 @@ const FDType = enum {
     key_repeat,
     widget_script,
     tray,
-    /// A file descriptor of the main context of GLib (GTK, the menus of
-    /// the tray). Refer to gtk.zig.
-    glib,
     overlay,
     sandbox_ps,
 };
@@ -53,23 +46,40 @@ pub const init = Context.init;
 pub const deinit = Context.deinit;
 
 
-pub fn run(wl_display: *wl.Display) !void {
-    Context.check_init();
-
-    const wayland_fd = wl_display.getFd();
-
+/// The signals that `run` reads from a signalfd.
+fn signal_mask() std.posix.sigset_t {
     var mask = posix.sigemptyset();
     posix.sigaddset(&mask, posix.SIG.INT);
     posix.sigaddset(&mask, posix.SIG.TERM);
     posix.sigaddset(&mask, posix.SIG.QUIT);
     posix.sigaddset(&mask, posix.SIG.CHLD);
+    return mask;
+}
+
+
+/// Block the signals of `run`. main calls this first, before a library can
+/// start a thread: a new thread gets the mask of its creator, and the kernel
+/// gives a signal of the process to a thread that does not block it. Then
+/// the signalfd of `run` does not get it, and kwm does not see that a child
+/// exited (kwm-menu, tray/menu.zig).
+pub fn block_signals() void {
+    var mask = signal_mask();
     posix.sigprocmask(posix.SIG.BLOCK, &mask, null);
+}
+
+
+pub fn run(wl_display: *wl.Display) !void {
+    Context.check_init();
+
+    const wayland_fd = wl_display.getFd();
+
+    block_signals();
+    var mask = signal_mask();
     const signal_fd = try posix.signalfd(-1, &mask, (1 << @bitOffsetOf(posix.O, "NONBLOCK")) | (1 << @bitOffsetOf(posix.O, "CLOEXEC")));
     defer posix.close(signal_fd);
 
-    // One more file descriptor for each widget script, and the file
-    // descriptors of the main context of GLib.
-    const fd_type_num = @typeInfo(FDType).@"enum".field_names.len + 2 * widgets.max_widgets + gtk.max_fds;
+    // One more file descriptor for each widget script.
+    const fd_type_num = @typeInfo(FDType).@"enum".field_names.len + 2 * widgets.max_widgets;
     var fd_buffer: [fd_type_num]posix.pollfd = undefined;
     var fd_type_buffer: [fd_type_num]FDType = undefined;
     var poll_fds: std.ArrayList(posix.pollfd) = .initBuffer(&fd_buffer);
@@ -123,14 +133,6 @@ pub fn run(wl_display: *wl.Display) !void {
                 try poll_fds.appendBounded(fd);
                 try fd_types.appendBounded(.tray);
             }
-            // The main context of GLib: prepare and query before the
-            // poll, check and dispatch after it (gtk.zig). Its timeout
-            // caps the timeout of the poll.
-            tray_timeout = poll_timeout.min(tray_timeout, gtk.prepare());
-            for (gtk.poll_fds()) |fd| {
-                try poll_fds.appendBounded(.{ .fd = fd.f_fd, .events = @bitCast(fd.f_events), .revents = 0 });
-                try fd_types.appendBounded(.glib);
-            }
         }
 
         if (comptime build_options.bar_enabled) {
@@ -157,34 +159,12 @@ pub fn run(wl_display: *wl.Display) !void {
         log.debug("poll timeout: {}", .{ timeout });
         _ = try posix.poll(poll_fds.items, @intCast(timeout));
 
-        // The sources of GLib that are ready, and its timers: each prepare
-        // above gets this check and dispatch, also when no file descriptor
-        // of GLib has an event. Before the handlers of the other file
-        // descriptors: from the prepare to the check, the event source of
-        // GDK holds a read of the Wayland display of GTK
-        // (wl_display_prepare_read), and a handler below that calls GTK
-        // can wait for that display (gtk_layer_is_supported makes a
-        // roundtrip): it would wait for the read of GDK for ever, on the
-        // one thread of kwm. Refer to gtk.zig.
-        if (comptime build_options.tray_enabled) {
-            var revents_buffer: [gtk.max_fds]i16 = undefined;
-            var count: usize = 0;
-            for (fd_types.items, poll_fds.items) |fd_type, poll_fd| {
-                if (fd_type != .glib) continue;
-                revents_buffer[count] = poll_fd.revents;
-                count += 1;
-            }
-            gtk.dispatch(revents_buffer[0..count]);
-        }
-
         for (fd_types.items, poll_fds.items) |fd_type, poll_fd| {
             // A script that stops gives POLL.HUP. Read to the end of the pipe.
             // sd-bus reads and writes the bus, and finds the errors.
             const events: i16 = switch (fd_type) {
                 .widget_script, .overlay, .sandbox_ps => posix.POLL.IN | posix.POLL.HUP,
                 .tray => poll_fd.events | posix.POLL.HUP | posix.POLL.ERR,
-                // GLib gets all its events below.
-                .glib => 0,
                 else => posix.POLL.IN,
             };
             if (poll_fd.revents & events != 0) {
@@ -201,7 +181,6 @@ pub fn run(wl_display: *wl.Display) !void {
                     },
                     .widget_script => if (comptime build_options.bar_enabled) widgets.handle_script_fd(poll_fd.fd),
                     .tray => if (comptime build_options.tray_enabled) tray.dispatch(),
-                    .glib => {},
                     .overlay => if (comptime build_options.overlay_enabled) @import("overlay.zig").handle_fd(),
                     .sandbox_ps => if (comptime build_options.bar_enabled) @import("tooltip.zig").handle_ps_fd(),
                 }
