@@ -236,6 +236,7 @@ pub const presets = [_]struct { name: []const u8, text: []const u8 }{
     .{ .name = "splits-fullscreen", .text = "panes in a host window that fills the output" },
     .{ .name = "host", .text = "the host windows of the windows of the host" },
     .{ .name = "activity", .text = "a busy window and tabs with activity (AC8, AC9)" },
+    .{ .name = "hints", .text = "the keyboard hints: tap Ctrl and Super, or Ctrl+Space (KH)" },
 };
 
 

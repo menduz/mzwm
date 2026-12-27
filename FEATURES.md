@@ -1439,7 +1439,107 @@ sandbox, whose bridge drops the actions) presents the window of the
 notification (`AC5`) that had the focus last, as `AC3` does; without such a
 window, nothing happens. The click still closes the notification (`NT22`).
 
-## 23. Verification and tests (VF)
+## 23. Keyboard hints (KH)
+
+The keyboard hints give each element that a click can use on the focused
+output a short label, as the hints of vimium: a tap of Ctrl and Super
+shows them, and the keys of a label act on its element as a left click.
+
+**KH1. The tap.** [spec] With `hints.enabled`, in the default mode
+(`BD4`): Ctrl and Super go down, in any order and with no other
+modifier, and both go up again before 500 ms (a constant), with no key
+and no button between. This tap shows the hints on the current output
+(`TG1`). A key, a button, another modifier or a longer press is not a
+tap; the long press of Super (`OV1`) does not change.
+
+**KH2. The hint mode.** [spec] While the hints show, kwm is in the mode
+"hints" (`BD4`), and no key reaches a window: a key of a label adds to
+the typed keys, BackSpace removes the last typed key, and Escape,
+BackSpace with no typed keys, a click, or a change of the current output
+removes the hints. Then the mode before the tap comes back. A key that
+continues no label does nothing.
+
+**KH3. The elements.** [spec] A hint shows for each element of the
+current output that a left click can use, that shows, and whose center no
+window, bar or notification above it covers: the tabs (`HW7`, `HW12`,
+`HW16`), the buttons of the title bars (`DC2`, `DC5`), the widgets of the
+windows that the accessibility bus gives, the buttons and the
+body of the notifications (`NT20`, `NT22`), and the tags, the widgets and
+the items of the tray in the bar (`BR5`, `WG1`, `TR7`). The order of this
+list is the priority of the elements; in one kind, the elements are in
+the order of reading (top to bottom, then left to right).
+
+**KH4. The labels of the tabs.** [verified, playground] A tab has a label of digits, in
+the order of the digit row: 1 to 9, then 0. The tabs are in the order of
+reading of their panes (the top left corner of the pane), then in the
+order of the tabs of a pane. With 10 tabs or fewer, each tab has one
+digit, in that order. With more tabs, each pane with tabs has one digit
+in that order; the tab of a pane with one tab has that digit, and a tab of
+a pane with more tabs has the digit of its pane and then the digit of its
+place in the pane. Tabs after the tenth tab of a pane, and the tabs of the
+panes after the tenth pane, have no digit label: they get letters, as the
+other elements.
+
+**KH5. The labels of the other elements.** [verified, playground] The other elements
+have labels of letters from the key grid `hints.keys`: 3 rows of 10 keys
+(`qwertyuiop`, `asdfghjkl;`, `zxcvbnm,./`). The output has a grid of 3
+rows of 10 cells, and the cell in row r and column c has the key in row r
+and column c, so the place of a key on the keyboard is the place of its
+cell on the output. With 30 elements or fewer, each element has one key:
+the element of the highest priority in each cell has the key of its cell,
+and then each other element, in the order of priority, has the free key
+nearest to its cell. With more elements, a cell with one element gives it
+the key of the cell, and the key of a cell with more elements is the first
+key of the label of each of them; the cell then has the same grid of 3
+rows of 10 cells, and the labels continue in it with the same rule. A
+grid where all the elements are in one cell adds no key: the labels
+continue in the grid of that cell. Elements that the grids cannot
+separate (the same center) get labels of one length, in the order of
+priority.
+
+**KH6. No label starts another label.** [verified, playground] The labels are different,
+and no label is the start of another label: when `VA` is a label, `V` is
+not. Thus the keys of a label always name one element, and kwm needs no
+key to end a label. A label of digits never starts a label of letters.
+
+**KH7. The typed keys.** [spec, playground] After each typed key, only the hints
+whose label starts with the typed keys show, with the typed part dim.
+When the typed keys are a label, kwm acts on its element and
+removes the hints. The case of a key does not change it, and the hints
+show the keys in capitals.
+
+**KH8. The action.** [spec] The action on an element is the action of a
+left click on it, without a move of the pointer: a tab shows its window
+and gives it the focus (`HW9`), a button of a title bar or of a
+notification acts as at its release (`DC5`, `NT22`), the body of a
+notification acts as `NT21`, a tag acts as `BR5`, a widget and an item of
+the tray as `WG1` and `TR7`. A widget of a window gets the focus of its
+window first, then the first action of its accessible object.
+
+**KH9. The widgets of the windows.** [spec] At the tap, kwm asks the
+applications of the windows of the current output on the accessibility
+bus (AT-SPI) for their objects that show, can be used and have an action
+(one request of the Collection interface for each application), with
+their places in the window. The application of a window is the one with
+the process of the window, and its frame is the one with the title of the
+window. kwm shows all hints when each application answered, or after
+150 ms (a constant); an answer after that time gives no hints. Without
+the bus, or without an answer, the window has no hints of widgets.
+
+**KH10. The accessibility bus of a sandbox.** [spec] The applications of
+a sandbox (`SB1`) are on the accessibility bus of their sandbox, not on
+the one of the host: kwm connects to the socket of that bus that the
+sandbox gives the host (`hints.sandbox_bus`, with `{name}` for the name
+of the sandbox), and finds the process of the window by its process ID in
+the namespace of the sandbox. A sandbox never gets the accessibility bus
+of the host or of another sandbox.
+
+**KH11. The look.** [spec, playground] A hint is a small box with its label in bold,
+in the colors of the tooltips (`TT1`, `TH2`), over the start of its
+element (the left part of a tab, the center of a small element), inside
+the output. Hints of near elements do not hide each other's labels.
+
+## 24. Verification and tests (VF)
 
 **VF1. Pure modules.** The rules of this document live in files without
 Wayland objects (`tabs.zig`, `drag.zig`, `notify/queue.zig`, …), with
@@ -1487,15 +1587,24 @@ proves the queues of `NT5` to `NT12` and the defects of `NT24`.
 (a token of kwm presents a window, another one asks for attention; busy
 with an inhibitor or a lock; activity without the focus, ended by the
 focus).
+`proofs/hints/` proves 17 claims on `KH4` to `KH6` (the digits of the
+tabs, the key grid and its matching, the grid in a cell, and that no
+label starts another label); its constants are those of
+`hints/labels.zig`, and the tests of that file reject each mutant of its
+decisions.
 `./gate check` binds each model to the lines of the code.
 
 **VF4. The playground.** `zig build playground` compiles `src/lib/` (the
 module of kwm without Wayland objects: palette, border_strips, decoration,
-title_row, tab_bar, tab_row, tag_mark, themerc, notify) and
+title_row, tab_bar, tab_row, tag_mark, themerc, notify, hints) and
 `src/playground/` to WebAssembly, and `playground/index.html` shows the
 pixels: the look of `DC2`, `DC3`, `DC8`, `BR4`, `HW7`, `HW12`, `HW14` to
 `HW20`, `NT15`, `NT16` and `NT20` comes from the same Zig that kwm runs,
-and the pointer of the page follows `src/playground/pointer.zig`: the
+and so do the labels and the boxes of the keyboard hints (`KH4` to `KH7`,
+`KH11`: the elements are the parts of the screen that a click can use, a
+`[label]` in the content of a window is a widget, and Ctrl+Space or a tap
+of Ctrl and Super shows them); the pointer of the page follows
+`src/playground/pointer.zig`: the
 resize by the border of `DR5` with the edges and the sizes of
 `border_resize.zig` and the minimum of `WS12` (the page has no layout:
 every window with a border resizes as a floating one, and the sizing
@@ -1506,7 +1615,7 @@ function of kwm. `zig build test` runs the tests of the playground.
 border and the theme in headless river with fixed values, so each build
 gives the same pixels; git shows the change of each image.
 
-## 24. The graph of the sections
+## 25. The graph of the sections
 
 Each section uses only the sections before it. The arrows give the direct
 dependencies.
@@ -1533,4 +1642,5 @@ dependencies.
     OV (keyboard overlay)     <- BD, TH
     NT (notifications)        <- FD, SB, TH, DC, WG, TR, PR, BD
     AC (activity)             <- FD, NT, PR, HW, FO, TG, BR, WG
+    KH (keyboard hints)       <- BD, TG, OV, DC, HW, NT, BR, WG, TR, SB, TT, TH
     VF (verification)         <- all

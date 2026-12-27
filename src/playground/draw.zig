@@ -24,6 +24,8 @@ const tab_row = @import("lib").tabs.tab_row;
 const tabs_zig = @import("lib").tabs;
 const title_row = @import("lib").decoration.title_row;
 const palette = @import("lib").theme.palette;
+const hint_labels = @import("lib").hints.labels;
+const hint_box = @import("lib").hints.hint_box;
 const border_strips = @import("lib").decoration.border_strips;
 const sandbox = @import("lib").sandbox;
 const tag_mark = @import("lib").bar.tag_mark;
@@ -383,7 +385,7 @@ fn draw_window(ctx: *Ctx, win: *Window, index: usize) !void {
         c.begin_surface(ctx.print("{s}{s} › client", .{ name, which }), ctx.l2p(cl.x), ctx.l2p(cl.y), ctx.l2p(cl.w), ctx.l2p(cl.h), .{ .kind = .client, .win = win.id, .pane = q.pane.id });
         c.fill(0, 0, ctx.l2p(cl.w), ctx.l2p(cl.h), bg);
         for (t.content, 0..) |line, i| {
-            _ = c.text(line, ctx.l2p(8), ctx.l2p(8) + @as(i32, @intCast(i)) * ctx.font.height(), fg);
+            draw_content_line(ctx, win, q.pane.id, line, ctx.l2p(8), ctx.l2p(8) + @as(i32, @intCast(i)) * line_height(ctx), fg, bv);
         }
         c.end_surface();
         if (q.row == .top or q.row == .bottom) draw_pane_row(ctx, win, index, q, k, name, map, bv);
@@ -396,6 +398,39 @@ fn draw_window(ctx: *Ctx, win: *Window, index: usize) !void {
         // sandbox_name_in_bar: no label while the bar shows the window.
         draw_label(ctx, r, win, name, border, s);
     };
+}
+
+/// The height of a line of the content of a client: a widget is higher
+/// than the text.
+fn line_height(ctx: *const Ctx) i32 {
+    return ctx.font.height() + 4 * ctx.unit();
+}
+
+/// A line of the content of a client: the text, and a raised button for
+/// each `[label]` in it, as the widget of a GTK program that the
+/// accessibility bus gives (KH9).
+fn draw_content_line(ctx: *Ctx, win: *const Window, pane: u32, line: []const u8, x0: i32, y: i32, fg: u32, bv: palette.Bevel) void {
+    const c = ctx.c;
+    const p = ctx.unit();
+    var x = x0;
+    var rest = line;
+    while (rest.len > 0) {
+        const open = mem.indexOfScalar(u8, rest, '[') orelse rest.len;
+        const close = if (open < rest.len) mem.indexOfScalarPos(u8, rest, open, ']') else null;
+        const text_end = if (close != null) open else rest.len;
+        if (text_end > 0) x += c.text(rest[0..text_end], x, y + 2 * p, fg);
+        const cl = close orelse break;
+        const label = rest[open + 1 .. cl];
+        const w = c.text_width(label) + 8 * p;
+        const h = ctx.font.height() + 4 * p;
+        c.fill(x, y, w, h, bv.shadow);
+        c.fill(x, y, w - p, h - p, bv.highlight);
+        c.fill(x + p, y + p, w - 2 * p, h - 2 * p, bv.face);
+        _ = c.text(label, x + 4 * p, y + 2 * p, fg);
+        c.region(ctx.print("widget \"{s}\"", .{label}), x, y, w, h, .{ .kind = .widget, .win = win.id, .pane = pane });
+        x += w + 2 * p;
+        rest = rest[cl + 1 ..];
+    }
 }
 
 /// The band between the two sides of a split, the split bar (HW15): an
@@ -1452,4 +1487,98 @@ pub fn detach_origin(ctx: *Ctx, win: *const Window) pointer_zig.Point {
         .x = @max(border, @min(x, cfg.output_width - win.w - border)),
         .y = @max(bar + th + border, @min(y, cfg.output_height - win.h - border)),
     };
+}
+
+
+// The keyboard hints (KH): a label on each element that a click can use.
+
+/// An element with a hint of the last frame: its label, and the place of a
+/// click on it.
+pub const HintItem = struct {
+    element: hint_labels.Element,
+    label: hint_labels.Label,
+};
+
+/// The kind of hint of a region, or null: a region without a click.
+fn hint_kind(h: Hit) ?hint_labels.Kind {
+    return switch (h.kind) {
+        .tab => .tab,
+        .close => .title_button,
+        .widget => .widget,
+        .button => if (h.press) |id| (if (id.len > 0 and id[0] == 'n') .notification else .title_button) else .title_button,
+        .window, .client, .titlebar, .tag, .band => null,
+    };
+}
+
+/// The hints of the screen (KH3 to KH7, KH11), after the frame: the
+/// elements of the regions of the canvas whose center no later region of
+/// another window covers, their labels, and the boxes of the labels that
+/// start with `typed`. Returns the elements with their labels.
+pub fn draw_hints(ctx: *Ctx, typed: []const u8) ![]HintItem {
+    const c = ctx.c;
+    const frame = ctx.frame;
+    var items: std.ArrayListUnmanaged(HintItem) = .empty;
+    const regions = c.regions.items;
+    for (regions, 0..) |r, i| {
+        const h = r.hit orelse continue;
+        const kind = hint_kind(h) orelse continue;
+        const cx = r.rect.x + @divFloor(r.rect.w, 2);
+        const cy = r.rect.y + @divFloor(r.rect.h, 2);
+        if (cx < 0 or cy < 0 or cx >= c.width or cy >= c.height) continue;
+        const covered = for (regions[i + 1 ..]) |above| {
+            const ah = above.hit orelse continue;
+            if (ah.win != h.win and above.rect.contains(cx, cy)) break true;
+        } else false;
+        if (covered) continue;
+        var e: hint_labels.Element = .{ .kind = kind, .rect = .{ .x = r.rect.x, .y = r.rect.y, .w = r.rect.w, .h = r.rect.h } };
+        if (kind == .tab) {
+            e.pane = (h.win << 16) | (h.pane & 0xffff);
+            e.place = @intCast(h.tab orelse 0);
+            const tb = c.tabbar_of(h.win, h.pane);
+            e.pane_x = if (tb) |b| b.rect.x else r.rect.x;
+            e.pane_y = if (tb) |b| b.rect.y else r.rect.y;
+        }
+        try items.append(frame, .{ .element = e, .label = .{} });
+    }
+
+    const elements = try frame.alloc(hint_labels.Element, items.items.len);
+    for (items.items, elements) |it, *e| e.* = it.element;
+    const out = try frame.alloc(hint_labels.Label, items.items.len);
+    const area: hint_labels.Rect = .{ .x = 0, .y = 0, .w = c.width, .h = c.height };
+    try hint_labels.assign(frame, area, elements, out);
+    for (items.items, out) |*it, l| it.label = l;
+
+    // The boxes, in the order of priority: tabs first.
+    const order = try frame.alloc(usize, items.items.len);
+    for (order, 0..) |*o, i| o.* = i;
+    std.mem.sort(usize, order, items.items, struct {
+        fn less(its: []const HintItem, a: usize, b: usize) bool {
+            return @intFromEnum(its[a].element.kind) < @intFromEnum(its[b].element.kind);
+        }
+    }.less);
+    const alphabet: hint_labels.Alphabet = .{};
+    const fg = ctx.host.get("tooltip_text_color") orelse 0x000000ff;
+    const colors: hint_box.Colors = .{
+        .bg = ctx.host.get("tooltip_color") orelse 0xffe0a8ff,
+        .fg = fg,
+        .typed = hint_box.typed_color(fg),
+    };
+    const unit = ctx.unit();
+    const font = c.font;
+    c.font = ctx.bold;
+    defer c.font = font;
+    var placed: std.ArrayListUnmanaged(hint_labels.Rect) = .empty;
+    c.begin_surface("hints", 0, 0, c.width, c.height, null);
+    defer c.end_surface();
+    for (order) |i| {
+        const it = &items.items[i];
+        if (it.label.len == 0 or hint_labels.match(alphabet, &it.label, typed) == .no) continue;
+        var buf: [hint_labels.max_len]u8 = undefined;
+        const text = alphabet.text(&it.label, &buf);
+        const s = hint_box.size(c.text_width(text), c.font_height(), unit);
+        const box = hint_box.place(it.element, s.w, s.h, unit, area, placed.items);
+        try placed.append(frame, box);
+        hint_box.draw(c, box, text, typed.len, colors, unit);
+    }
+    return items.items;
 }

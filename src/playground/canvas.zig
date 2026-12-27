@@ -39,7 +39,9 @@ pub const Rect = struct {
 
 /// What the pointer finds in a region.
 pub const Hit = struct {
-    pub const Kind = enum { window, client, titlebar, tag, tab, close, band, button };
+    /// `widget`: a widget of a client (a stand-in for an object of the
+    /// accessibility bus, KH9); the pointer goes through it to the client.
+    pub const Kind = enum { window, client, titlebar, tag, tab, close, band, button, widget };
 
     kind: Kind,
     /// The id of the window of the scene; 0: none.
@@ -202,7 +204,7 @@ pub const Canvas = struct {
         while (i > 0) {
             i -= 1;
             const r = &self.regions.items[i];
-            if (r.hit != null and r.rect.contains(x, y)) return r;
+            if (r.hit != null and r.hit.?.kind != .widget and r.rect.contains(x, y)) return r;
         }
         return null;
     }

@@ -1,0 +1,411 @@
+{
+  "scope": "The labels of the keyboard hints of kwm (FEATURES.md KH4, KH5, KH6; src/lib/hints/labels.zig: its constants through bind.py, its decisions through its tests, the check zig-tests, and the mutants): the digit labels of the tabs (one digit up to 10 tabs, else the digit of the pane and the digit of the place), the letter labels of the other elements on the key grid of 3 rows of 10 keys (the matching of 30 elements or fewer: the owner of a cell gets its key, the others the nearest free key; more elements: the grid in each cell, no key for a grid with one cell, numbering for elements that the grids cannot separate), and that no label starts another label.",
+  "roots": {
+    "kwm": "../.."
+  },
+  "anchors": [
+    [
+      "S03",
+      "kwm",
+      "FEATURES.md",
+      "**KH3. The elements.**",
+      "The elements with a hint, in the order of priority"
+    ],
+    [
+      "S04",
+      "kwm",
+      "FEATURES.md",
+      "**KH4. The labels of the tabs.**",
+      "The digit labels of the tabs: one digit up to 10 tabs, else the pane and the place"
+    ],
+    [
+      "S05",
+      "kwm",
+      "FEATURES.md",
+      "**KH5. The labels of the other elements.**",
+      "The letter labels: the key grid, the matching of 30 elements or fewer, the grid in a cell, one cell, the same center"
+    ],
+    [
+      "S06",
+      "kwm",
+      "FEATURES.md",
+      "**KH6. No label starts another label.**",
+      "No label starts another label"
+    ],
+    [
+      "Z01",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "pub const keys = 30;",
+      "The keys of the key grid (bind.py reads it)"
+    ],
+    [
+      "Z02",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "pub const cols = 10;",
+      "The columns of the key grid (bind.py reads it)"
+    ],
+    [
+      "Z03",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "pub const rows = 3;",
+      "The rows of the key grid (bind.py reads it)"
+    ],
+    [
+      "Z04",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "pub const digits = 10;",
+      "The keys of the digit row (bind.py reads it)"
+    ],
+    [
+      "Z05",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "pub const depth = 4;",
+      "The levels of the grids (bind.py reads it)"
+    ],
+    [
+      "Z06",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "fn tab_labels(",
+      "The digit labels of the tabs (tab_labels of Model.v)"
+    ],
+    [
+      "Z07",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "pub fn dist(a: u8, b: u8) u32 {",
+      "The distance of two keys (dist of Model.v)"
+    ],
+    [
+      "Z08",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "fn nearest(c: u8, free: *const [keys]bool) ?u8 {",
+      "The nearest free key, the first of the nearest (nearest of Model.v)"
+    ],
+    [
+      "Z09",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "pub fn matching(cells: []const u8, out: []u8) void {",
+      "30 elements or fewer: the owners, then the nearest free keys (matching of Model.v)"
+    ],
+    [
+      "Z10",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "fn grid(self: *Grid, es: []const u32, level: u8, fuel: u8, prefix: Label) !void {",
+      "The grid: matching, numbering, one cell, the cells (grid of Model.v)"
+    ],
+    [
+      "Z11",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "pub fn assign(gpa: Allocator, area: Rect, elements: []const Element, out: []Label) !void {",
+      "All labels: the tabs, then the grid of the rest (hints of Model.v)"
+    ],
+    [
+      "Z12",
+      "kwm",
+      "src/lib/hints/labels.zig",
+      "pub fn path(area: Rect, r: Rect) [depth]u8 {",
+      "The cells of the center of an element (the path of an element of Model.v)"
+    ]
+  ],
+  "claims": [
+    {
+      "id": "C01",
+      "theorem": "Claims.nearest_is_nearest",
+      "anchors": [
+        "S05",
+        "Z07",
+        "Z08"
+      ],
+      "says": "The key that an element without its own cell key gets is free, and no free key is nearer to its cell (KH5)."
+    },
+    {
+      "id": "C02",
+      "theorem": "Claims.matching_nodup",
+      "anchors": [
+        "S05",
+        "Z09"
+      ],
+      "says": "With 30 elements or fewer in valid cells, the matching gives each element a key, and no two elements the same key (KH5, KH6)."
+    },
+    {
+      "id": "C03",
+      "theorem": "Claims.grid_complete",
+      "anchors": [
+        "S05",
+        "Z10"
+      ],
+      "says": "Each element of the grid has exactly one label (KH5)."
+    },
+    {
+      "id": "C04",
+      "theorem": "Claims.grid_prefix_free",
+      "anchors": [
+        "S05",
+        "S06",
+        "Z10"
+      ],
+      "says": "No letter label starts another letter label, at any number of elements (KH5, KH6)."
+    },
+    {
+      "id": "C05",
+      "theorem": "Claims.grid_one_key",
+      "anchors": [
+        "S05",
+        "Z10"
+      ],
+      "says": "With 30 elements or fewer, each label is one key (KH5)."
+    },
+    {
+      "id": "C06",
+      "theorem": "Claims.grid_owner",
+      "anchors": [
+        "S05",
+        "Z09",
+        "Z10"
+      ],
+      "says": "With 30 elements or fewer, the element of the highest priority in a cell has the key of its cell (KH5)."
+    },
+    {
+      "id": "C07",
+      "theorem": "Claims.grid_alone",
+      "anchors": [
+        "S05",
+        "Z10"
+      ],
+      "says": "An element alone in its cell has the key of its cell as its label, at any number of elements (KH5)."
+    },
+    {
+      "id": "C08",
+      "theorem": "Claims.grid_first_key",
+      "anchors": [
+        "S05",
+        "Z10"
+      ],
+      "says": "With more than 30 elements in more than one cell, the first key of each label is the key of the cell of its element (KH5)."
+    },
+    {
+      "id": "C09",
+      "theorem": "Claims.tabs_few",
+      "anchors": [
+        "S04",
+        "Z06"
+      ],
+      "says": "With 10 tabs or fewer, the tab i in the order of reading has the digit i (KH4)."
+    },
+    {
+      "id": "C10",
+      "theorem": "Claims.tabs_alone",
+      "anchors": [
+        "S04",
+        "Z06"
+      ],
+      "says": "With more than 10 tabs, the tab of a pane with one tab, among the first 10 panes, has the digit of its pane (KH4)."
+    },
+    {
+      "id": "C11",
+      "theorem": "Claims.tabs_in_pane",
+      "anchors": [
+        "S04",
+        "Z06"
+      ],
+      "says": "With more than 10 tabs, a tab among the first 10 of a pane with more tabs, among the first 10 panes, has the digit of its pane and then the digit of its place (KH4)."
+    },
+    {
+      "id": "C12",
+      "theorem": "Claims.tabs_prefix_free",
+      "anchors": [
+        "S04",
+        "S06",
+        "Z06"
+      ],
+      "says": "No digit label starts another digit label (KH4, KH6)."
+    },
+    {
+      "id": "C13",
+      "theorem": "Claims.tabs_complete",
+      "anchors": [
+        "S04",
+        "Z06"
+      ],
+      "says": "Each tab has a digit label or goes to the letters (KH4)."
+    },
+    {
+      "id": "C14",
+      "theorem": "Claims.hints_prefix_free",
+      "anchors": [
+        "S03",
+        "S04",
+        "S05",
+        "S06",
+        "Z11"
+      ],
+      "says": "No label of the hints starts another one, and a label of digits never starts a label of letters (KH6)."
+    },
+    {
+      "id": "C15",
+      "theorem": "Claims.hints_complete",
+      "anchors": [
+        "S03",
+        "S04",
+        "S05",
+        "Z11"
+      ],
+      "says": "Each element, a tab or another element, has exactly one hint (KH3, KH4, KH5)."
+    },
+    {
+      "id": "C16",
+      "theorem": "Findings.repaired_two_keys",
+      "anchors": [
+        "S05",
+        "Z10"
+      ],
+      "says": "31 elements with the same center get labels of 2 keys with the rule of one cell (KH5)."
+    },
+    {
+      "id": "C17",
+      "theorem": "Binding.constants_agree",
+      "anchors": [
+        "Z01",
+        "Z02",
+        "Z03",
+        "Z04",
+        "Z05"
+      ],
+      "says": "The key grid of the model (30 keys, 10 columns, 3 rows), the 10 digits and the 4 levels of the grids are those of labels.zig (KH4, KH5)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F01",
+      "title": "A grid with all the elements in one cell added a key that separates nothing",
+      "trigger": "More than 30 elements in one cell of the output, for example many widgets of one toolbar, or elements with the same center.",
+      "consequence": "Each level of the grid where all the elements are in one sub-cell added a key: 31 elements with the same center got labels of 6 keys (depth 4, then 2 keys of numbering) where 2 keys are enough.",
+      "evidence": "model",
+      "anchors": [
+        "S05"
+      ],
+      "counterexample": "Findings.v0_six_keys",
+      "repair": "KH5: a grid where all the elements are in one cell adds no key; the labels continue in the grid of that cell (one_cell in Model.v).",
+      "test": "Findings.repaired_two_keys; a Zig test of src/lib/hints.zig with the same 31 elements when the code lands.",
+      "claim": "C16",
+      "priority": "P2",
+      "status": "repaired"
+    }
+  ],
+  "uncovered": [
+    "The cells of an element: the model takes the path of cells of its center as given; the division of the output into cells (the edges of a cell, an element on an edge) is for the Zig tests.",
+    "The order of reading and the priority of the kinds (KH3): the model takes the elements in the order of priority as given.",
+    "The tap, the hint mode, the typed keys, the action, the accessibility bus and the look (KH1, KH2, KH7 to KH11): no decision on labels; Zig tests and headless tests.",
+    "The quality of the places of the keys beyond the claims (for example how far the nearest free key is): the playground shows it."
+  ],
+  "budget": {
+    "lines": 920
+  },
+  "generate": [
+    {
+      "module": "Shipped",
+      "run": [
+        "python3",
+        "bind.py"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "zig-tests",
+      "run": [
+        "sh",
+        "zig-test.sh"
+      ]
+    }
+  ],
+  "mutants": [
+    {
+      "why": "the owner of a cell loses its key",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "        if (!owned[c]) {",
+      "replace": "        if (owned[c]) {",
+      "check": "zig-tests"
+    },
+    {
+      "why": "of the nearest free keys, the last one",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "        if (best == null or dist(c, @intCast(k)) < dist(c, best.?)) best = @intCast(k);",
+      "replace": "        if (best == null or dist(c, @intCast(k)) <= dist(c, best.?)) best = @intCast(k);",
+      "check": "zig-tests"
+    },
+    {
+      "why": "a grid with one cell adds a key (F01)",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "        if (one_cell) return self.grid(es, level + 1, fuel - 1, prefix);",
+      "replace": "        if (one_cell) return self.grid(es, level + 1, fuel - 1, prefix.push(first));",
+      "check": "zig-tests"
+    },
+    {
+      "why": "30 elements go to the grids",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "        if (es.len <= keys) {",
+      "replace": "        if (es.len < keys) {",
+      "check": "zig-tests"
+    },
+    {
+      "why": "an element alone in its cell gets two keys",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "            if (group.items.len == 1) {",
+      "replace": "            if (group.items.len == 0) {",
+      "check": "zig-tests"
+    },
+    {
+      "why": "10 tabs get the digits of their panes",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "    if (total <= digits) {",
+      "replace": "    if (total < digits) {",
+      "check": "zig-tests"
+    },
+    {
+      "why": "the tab of a pane with one tab gets two digits",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "        } else if (p.tabs.items.len == 1) {",
+      "replace": "        } else if (p.tabs.items.len == 0) {",
+      "check": "zig-tests"
+    },
+    {
+      "why": "the eleventh tab of a pane gets a digit",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "                if (place < digits) {",
+      "replace": "                if (place <= digits) {",
+      "check": "zig-tests"
+    },
+    {
+      "why": "the panes after the tenth get digits",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "        if (j >= digits) {",
+      "replace": "        if (j > digits) {",
+      "check": "zig-tests"
+    },
+    {
+      "why": "the panes in the order of columns",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "            if (a.y != b.y) return a.y < b.y;\n            if (a.x != b.x) return a.x < b.x;\n            return a.id < b.id;",
+      "replace": "            if (a.x != b.x) return a.x < b.x;\n            if (a.y != b.y) return a.y < b.y;\n            return a.id < b.id;",
+      "check": "zig-tests"
+    },
+    {
+      "why": "the distance without the rows",
+      "in": "kwm:src/lib/hints/labels.zig",
+      "find": "    return dr * dr + dc * dc;",
+      "replace": "    return dc * dc;",
+      "check": "zig-tests"
+    }
+  ]
+}

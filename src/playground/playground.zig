@@ -22,6 +22,7 @@ const presets = @import("presets.zig");
 const decoration = @import("lib").decoration;
 const tab_bar = @import("lib").tabs.tab_bar;
 const palette = @import("lib").theme.palette;
+const hint_labels = @import("lib").hints.labels;
 
 pub const Scene = scene_zig.Scene;
 pub const Config = state_zig.Config;
@@ -44,6 +45,19 @@ frame: std.heap.ArenaAllocator,
 last: ?draw.Ctx = null,
 ps: pointer.State,
 started: bool = false,
+/// The keyboard hints show (KH2), with the typed keys; null: they do not.
+hints: ?Hints = null,
+/// The elements with a hint in the last frame, with their labels.
+hint_items: []const draw.HintItem = &.{},
+
+pub const Hints = struct {
+    typed: [hint_labels.max_len]u8 = undefined,
+    len: usize = 0,
+
+    pub fn slice(self: *const Hints) []const u8 {
+        return self.typed[0..self.len];
+    }
+};
 
 
 pub fn init(gpa: Allocator, source: font_zig.Source) Self {
@@ -165,6 +179,8 @@ pub fn render(self: *Self, clock: i64) !*canvas_zig.Canvas {
         .ps = &self.ps,
     };
     try draw.render(&self.last.?);
+    self.hint_items = &.{};
+    if (self.hints) |*h| self.hint_items = try draw.draw_hints(&self.last.?, h.slice());
     return canvas;
 }
 
@@ -200,12 +216,69 @@ pub fn cursor(self: *Self) pointer.Cursor {
     return pointer.cursor(ctx, &self.ps);
 }
 
-/// The states of the URL: `focus=1` (the window 1 of the scene has the
+/// The tap of Ctrl and Super: the hints show, or go (KH1). The flags of
+/// pointer.Result: 1, draw again.
+pub fn hints_toggle(self: *Self) u32 {
+    self.hints = if (self.hints == null) .{} else null;
+    return 1;
+}
+
+/// A key while the hints show (KH2, KH7): a character of a label, 8
+/// (BackSpace) or 27 (Escape). The typed keys that are a label act on its
+/// element as a left click at its center (KH8). The flags of
+/// pointer.Result.
+pub fn hints_key(self: *Self, key: u32) u32 {
+    const h = &(self.hints orelse return 0);
+    switch (key) {
+        27 => self.hints = null,
+        8 => if (h.len == 0) {
+            self.hints = null;
+        } else {
+            h.len -= 1;
+        },
+        else => {
+            if (key > 127 or h.len == h.typed.len) return 0;
+            h.typed[h.len] = @intCast(key);
+            const typed = h.typed[0 .. h.len + 1];
+            const alphabet: hint_labels.Alphabet = .{};
+            var target: ?hint_labels.Element = null;
+            var continues = false;
+            for (self.hint_items) |it| switch (hint_labels.match(alphabet, &it.label, typed)) {
+                .exact => target = it.element,
+                .prefix => continues = true,
+                .no => {},
+            };
+            // A key that continues no label does nothing.
+            if (target == null and !continues) return 0;
+            h.len += 1;
+            if (target) |e| {
+                self.hints = null;
+                const x = e.rect.x + @divFloor(e.rect.w, 2);
+                const y = e.rect.y + @divFloor(e.rect.h, 2);
+                const ctx = &(self.last orelse return 1);
+                return 1 | pointer.down(ctx, &self.ps, x, y, 0).flags() | pointer.up(ctx, &self.ps).flags();
+            }
+        },
+    }
+    return 1;
+}
+
+/// The states of the URL: `hints=on` (the hints show, KH2) or `hints=VA`
+/// (the hints show with the typed keys VA, KH7), `focus=1` (the window 1 of the scene has the
 /// focus, for example the floating window above a maximized one, BR12),
 /// and the states of the pointer, `hover=...`, `drag=...` and `move=...`
 /// (refer to pointer.zig). Returns true when the state exists.
 pub fn demo(self: *Self, key: []const u8, spec: []const u8) bool {
     if (mem.eql(u8, key, "focus")) return self.demo_focus(spec);
+    if (mem.eql(u8, key, "hints")) {
+        var h: Hints = .{};
+        if (!mem.eql(u8, spec, "on")) {
+            h.len = @min(spec.len, h.typed.len);
+            @memcpy(h.typed[0..h.len], spec[0..h.len]);
+        }
+        self.hints = h;
+        return true;
+    }
     const ctx = &(self.last orelse return false);
     if (mem.eql(u8, key, "hover")) return pointer.demo_hover(ctx, &self.ps, spec);
     if (mem.eql(u8, key, "drag")) return pointer.demo_drag(ctx, &self.ps, spec);
@@ -834,4 +907,59 @@ test "activity: a busy tab shows the spinner, a tab with activity blinks, a tag 
         if (h.kind == .tab and h.win == win.id and h.tab == 2) third = r.rect;
     }
     try testing.expectEqual(c.color_at(third.?.x + 3, third.?.y + 4), c.color_at(second.?.x + 3, second.?.y + 4));
+}
+
+test "hints: the elements of the screen get labels; the keys of a tab show its window (KH4 to KH8)" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_state("{\"output_width\": 1280, \"output_height\": 720}");
+    try pg.set_scene(presets.get("hints").?);
+    _ = pg.hints_toggle();
+    _ = try pg.render(0);
+    const items = pg.hint_items;
+    try testing.expect(items.len > hint_labels.keys);
+    // Each element has a label; the tabs have digits, the others not.
+    var tabs: usize = 0;
+    for (items) |it| {
+        try testing.expect(it.label.len > 0);
+        try testing.expectEqual(it.element.kind == .tab, it.label.digits);
+        if (it.element.kind == .tab) tabs += 1;
+    }
+    try testing.expectEqual(8, tabs);
+    // The widgets in the dense cells have labels of two keys.
+    var long: usize = 0;
+    for (items) |it| if (!it.label.digits and it.label.len == 2) {
+        long += 1;
+    };
+    try testing.expect(long > 0);
+
+    // The digit of the second tab of the first pane (the tabs of the pane
+    // in the order of reading: the pane at the top left first).
+    const alphabet: hint_labels.Alphabet = .{};
+    const second = for (items) |it| {
+        if (it.element.kind == .tab and it.element.place == 1 and it.element.pane_x < 100 and it.element.pane_y < 100) break it;
+    } else return error.TestUnexpectedResult;
+    var buf: [hint_labels.max_len]u8 = undefined;
+    try testing.expectEqualStrings("2", alphabet.text(&second.label, &buf));
+    // A key that continues no label does nothing; then the digit clicks.
+    const win_id = pg.scene.windows.items[0].id;
+    try testing.expectEqual(0, pg.hints_key('!'));
+    try testing.expect(pg.hints != null);
+    const flags = pg.hints_key('2');
+    try testing.expect(flags & 2 != 0);
+    try testing.expect(pg.hints == null);
+    const win = pg.scene.window_by_id(win_id).?;
+    try testing.expectEqualStrings("Inbox — Brave", Scene.active_tab(win).title);
+}
+
+test "hints: the URL state shows the labels that start with the typed keys" {
+    var pg = try test_playground();
+    defer pg.deinit();
+    try pg.set_scene(presets.get("hints").?);
+    try testing.expect(pg.demo("hints", "on"));
+    try testing.expect(pg.hints.?.len == 0);
+    try testing.expect(pg.demo("hints", "q"));
+    try testing.expectEqualStrings("q", pg.hints.?.slice());
+    _ = pg.hints_key(27);
+    try testing.expect(pg.hints == null);
 }

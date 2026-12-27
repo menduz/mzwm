@@ -533,6 +533,41 @@ for (const kind of ["error", "unhandledrejection"]) {
   });
   window.addEventListener("mouseup", () => after(W.pointer_up()));
 
+  // The keyboard hints (FEATURES.md KH): a tap of Ctrl and Super (both
+  // down, both up within 500 ms, no other key) shows them; then the keys
+  // of a label act on its element, BackSpace takes the last key back, and
+  // Escape removes them. Ctrl+Space also shows them, for a desktop that
+  // keeps the tap of Super.
+  let tap = null;
+  window.addEventListener("keydown", (ev) => {
+    if (!screen || ev.target.closest?.("input, textarea, select")) return;
+    if (ev.key === "Control" || ev.key === "Meta" || ev.key === "OS") {
+      if (!tap) tap = { start: performance.now(), clean: true };
+      return;
+    }
+    if (tap) tap.clean = false;
+    if (ev.ctrlKey && ev.code === "Space") {
+      ev.preventDefault();
+      after(W.hints_toggle());
+      return;
+    }
+    if (!W.hints_shown() || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const code = ev.key === "Escape" ? 27 : ev.key === "Backspace" ? 8 : ev.key.length === 1 ? ev.key.charCodeAt(0) : 0;
+    if (!code) return;
+    ev.preventDefault();
+    after(W.hints_key(code));
+  });
+  window.addEventListener("keyup", (ev) => {
+    if (!tap || !(ev.key === "Control" || ev.key === "Meta" || ev.key === "OS")) return;
+    if (ev.ctrlKey || ev.metaKey) return; // the other one is still down
+    const t = tap;
+    tap = null;
+    if (t.clean && t.both && performance.now() - t.start < 500) after(W.hints_toggle());
+  });
+  window.addEventListener("keydown", (ev) => {
+    if (tap && ev.ctrlKey && ev.metaKey && (ev.key === "Control" || ev.key === "Meta" || ev.key === "OS")) tap.both = true;
+  });
+
   // ---------------------------------------------------------------------
   // The page.
 
@@ -556,7 +591,7 @@ for (const kind of ["error", "unhandledrejection"]) {
   // 0 held by its tag there); a pane: `0.2` (the window 0, its pane 2).
   // playground.zig (demo) and pointer.zig read them.
   function demo_pointer() {
-    for (const key of ["focus", "hover", "drag", "move"]) {
+    for (const key of ["focus", "hover", "drag", "move", "hints"]) {
       const spec = params.get(key);
       if (!spec || !call(W.demo, key, spec)) continue;
       if (key === "focus") pull_scene();

@@ -29,6 +29,7 @@ pub const poll_timeout = @import("poll_timeout.zig");
 pub const present = @import("present.zig");
 pub const super_hold = @import("super_hold.zig");
 pub const activity = @import("activity.zig");
+pub const hints = @import("hints.zig");
 
 test {
     _ = types;
@@ -48,4 +49,5 @@ test {
     _ = present;
     _ = super_hold;
     _ = activity;
+    _ = hints;
 }

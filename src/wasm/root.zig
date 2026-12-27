@@ -229,6 +229,23 @@ export fn cursor() u32 {
     return @intFromEnum(playground.cursor());
 }
 
+// The keyboard hints (KH). The flags of the pointer.
+
+/// The tap of Ctrl and Super: the hints show, or go.
+export fn hints_toggle() u32 {
+    return playground.hints_toggle();
+}
+
+/// A key while the hints show: a character, 8 (BackSpace) or 27 (Escape).
+export fn hints_key(key: u32) u32 {
+    return playground.hints_key(key);
+}
+
+/// 1: the hints show.
+export fn hints_shown() u32 {
+    return @intFromBool(playground.hints != null);
+}
+
 /// A state of the pointer from the URL: `demo("hover", "tag:0")`. 1: the
 /// part exists.
 export fn demo(key_ptr: [*]const u8, key_len: usize, spec_ptr: [*]const u8, spec_len: usize) u32 {

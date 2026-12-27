@@ -12,6 +12,7 @@ pub fn get(name: []const u8) ?[]const u8 {
     if (std.mem.eql(u8, name, "splits-fullscreen")) return splits_fullscreen_scene;
     if (std.mem.eql(u8, name, "host")) return host_scene;
     if (std.mem.eql(u8, name, "activity")) return activity_scene;
+    if (std.mem.eql(u8, name, "hints")) return hints_scene;
     return null;
 }
 
@@ -273,6 +274,80 @@ pub const activity_scene =
     \\    {
     \\      "x": 652, "y": 64, "w": 300, "h": 200,
     \\      "tabs": [{"title": "Video — mpv", "app": "mpv", "busy": true, "content": ["An idle inhibitor: busy."]}]
+    \\    }
+    \\  ]
+    \\}
+;
+
+/// The keyboard hints (KH): host windows with tabs and panes, and the
+/// widgets of GTK programs (`[label]` in the content: the objects that the
+/// accessibility bus gives, KH9), more than 30 elements, thus labels of two
+/// keys in the dense cells. `#preset=hints&hints=on` shows the hints.
+pub const hints_scene =
+    \\{
+    \\  "windows": [
+    \\    {
+    \\      "x": 24, "y": 64, "w": 700, "h": 400, "focused": true, "sandbox": true, "pane": 0,
+    \\      "tree": {
+    \\        "layout": "horizontal", "ratio": 0.62,
+    \\        "left": {
+    \\          "active": 0,
+    \\          "tabs": [
+    \\            {
+    \\              "title": "menduz/kwm: a window manager for river — Brave", "app": "brave",
+    \\              "content": [
+    \\                "[<] [>] [Reload] github.com/menduz/kwm [Star] [Menu]",
+    \\                "",
+    \\                "[Code] [Issues] [Pull requests] [Actions]",
+    \\                "",
+    \\                "README.md   [Edit] [Raw] [Blame]",
+    \\                "",
+    \\                "Tap Ctrl and Super (or Ctrl+Space): each element",
+    \\                "that a click can use gets a label. The tabs get",
+    \\                "digits; the other keys follow the place of the",
+    \\                "element on the output. Type a label to click."
+    \\              ]
+    \\            },
+    \\            {"title": "Inbox — Brave", "app": "brave", "content": ["[Compose] [Archive] [Delete]"]},
+    \\            {"title": "YouTube — Brave", "app": "brave", "content": []}
+    \\          ]
+    \\        },
+    \\        "right": {
+    \\          "active": 0,
+    \\          "tabs": [
+    \\            {"title": "Workspace ~/code/kwm", "app": "ghostty", "content": ["$ zig build test", "All 412 tests passed."]},
+    \\            {"title": "htop", "app": "ghostty", "content": []}
+    \\          ]
+    \\        }
+    \\      }
+    \\    },
+    \\    {
+    \\      "title": "Preferences — Files", "app": "nautilus", "x": 752, "y": 64, "w": 360, "h": 400,
+    \\      "content": [
+    \\        "[General] [Views] [Search]",
+    \\        "",
+    \\        "Sort folders before files   [On]",
+    \\        "Show hidden files           [Off]",
+    \\        "Double click to open        [On]",
+    \\        "Expand folders in list      [Off]",
+    \\        "",
+    \\        "Icon size [Small] [Medium] [Large]",
+    \\        "",
+    \\        "                    [Cancel] [Apply] [OK]"
+    \\      ]
+    \\    },
+    \\    {
+    \\      "x": 24, "y": 492, "w": 700, "h": 190, "sandbox": {"name": "web", "color": "#7a3e9d"},
+    \\      "tabs": [
+    \\        {"title": "Calendar — Brave", "app": "brave", "content": ["[Today] [<] [>]   December 2026   [Day] [Week] [Month]"]},
+    \\        {"title": "Maps — Brave", "app": "brave", "content": []}
+    \\      ]
+    \\    }
+    \\  ],
+    \\  "notifications": [
+    \\    {
+    \\      "app": "Firefox", "summary": "Download complete", "body": "kwm-playground.tar.gz (2.4 MB) is in ~/Downloads.",
+    \\      "actions": ["Open", "Show in folder"], "icon": true, "timeout": 30000, "elapsed": 9000
     \\    }
     \\  ]
     \\}
