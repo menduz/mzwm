@@ -176,14 +176,25 @@ fn part_color(part: tab_bar.Part, face: u32, bevel: palette.Bevel) u32 {
 }
 
 
-/// The face of an inactive tab at `place`: the face of the bevel, dim over
-/// the caption behind the tab (the color of the gradient of the row at the
-/// center of the tab; `tab_bar.dimmed`). The active tab has the plain face
-/// of the bevel.
-pub fn inactive_face(state: State, place: tab_bar.Place) u32 {
+/// The bevel of an inactive tab at `place`: each color of the bevel of
+/// the theme, dim over the caption behind the tab (the color of the
+/// gradient of the row at the center of the tab; `tab_bar.dimmed`), so the
+/// face and the edges blend with the caption. The active tab has the plain
+/// bevel.
+pub fn inactive_bevel(state: State, place: tab_bar.Place) palette.Bevel {
     const center = place.x + @divFloor(place.width, 2);
     const behind = decoration.gradient(state.colors.start, state.colors.end, center - state.caption_x0, state.caption_x1 - state.caption_x0);
-    return tab_bar.dimmed(state.bevel.face, behind, tab_bar.dim_opacity_percent, tab_bar.dim_desaturate_percent);
+    var bevel = state.bevel;
+    inline for (.{ "face", "highlight", "shadow", "frame" }) |name| {
+        @field(bevel, name) = tab_bar.dimmed(@field(state.bevel, name), behind, tab_bar.dim_opacity_percent, tab_bar.dim_desaturate_percent);
+    }
+    return bevel;
+}
+
+
+/// The face of an inactive tab at `place` (`inactive_bevel`).
+pub fn inactive_face(state: State, place: tab_bar.Place) u32 {
+    return inactive_bevel(state, place).face;
 }
 
 
@@ -313,27 +324,26 @@ fn draw_tab(
     const rows = layout.rows;
     const rect = tab_bar.tab_rect(place, active, layout.grow, rows);
 
-    // The face: the plain face of the bevel for the active tab; for an
-    // inactive tab, dim over the caption behind it, and lighter under the
-    // pointer. A tab with activity blinks (AC9): in one phase an inactive
-    // tab has the plain face, full opacity and saturation, and the active
-    // tab the dim face.
-    var face = state.bevel.face;
+    // The colors: the plain bevel for the active tab; for an inactive tab,
+    // the bevel dim over the caption behind it, with a lighter face under
+    // the pointer. A tab with activity blinks (AC9): in one phase an
+    // inactive tab has the plain bevel, and the active tab the dim face.
+    var bevel = state.bevel;
     const blink = tab.activity and state.blink_on;
-    if (!active) {
-        face = inactive_face(state, place);
-        if (hovered) face = tab_bar.lighter(face, tab_bar.hover_percent);
-        if (blink) face = state.bevel.face;
-    } else if (blink) {
-        face = inactive_face(state, place);
+    if (!active and !blink) {
+        bevel = inactive_bevel(state, place);
+        if (hovered) bevel.face = tab_bar.lighter(bevel.face, tab_bar.hover_percent);
+    } else if (active and blink) {
+        bevel.face = inactive_face(state, place);
     }
+    const face = bevel.face;
     // The edges end at the edge of the page; the face and the left edge of
     // the active tab go through it. On the bottom side the page edge is in
     // the first rows of the active tab, and its bevel below them.
     const edges_h = if (active) rows.edge - rows.top else rect.height;
     const bevel_y = if (rows.side == .bottom) rect.y + rect.height - edges_h else rect.y;
     for (tab_bar.bevel_fills(rect.width, edges_h, unit, rows.side)) |f| {
-        canvas.fill(rect.x + f.x, bevel_y + f.y, f.width, f.height, part_color(f.part, face, state.bevel));
+        canvas.fill(rect.x + f.x, bevel_y + f.y, f.width, f.height, part_color(f.part, face, bevel));
     }
     if (active) {
         for (tab_bar.page_edge_fills(rect.x, rect.width, rows, unit)) |f| {
@@ -405,9 +415,12 @@ const TestCanvas = struct {
     clip: ?decoration.Rect = null,
     texts: std.ArrayListUnmanaged([]const u8) = .empty,
     /// The dim face of an inactive tab (the letter D) and the same under
-    /// the pointer (H): a test sets them, from the place of the tab.
+    /// the pointer (H), and its dim edges (`dim_edges`: the highlight w,
+    /// the shadow s, the frame k): a test sets them, from the place of the
+    /// tab.
     dim: u32 = 0,
     dim_hover: u32 = 0,
+    dim_edges: ?palette.Bevel = null,
 
     fn init() TestCanvas {
         var c: TestCanvas = .{};
@@ -420,8 +433,8 @@ const TestCanvas = struct {
         self.texts.deinit(testing.allocator);
     }
 
-    /// An empty canvas again, for a second draw; `dim` and `dim_hover`
-    /// stay.
+    /// An empty canvas again, for a second draw; `dim`, `dim_hover` and
+    /// `dim_edges` stay.
     fn reset(self: *TestCanvas) void {
         self.deinit();
         self.texts = .empty;
@@ -431,7 +444,8 @@ const TestCanvas = struct {
 
     /// A character for a color: the face F, the highlight W, the shadow S,
     /// the frame K, the tag T, the glyph of the close button X, the dim
-    /// face of an inactive tab D, the same under the pointer H, else ?.
+    /// face of an inactive tab D, the same under the pointer H, its dim
+    /// edges w, s and k, else ?.
     fn char_of(self: *const TestCanvas, rgba: u32) u8 {
         return switch (rgba) {
             0xc0c0c0ff => 'F',
@@ -440,8 +454,16 @@ const TestCanvas = struct {
             0x000000ff => 'K',
             0x008080ff => 'T',
             0x000000fe => 'X',
-            else => if (rgba == self.dim) 'D' else if (rgba == self.dim_hover) 'H' else '?',
+            else => if (rgba == self.dim) 'D' else if (rgba == self.dim_hover) 'H' else self.char_of_dim_edge(rgba),
         };
+    }
+
+    fn char_of_dim_edge(self: *const TestCanvas, rgba: u32) u8 {
+        const edges = self.dim_edges orelse return '?';
+        if (rgba == edges.highlight) return 'w';
+        if (rgba == edges.shadow) return 's';
+        if (rgba == edges.frame) return 'k';
+        return '?';
     }
 
     pub fn fill(self: *TestCanvas, x: i32, y: i32, w: i32, h: i32, rgba: u32) void {
@@ -529,18 +551,19 @@ test "draw: the tag with its margin, then the tabs; the active tab is wider and 
     // "two" has an icon: 16 and a gap of 3 more.
     try testing.expectEqual(@as(i32, 6 + 19 + 18 + 25), layout.places.items[1].width);
 
-    // The face of the inactive tab is dim, from its place on the caption: a
-    // second draw with the letter D for it.
+    // The bevel of the inactive tab is dim, from its place on the caption:
+    // a second draw with the letters D, w, s and k for it.
     const p0 = layout.places.items[0];
     canvas.dim = inactive_face(test_state, p0);
+    canvas.dim_edges = inactive_bevel(test_state, p0);
     canvas.reset();
     try draw(&canvas, testing.allocator, test_state, &layout);
 
-    // The inactive tab stands on the page edge: its top row is the
+    // The inactive tab stands on the page edge: its top row is the dim
     // highlight at the row 4, from its left corner.
-    try testing.expectEqual(@as(u8, 'W'), canvas.grid[4][@intCast(p0.x)]);
-    try testing.expectEqual(@as(u8, 'W'), canvas.grid[4][@intCast(p0.x + 2)]);
-    try testing.expectEqual(@as(u8, 'W'), canvas.grid[10][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'w'), canvas.grid[4][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'w'), canvas.grid[4][@intCast(p0.x + 2)]);
+    try testing.expectEqual(@as(u8, 'w'), canvas.grid[10][@intCast(p0.x)]);
     try testing.expectEqual(@as(u8, 'D'), canvas.grid[10][@intCast(p0.x + 5)]);
     // Nothing of the inactive tab in the row 3 or on the page edge.
     try testing.expectEqual(@as(u8, '.'), canvas.grid[3][@intCast(p0.x + 5)]);
@@ -601,7 +624,7 @@ test "draw: the tag of the host reads host on the shadow of the bevel (HW7)" {
     try testing.expectEqual(@as(u8, '?'), canvas.grid[@intCast(tag.y + 1)][@intCast(tag.x + 1)]);
 }
 
-test "draw: an inactive tab has the dim face of its place on the caption, lighter under the pointer; the active tab the plain face" {
+test "draw: an inactive tab has the dim bevel of its place on the caption, a lighter face under the pointer; the active tab the plain bevel" {
     var canvas = TestCanvas.init();
     defer canvas.deinit();
     var layout: Layout = .{};
@@ -618,26 +641,36 @@ test "draw: an inactive tab has the dim face of its place on the caption, lighte
     try testing.expect(dim != test_state.bevel.face);
     // A tab farther to the right is over a lighter caption: another face.
     try testing.expect(inactive_face(test_state, p1) != dim);
+    // The edges are dim over the same caption.
+    const edges = inactive_bevel(test_state, p0);
+    try testing.expectEqual(dim, edges.face);
+    try testing.expectEqual(tab_bar.dimmed(test_state.bevel.highlight, behind, tab_bar.dim_opacity_percent, tab_bar.dim_desaturate_percent), edges.highlight);
+    try testing.expectEqual(tab_bar.dimmed(test_state.bevel.shadow, behind, tab_bar.dim_opacity_percent, tab_bar.dim_desaturate_percent), edges.shadow);
+    try testing.expectEqual(tab_bar.dimmed(test_state.bevel.frame, behind, tab_bar.dim_opacity_percent, tab_bar.dim_desaturate_percent), edges.frame);
 
     canvas.dim = dim;
+    canvas.dim_edges = edges;
     canvas.dim_hover = tab_bar.lighter(dim, tab_bar.hover_percent);
     canvas.reset();
     try draw(&canvas, testing.allocator, test_state, &layout);
-    // The face of the inactive tab is dim inside its highlight edges, down
-    // to its last row; its edges and the active tab keep their colors, also
-    // where the active tab goes through the page edge.
+    // The face of the inactive tab is dim inside its dim highlight edges,
+    // down to its last row; the active tab keeps its colors, also where it
+    // goes through the page edge.
     try testing.expectEqual(@as(u8, 'D'), canvas.grid[5][@intCast(p0.x + 1)]);
     try testing.expectEqual(@as(u8, 'D'), canvas.grid[21][@intCast(p0.x + 5)]);
-    try testing.expectEqual(@as(u8, 'W'), canvas.grid[5][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'w'), canvas.grid[5][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[5][@intCast(p1.x - 2)]);
     try testing.expectEqual(@as(u8, 'F'), canvas.grid[5][@intCast(p1.x + 1)]);
     try testing.expectEqual(@as(u8, 'F'), canvas.grid[22][@intCast(p1.x + 5)]);
 
-    // The pointer on the inactive tab: lighter than dim, not the plain face.
+    // The pointer on the inactive tab: a face lighter than dim, not the
+    // plain face; the edges stay dim.
     var state = test_state;
     state.hover = .{ .tab = 0 };
     canvas.reset();
     try draw(&canvas, testing.allocator, state, &layout);
     try testing.expectEqual(@as(u8, 'H'), canvas.grid[5][@intCast(p0.x + 1)]);
+    try testing.expectEqual(@as(u8, 'w'), canvas.grid[5][@intCast(p0.x)]);
     try testing.expectEqual(@as(u8, 'F'), canvas.grid[5][@intCast(p1.x + 1)]);
     // The pointer on the active tab changes no face.
     state.hover = .{ .tab = 1 };
@@ -694,16 +727,21 @@ test "draw: the tabs below the page are the mirror image, the shadow and the fra
     // the rows 1 to 22.
     try testing.expectEqual(decoration.Rect{ .x = 4, .y = 5, .width = 32, .height = 14 }, layout.tag.?);
     // The inactive tab hangs from the page edge: the rows 1 to 18. Its left
-    // column is the highlight down to the frame row, its two last rows the
-    // shadow (inside the frame) and the frame over the whole width.
+    // column is the dim highlight down to the frame row, its two last rows
+    // the dim shadow (inside the frame) and the dim frame over the whole
+    // width.
     const p0 = layout.places.items[0];
-    try testing.expectEqual(@as(u8, 'W'), canvas.grid[1][@intCast(p0.x)]);
-    try testing.expectEqual(@as(u8, 'W'), canvas.grid[16][@intCast(p0.x)]);
-    try testing.expectEqual(@as(u8, 'W'), canvas.grid[17][@intCast(p0.x)]);
-    try testing.expectEqual(@as(u8, 'S'), canvas.grid[17][@intCast(p0.x + 1)]);
-    try testing.expectEqual(@as(u8, 'S'), canvas.grid[17][@intCast(p0.x + 5)]);
-    try testing.expectEqual(@as(u8, 'K'), canvas.grid[18][@intCast(p0.x)]);
-    try testing.expectEqual(@as(u8, 'K'), canvas.grid[18][@intCast(p0.x + 5)]);
+    canvas.dim = inactive_face(state, p0);
+    canvas.dim_edges = inactive_bevel(state, p0);
+    canvas.reset();
+    try draw(&canvas, testing.allocator, state, &layout);
+    try testing.expectEqual(@as(u8, 'w'), canvas.grid[1][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'w'), canvas.grid[16][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'w'), canvas.grid[17][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 's'), canvas.grid[17][@intCast(p0.x + 1)]);
+    try testing.expectEqual(@as(u8, 's'), canvas.grid[17][@intCast(p0.x + 5)]);
+    try testing.expectEqual(@as(u8, 'k'), canvas.grid[18][@intCast(p0.x)]);
+    try testing.expectEqual(@as(u8, 'k'), canvas.grid[18][@intCast(p0.x + 5)]);
     try testing.expectEqual(@as(u8, '.'), canvas.grid[19][@intCast(p0.x + 5)]);
     // Nothing of the inactive tab on the page edge (the row 0).
     try testing.expectEqual(@as(u8, '.'), canvas.grid[0][@intCast(p0.x + 5)]);
@@ -771,18 +809,21 @@ test "draw: a tab with activity blinks: full in one phase, its own look in the o
     const p0 = layout.places.items[0];
     const p1 = layout.places.items[1];
     canvas.dim = inactive_face(state, p0);
+    canvas.dim_edges = inactive_bevel(state, p0);
     // The phase off: the inactive tab dim, the active tab plain.
     canvas.reset();
     try draw(&canvas, testing.allocator, state, &layout);
     try testing.expectEqual(@as(u8, 'D'), canvas.grid[5][@intCast(p0.x + 1)]);
+    try testing.expectEqual(@as(u8, 'w'), canvas.grid[5][@intCast(p0.x)]);
     try testing.expectEqual(@as(u8, 'F'), canvas.grid[5][@intCast(p1.x + 1)]);
-    // The phase on: the inactive tab has the plain face (full opacity and
-    // saturation), and the active tab the dim face of its place.
+    // The phase on: the inactive tab has the plain bevel (full opacity),
+    // and the active tab the dim face of its place.
     state.blink_on = true;
     canvas.dim = inactive_face(state, p1);
     canvas.reset();
     try draw(&canvas, testing.allocator, state, &layout);
     try testing.expectEqual(@as(u8, 'F'), canvas.grid[5][@intCast(p0.x + 1)]);
+    try testing.expectEqual(@as(u8, 'W'), canvas.grid[5][@intCast(p0.x)]);
     try testing.expectEqual(@as(u8, 'D'), canvas.grid[5][@intCast(p1.x + 1)]);
     // A tab without activity does not blink.
     tabs[0].activity = false;

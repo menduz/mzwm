@@ -61,11 +61,13 @@ pub const min_width = 48;
 pub const max_width = 220;
 /// The hovered tag and tab are this percent nearer to white.
 pub const hover_percent = 20;
-/// The face of an inactive tab is this percent opaque over the caption
-/// behind the tab; the rest is the caption (`dimmed`).
-pub const dim_opacity_percent = 70;
-/// The face of an inactive tab is then this percent nearer to its gray.
-pub const dim_desaturate_percent = 50;
+/// The face and the edges of an inactive tab are this percent opaque over
+/// the caption behind the tab; the rest is the caption (`dimmed`).
+pub const dim_opacity_percent = 35;
+/// The colors of an inactive tab are then this percent nearer to their
+/// gray. 0: the tab blends with the caption; a gray over a bright caption
+/// looks darker.
+pub const dim_desaturate_percent = 0;
 
 /// The caption of a tab bar: `tab_top` taller than the caption of a title
 /// bar. `height` has the top edge of the page below the caption, as
@@ -622,8 +624,8 @@ test "dimmed: the face over the caption, then nearer to its gray; the alpha stay
     // The values of kwm: an inactive tab is darker than the face over a
     // dark caption, and lighter under the pointer, but below the face.
     const dim = dimmed(0xc0c0c0ff, 0x0a246aff, dim_opacity_percent, dim_desaturate_percent);
-    try testing.expectEqual(@as(u32, 0x8d919bff), dim);
-    try testing.expectEqual(@as(u32, 0xa3a7afff), lighter(dim, hover_percent));
+    try testing.expectEqual(@as(u32, 0x495a88ff), dim);
+    try testing.expectEqual(@as(u32, 0x6d7b9fff), lighter(dim, hover_percent));
 }
 
 const Measure = struct {

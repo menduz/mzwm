@@ -964,9 +964,9 @@ dimmed when unfocused), then a tab for each window with its icon, its
 title and the room of a close button. A
 tab is 48 to 220 px wide; when the tabs do not fit, the wide tabs share
 the width. The active tab starts 1 px above the others, is 2 px wider on
-each side and joins the page below it. An inactive tab is dimmer than the
-active tab, and the pointer lightens it. The pointer on the tag shows the
-tooltip of `SC2`; the tooltip of the tag `host` says only that the window
+each side and joins the page below it. An inactive tab, its edges too,
+blends with the caption behind it, and the pointer lightens it. The
+pointer on the tag shows the tooltip of `SC2`; the tooltip of the tag `host` says only that the window
 runs on the host, and the title area of the bar (`BR8`) and the title bar
 (`DC4`) keep no name for it: only the tag names the host.
 
