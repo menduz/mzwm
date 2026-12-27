@@ -1,0 +1,190 @@
+{
+  "scope": "The focus through the panes of kwm: focus_iter with panes = true (src/wm/context.zig) goes through the panes of the host window of the focused window first (split_tree.pane_step, host.pane_step), then to the next or the previous window of FO2, at its first pane forward and its last pane backward (split_tree.pane_entry, host.pane_entry), around the end (HW25). The windows that show are a list of pane counts in the order of the layout; how FO2 finds them (the tags, the output, skip) and the scroller without wrap are left out.",
+  "roots": {
+    "kwm": "../.."
+  },
+  "anchors": [
+    [
+      "S01",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn pane_step(index: usize, count: usize, forward: bool) ?usize {",
+      "The next or the previous pane, none past the end"
+    ],
+    [
+      "S02",
+      "kwm",
+      "src/lib/tabs/split_tree.zig",
+      "pub fn pane_entry(count: usize, forward: bool) usize {",
+      "The pane of a step into a window"
+    ],
+    [
+      "H01",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn pane_step(self: *const Self, forward: bool) ?*Window {",
+      "The active tab of the next or the previous pane of a host window"
+    ],
+    [
+      "H02",
+      "kwm",
+      "src/wm/host.zig",
+      "pub fn pane_entry(self: *const Self, forward: bool) ?*Window {",
+      "The active tab of the first or the last pane of a host window"
+    ],
+    [
+      "X01",
+      "kwm",
+      "src/wm/context.zig",
+      "pub fn focus_iter(self: *Self, direction: types.Direction, skip: types.WindowIterSkip, panes: bool) void {",
+      "focus_iter: the panes, then the windows of FO2"
+    ],
+    [
+      "X02",
+      "kwm",
+      "src/wm/context.zig",
+      "if (panes) if (window.host) |host| if (host.pane_step(forward)) |next| {",
+      "The panes of the host window first"
+    ],
+    [
+      "X03",
+      "kwm",
+      "src/wm/context.zig",
+      "const first = pane_entry(window, panes, forward);",
+      "No other window: around the panes of its host window"
+    ],
+    [
+      "X04",
+      "kwm",
+      "src/wm/context.zig",
+      "self.focus(pane_entry(new_window, panes, forward), true);",
+      "The next window, at its entry pane"
+    ]
+  ],
+  "claims": [
+    {
+      "id": "C01",
+      "theorem": "Claims.cycle_valid",
+      "anchors": [
+        "S01",
+        "S02",
+        "X01"
+      ],
+      "says": "A step of focus_iter with panes keeps the focus on a window that shows and on a pane of it (HW25)."
+    },
+    {
+      "id": "C02",
+      "theorem": "Claims.cycle_panes_first",
+      "anchors": [
+        "S01",
+        "H01",
+        "X02"
+      ],
+      "says": "A step forward from a pane that is not the last one goes to the next pane of the same host window, a step backward from a pane that is not the first one to the previous pane (HW25)."
+    },
+    {
+      "id": "C03",
+      "theorem": "Claims.cycle_enters",
+      "anchors": [
+        "S01",
+        "S02",
+        "H02",
+        "X04"
+      ],
+      "says": "Past the last pane forward, or the first pane backward, the focus goes to the next or the previous window, at its first pane forward and at its last pane backward (HW25)."
+    },
+    {
+      "id": "C04",
+      "theorem": "Claims.cycle_back",
+      "anchors": [
+        "S01",
+        "S02",
+        "X01",
+        "X03",
+        "X04"
+      ],
+      "says": "A step forward then a step backward comes back to the same pane, and a step backward then a step forward too (HW25)."
+    },
+    {
+      "id": "C05",
+      "theorem": "Claims.cycle_rank",
+      "anchors": [
+        "S01",
+        "S02",
+        "X01",
+        "X03",
+        "X04"
+      ],
+      "says": "The panes of the windows that show are one cycle: a step forward goes to the next pane of that cycle, from the last pane of the last window to the first pane of the first window, so the steps forward visit every pane once before they come back; one host window alone goes around its panes (HW25)."
+    },
+    {
+      "id": "C06",
+      "theorem": "Findings.pane_step_edges",
+      "anchors": [
+        "S01",
+        "S02"
+      ],
+      "says": "The edges of the step through the panes and of the entry pane, as the Zig test (HW25)."
+    },
+    {
+      "id": "C07",
+      "theorem": "Findings.cycle_edges",
+      "anchors": [
+        "S01",
+        "S02",
+        "X03",
+        "X04"
+      ],
+      "says": "The edges of focus_iter with panes: into the first pane, through the panes, out to the next window, around the end, backward into the last pane, one host window alone (HW25)."
+    },
+    {
+      "id": "C08",
+      "theorem": "Findings.rank_edges",
+      "anchors": [
+        "S01",
+        "S02"
+      ],
+      "says": "The edges of the one cycle: the ranks of the panes of a window, a host window of three panes and a window, and their total (HW25)."
+    }
+  ],
+  "findings": [],
+  "trusted": [],
+  "generate": [],
+  "checks": [],
+  "mutants": [
+    {
+      "why": "a step forward into a window focuses its last pane",
+      "in": "Model.v",
+      "find": "  if forward then 0 else count - 1.",
+      "replace": "  if forward then count - 1 else 0."
+    },
+    {
+      "why": "a step backward stays on the pane",
+      "in": "Model.v",
+      "find": "  else match index with 0 => None | S i => Some i end.",
+      "replace": "  else match index with 0 => None | S i => Some (S i) end."
+    },
+    {
+      "why": "a step forward from the last pane stays in the window",
+      "in": "Model.v",
+      "find": "  if forward then (if index + 1 <? count then Some (index + 1) else None)",
+      "replace": "  if forward then (if index <? count then Some (index + 1) else None)"
+    },
+    {
+      "why": "the previous window is the same window",
+      "in": "Model.v",
+      "find": "  if forward then (S w) mod len else (w + len - 1) mod len.",
+      "replace": "  if forward then (S w) mod len else w mod len."
+    }
+  ],
+  "uncovered": [
+    "Which windows show and their order: FO2 and the layouts (context.zig, utils.cycle_list); the model takes the list of the windows that show, each with the count of its panes.",
+    "skip of FO2 (floating, nonfloating): it removes windows from that list, not panes.",
+    "The scroller without wrap (disable_wrap_around_for_scroller): the step stops at the ends; the model wraps around.",
+    "The focus of a pane: the focus of its active tab (host.activate), proven in proofs/host-panes (HW17).",
+    "The keys: Alt+Tab and Alt+Shift+Tab in config.def.zon and in mzde; nix/test-panes.sh presses them in river."
+  ],
+  "budget": {
+    "lines": 300
+  }
+}

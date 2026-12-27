@@ -1,11 +1,11 @@
 {
-  "because": "2026-12-26 activity (FEATURES.md AC): new code beside the modeled decisions (Window.activity, Host.tabs_of flags, ctx.present_activated, the focus event, mark_windows after Notify, the pid locks); the anchored texts did not change",
+  "because": "HW25 (focus_iter with panes): new pane_step/pane_entry in split_tree.zig and host.zig, focus_iter with panes in context.zig, data.panes in seat.zig; the anchored lines did not change, they moved",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "ad2249cc821f870364a3b483d846b1823f70aa3e"
+    "kwm": "0589b0263291cf67ff2ad92b13f6427e487f05ff"
   },
   "files": {
-    "kwm/src/wm/seat.zig": "3d42285bdb0ee8a474948ed86c7593c574d23edd650b03a5143cd85f553fe719",
+    "kwm/src/wm/seat.zig": "74e0c1f0e6fdaa94d28fa0674de81cc4ae2800ba60ad888b078be248f6573428",
     "kwm/src/wm/window.zig": "11688d328d0f86a06163e7a6696d01505a29f1c01ce0b552fe89ebae686ae7cf"
   },
   "claims": {

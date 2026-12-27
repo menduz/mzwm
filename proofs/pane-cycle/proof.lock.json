@@ -1,0 +1,83 @@
+{
+  "because": "rebase onto 3a721ba (kwm-menu): context.zig got one line in the SIGCHLD handler, outside focus_iter; the anchors of HW25 did not change",
+  "toolchain": "The Rocq Prover, version 9.1.1",
+  "revisions": {
+    "kwm": "3a721ba27e02c36be076c86dd23bfee4bae019ad"
+  },
+  "files": {
+    "kwm/src/lib/tabs/split_tree.zig": "e5dede0e2974840bc5c6b9985ab1585848332cfafcab119a5a1d8eebd1c38e02",
+    "kwm/src/wm/host.zig": "c7af5b6a303b836481e3b73372503ae7140f1a728d10418a583b79cad8fe50c4",
+    "kwm/src/wm/context.zig": "5619ca1d2d85a91c262367a4cf68efcfd155a874bdc98ee4013107d3eef1917d"
+  },
+  "claims": {
+    "C01": {
+      "Claims.cycle_valid": "0f77da0c3d9341a8",
+      "Model.valid": "10129d21327da651",
+      "Model.panes_of": "8e53e07f5d790490",
+      "Model.cycle": "10fd1cbf97a81e93",
+      "Model.pane_entry": "fcc91422c227bc51",
+      "Model.next_window": "bd8014bbc47dcb6e",
+      "Model.pane_step": "691f51ad09006c13",
+      "Model.counts_pos": "1055f30b63628930"
+    },
+    "C02": {
+      "Claims.cycle_panes_first": "7fb8b5e5567290ee",
+      "Model.cycle": "10fd1cbf97a81e93",
+      "Model.panes_of": "8e53e07f5d790490",
+      "Model.pane_entry": "fcc91422c227bc51",
+      "Model.next_window": "bd8014bbc47dcb6e",
+      "Model.pane_step": "691f51ad09006c13"
+    },
+    "C03": {
+      "Claims.cycle_enters": "0902a6cd4a62ceba",
+      "Model.panes_of": "8e53e07f5d790490",
+      "Model.cycle": "10fd1cbf97a81e93",
+      "Model.pane_entry": "fcc91422c227bc51",
+      "Model.next_window": "bd8014bbc47dcb6e",
+      "Model.pane_step": "691f51ad09006c13"
+    },
+    "C04": {
+      "Claims.cycle_back": "536bee174393bbac",
+      "Model.cycle": "10fd1cbf97a81e93",
+      "Model.panes_of": "8e53e07f5d790490",
+      "Model.pane_entry": "fcc91422c227bc51",
+      "Model.next_window": "bd8014bbc47dcb6e",
+      "Model.pane_step": "691f51ad09006c13",
+      "Model.valid": "10129d21327da651",
+      "Model.counts_pos": "1055f30b63628930"
+    },
+    "C05": {
+      "Claims.cycle_rank": "f38d8ca5174cad14",
+      "Model.total": "2b730b76c68cece4",
+      "Model.rank": "5dbe0b01ecdc39ea",
+      "Model.before": "72455b61670b0e0b",
+      "Model.cycle": "10fd1cbf97a81e93",
+      "Model.panes_of": "8e53e07f5d790490",
+      "Model.pane_entry": "fcc91422c227bc51",
+      "Model.next_window": "bd8014bbc47dcb6e",
+      "Model.pane_step": "691f51ad09006c13",
+      "Model.valid": "10129d21327da651",
+      "Model.counts_pos": "1055f30b63628930"
+    },
+    "C06": {
+      "Findings.pane_step_edges": "ec9aad68b112ac43",
+      "Model.pane_entry": "fcc91422c227bc51",
+      "Model.pane_step": "691f51ad09006c13"
+    },
+    "C07": {
+      "Findings.cycle_edges": "d26ca0e0cd23e573",
+      "Model.cycle": "10fd1cbf97a81e93",
+      "Model.panes_of": "8e53e07f5d790490",
+      "Model.pane_entry": "fcc91422c227bc51",
+      "Model.next_window": "bd8014bbc47dcb6e",
+      "Model.pane_step": "691f51ad09006c13"
+    },
+    "C08": {
+      "Findings.rank_edges": "1a136586515873b2",
+      "Model.counts_pos": "1055f30b63628930",
+      "Model.total": "2b730b76c68cece4",
+      "Model.rank": "5dbe0b01ecdc39ea",
+      "Model.before": "72455b61670b0e0b"
+    }
+  }
+}

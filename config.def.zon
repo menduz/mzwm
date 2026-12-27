@@ -511,10 +511,15 @@
             .{ .keysym = "k", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .{ .focus_iter = .{ .direction = .reverse } } } } },
             .{ .keysym = "Up", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .{ .focus_iter = .{ .direction = .forward } } } } },
             .{ .keysym = "Down", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .{ .focus_iter = .{ .direction = .reverse } } } } },
+            // the panes of the host window first, then the next or the previous window
+            .{ .keysym = "Tab", .modifiers = .{ .mod1 = true }, .description = "Focus the next pane or window", .event = .{ .click = .{ .pressed = .{ .focus_iter = .{ .direction = .forward, .panes = true } } } } },
+            .{ .keysym = "Tab", .modifiers = .{ .mod1 = true, .shift = true }, .description = "Focus the previous pane or window", .event = .{ .click = .{ .pressed = .{ .focus_iter = .{ .direction = .reverse, .panes = true } } } } },
             // the tabs of a host window (the windows of a sandbox): the next and the previous tab, a
             // tab out of its host window, a window into the next host window of its sandbox
             .{ .keysym = "Right", .modifiers = .{ .mod4 = true, .mod1 = true }, .description = "Next tab", .event = .{ .click = .{ .pressed = .{ .tab_focus = .{ .direction = .forward } } } } },
             .{ .keysym = "Left", .modifiers = .{ .mod4 = true, .mod1 = true }, .description = "Previous tab", .event = .{ .click = .{ .pressed = .{ .tab_focus = .{ .direction = .reverse } } } } },
+            .{ .keysym = "bracketright", .modifiers = .{ .mod4 = true }, .description = "Next tab", .event = .{ .click = .{ .pressed = .{ .tab_focus = .{ .direction = .forward } } } } },
+            .{ .keysym = "bracketleft", .modifiers = .{ .mod4 = true }, .description = "Previous tab", .event = .{ .click = .{ .pressed = .{ .tab_focus = .{ .direction = .reverse } } } } },
             .{ .keysym = "Down", .modifiers = .{ .mod4 = true, .mod1 = true }, .description = "Tab out of its host window", .event = .{ .click = .{ .pressed = .tab_detach } } },
             .{ .keysym = "Up", .modifiers = .{ .mod4 = true, .mod1 = true }, .description = "Window into the next host window of its sandbox", .event = .{ .click = .{ .pressed = .{ .tab_attach = .{ .direction = .forward } } } } },
             .{ .keysym = "j", .modifiers = .{ .mod4 = true, .shift = true }, .event = .{ .click = .{ .pressed = .{ .swap = .{ .direction = .forward } } } } },
@@ -539,6 +544,9 @@
             // tags: Super+N shows tag N, Super+Shift+N moves the window to tag N,
             // Super+Ctrl+N adds or removes tag N on the output, Super+Ctrl+Shift+N on the window,
             // and Super+0 and Super+Shift+0 select all tags
+            // the next and the previous tag with a window
+            .{ .keysym = "Tab", .modifiers = .{ .mod4 = true }, .description = "Next workspace with a window", .event = .{ .click = .{ .pressed = .{ .set_output_tag = .{ .tag = .{ .occupied = .forward } } } } } },
+            .{ .keysym = "Tab", .modifiers = .{ .mod4 = true, .shift = true }, .description = "Previous workspace with a window", .event = .{ .click = .{ .pressed = .{ .set_output_tag = .{ .tag = .{ .occupied = .reverse } } } } } },
             .{ .keysym = "0", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .{ .set_output_tag = .{ .tag = .{ .tag = 0b111111111 } } } } } },
             .{ .keysym = "0", .modifiers = .{ .mod4 = true, .shift = true }, .event = .{ .click = .{ .pressed = .{ .set_window_tag = .{ .tag = .{ .tag = 0b111111111 } } } } } },
             .{ .keysym = "1", .modifiers = .{ .mod4 = true }, .event = .{ .click = .{ .pressed = .{ .set_output_tag = .{ .tag = .{ .tag = 1 } } } } } },

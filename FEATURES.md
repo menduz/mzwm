@@ -216,6 +216,8 @@ the current output.
 (the next or the previous tag), `occupied` (the next tag with a window)
 or `unoccupied` (the next tag without one). A mask of 0, or the same mask,
 changes nothing; a change saves the old mask as the previous tags.
+Super+Tab and Super+Shift+Tab go to the next and the previous tag with a
+window (`occupied`).
 
 **TG5. Toggle tags.** `toggle_output_tag` and `toggle_window_tag` add or
 remove the tags of a mask; a result of 0 is refused.
@@ -948,7 +950,7 @@ closes, the active window stays. The host window goes with its last tab,
 and then `FO9` gives the focus. This refines `FO9`.
 
 **HW6. The keyboard.** `tab_focus` shows and focuses the next or the
-previous tab, around the end (Super+Alt+Right/Left). `tab_detach` gives
+previous tab, around the end (Super+Alt+Right/Left, Super+]/Super+[). `tab_detach` gives
 the window a host window of its own next to the one it left, when the host
 window has two tabs or more (Super+Alt+Down). `tab_attach` makes the window
 a tab of the next or the previous visible host window of its sandbox on
@@ -1050,8 +1052,7 @@ take the pointer, with or without the focus, and the focus by the pointer
 (`FO6`) applies to each pane: a press on it, or the pointer on it with
 `sloppy_focus`, focuses it. The keyboard of the tabs (`HW6`) acts on the
 focused pane: `tab_focus` goes around its tabs, and `tab_detach` needs two
-tabs or more in the host window. A key binding that moves the focus
-between the panes is not defined yet. A host window is one window in the
+tabs or more in the host window. A host window is one window in the
 stacking order: when a window of it is raised (`FO6`), all its panes and
 tabs go above the other windows of their layer together, the raised one
 on top, so no other window comes between its panes. This is a rule of
@@ -1155,6 +1156,22 @@ the tag or on the empty part of the tab bar does nothing. This is a rule
 of the pointer protocol without a new look: a Zig test (`tabs.zig`) and
 the headless test `nix/test-tabs.sh` verify it in place of a Rocq claim,
 and it has no playground step.
+
+**HW25. The focus through the panes.** `focus_iter` with `panes =
+true` goes through the panes of the host window of the focused window
+first: forward to the next pane, in the order of the panes from the left
+or the top (`HW14`), backward to the previous pane. From the last pane
+forward, from the first pane backward, or from a window without panes, it
+goes to the next or the previous window of `FO2`; when that window is a
+host window with panes, forward focuses its first pane and backward its
+last pane. When `FO2` finds no other window, the focus goes around the
+panes of its own host window; when `FO2` stops at an end (the scroller
+without wrap), the focus stays. Thus the panes of the host windows that
+show and the other windows that show are one cycle: a step forward then a
+step backward comes back. The focus of a pane is the focus of its active
+tab (`HW17`), and `skip` of `FO2` applies only to the windows. Alt+Tab
+and Alt+Shift+Tab. This refines `FO2` and `HW17`. It has no look, thus no
+playground step; the headless test `nix/test-panes.sh` runs it.
 
 ## 19. Present a window (PR)
 
@@ -1453,7 +1470,11 @@ the tabs, a removal takes only that pane and its sibling stays, the focus
 of a tab focuses its pane, the places partition a split, the ratio keeps
 the minimum of each side, a drop goes to the nearest edge or the center);
 the rows and the bands (`HW16`, `HW20`) have Zig tests and the headless
-test `nix/test-panes.sh`. `proofs/visibility/` models the visibility
+test `nix/test-panes.sh`. `proofs/pane-cycle/` proves 8 claims on
+`HW25` (a step of `focus_iter` with panes goes through the panes of the
+host window, then into the next window at its first pane forward and its
+last pane backward; a step forward then backward comes back; the panes
+of the windows that show are one cycle). `proofs/visibility/` models the visibility
 of a window (`TG2`, `TG10`, `WS10`, `HW1`, `HW2`): a sticky or a swallowed
 window is in no host window, a window of the host is in one as a window
 of a sandbox is (`HW1`), and the active tab of a host window on shown

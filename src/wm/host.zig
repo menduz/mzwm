@@ -364,6 +364,24 @@ pub fn step(self: *const Self, steps: i32) *Window {
 }
 
 
+/// The active tab of the pane after the focused pane (`forward`), or before
+/// it, in the order of the panes (focus_iter with panes, HW25). null: the
+/// focused pane is the last pane forward, or the first pane backward.
+pub fn pane_step(self: *const Self, forward: bool) ?*Window {
+    const index = Tree.pane_index(self.tree, self.focused) orelse return null;
+    const next = split_tree.pane_step(index, self.pane_count(), forward) orelse return null;
+    return Tree.pane_at(self.tree, next).active_tab();
+}
+
+
+/// The active tab of the pane that focus_iter with panes focuses when it
+/// comes into this host window (HW25): the first pane forward, the last
+/// pane backward.
+pub fn pane_entry(self: *const Self, forward: bool) ?*Window {
+    return Tree.pane_at(self.tree, split_tree.pane_entry(self.pane_count(), forward)).active_tab();
+}
+
+
 /// The host window floats or is tiled with all its tabs: a move by the
 /// pointer of the host window (its tag, the empty part of its tab bar, or
 /// the pointer binding; HW21 of FEATURES.md), or the maximize of a tab of a

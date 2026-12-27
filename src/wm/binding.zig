@@ -80,6 +80,8 @@ pub const Action = union(enum) {
     focus_iter: struct {
         direction: types.Direction,
         skip: types.WindowIterSkip = .none,
+        /// The panes of the host window first (FEATURES.md HW25).
+        panes: bool = false,
     },
     focus_output_iter: struct {
         direction: types.Direction,

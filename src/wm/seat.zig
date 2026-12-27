@@ -768,7 +768,7 @@ fn handle_actions(self: *Self) void {
                 }
             },
             .focus_iter => |data| {
-                ctx.focus_iter(data.direction, data.skip);
+                ctx.focus_iter(data.direction, data.skip, data.panes);
             },
             .focus_output_iter => |data| {
                 ctx.focus_output_iter(data.direction);

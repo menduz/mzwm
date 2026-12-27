@@ -1,13 +1,13 @@
 {
-  "because": "context.zig: only the SIGCHLD handler changed (child_exited of tray/menu.zig gets the wait status); no anchored declaration moved, the model is unchanged",
+  "because": "rebase of HW25 (focus_iter with panes) onto 3a721ba (kwm-menu): the anchored lines moved with the hunks of HW25 in context.zig, host.zig and split_tree.zig; their texts did not change",
   "toolchain": "The Rocq Prover, version 9.1.1",
   "revisions": {
-    "kwm": "2506843dcfc98978bf5613cca2f6bce83b45f2c2"
+    "kwm": "3a721ba27e02c36be076c86dd23bfee4bae019ad"
   },
   "files": {
     "kwm/src/lib/activity.zig": "99528929623b3562f848dd2e91dddcaa55c853bfce149c1d2ed1cabb0343d373",
     "kwm/src/wm/activity.zig": "ace8cd26b7d9214c4e2fcca29024fb38af3b6ec3799f7a314599d0894d8ac673",
-    "kwm/src/wm/context.zig": "43ba1b0ddc2fadac4e1037d625d1b9bc268ed1209d366966d369b9eb29c91530"
+    "kwm/src/wm/context.zig": "5619ca1d2d85a91c262367a4cf68efcfd155a874bdc98ee4013107d3eef1917d"
   },
   "claims": {
     "C01": {

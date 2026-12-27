@@ -1,8 +1,10 @@
 # Tests the panes of a host window of kwm (FEATURES.md HW14 to HW20): a tab
 # dropped near an edge of the client of a pane splits the pane, the band
 # between the panes resizes them, the pointer on the pane without the focus
-# focuses it, a tab dropped near the center of a pane joins its tabs, and a
-# pane goes with its last tab. Refer to
+# focuses it, a tab dropped near the center of a pane joins its tabs, a
+# pane goes with its last tab, Alt+Tab goes through the panes then to the
+# next window (HW25), Super+]/Super+[ go around the tabs of the focused pane
+# (HW6, HW17), and Super+Tab goes to the next tag with a window (TG4). Refer to
 # src/lib/tabs/split_tree.zig and src/wm/host.zig. Run it with the
 # environment of `kwm-test-panes` in tests.nix, with a river that has
 # river_window_security_context_v1 (as test-tabs.sh):
@@ -154,6 +156,10 @@ DOWN=108
 M=50
 KEY_1=2
 KEY_2=3
+KEY_3=4
+TAB=15
+BRACKETLEFT=26
+BRACKETRIGHT=27
 bar_height=23
 
 # A tiled window on the host first: alone on the tag, a host window fills
@@ -496,6 +502,42 @@ expect_state w4 "maximized=0" "the host window is not maximized"
 expect_state w4 "tiled=1" "the host window stays tiled after the maximize (WS8)"
 expect_log_count "$sandbox_row" $((rows + 2)) "beside the window of the host, the two panes draw their rows in the title bar again (HW16)"
 
+# Alt+Tab and Alt+Shift+Tab (focus_iter with panes, HW25): the panes of the
+# host window first, then the window of the host, then into the host window
+# again at its first pane forward and at its last pane backward. The host
+# window has the panes [w4] and [w1, w3] (w3 the active tab), beside the
+# window of the host (plain): three steps make the cycle, in each order of
+# the two windows in the layout.
+expect_state w4 "activated=1" "w4, the first pane, has the focus before Alt+Tab"
+chord $ALT $TAB
+expect_state w3 "activated=1" "Alt+Tab goes from the first pane to the second pane (HW25)"
+expect_state w4 "activated=0" "the first pane loses the focus"
+chord $ALT $TAB
+expect_state plain "activated=1" "Alt+Tab goes from the last pane to the next window (HW25)"
+expect_state w3 "activated=0" "the last pane loses the focus"
+chord $ALT $TAB
+expect_state w4 "activated=1" "Alt+Tab goes into the host window at its first pane (HW25)"
+chord $ALT $SHIFT $TAB
+expect_state plain "activated=1" "Alt+Shift+Tab goes from the first pane to the previous window (HW25)"
+chord $ALT $SHIFT $TAB
+expect_state w3 "activated=1" "Alt+Shift+Tab goes into the host window at its last pane (HW25)"
+expect_state w4 "activated=0" "the first pane stays without the focus"
+chord $ALT $SHIFT $TAB
+expect_state w4 "activated=1" "Alt+Shift+Tab goes from the last pane to the first pane (HW25)"
+# Super+] and Super+[ (tab_focus) go around the tabs of the focused pane only
+# (HW6, HW17): the pane of w3 has the tabs w1 and w3.
+chord $ALT $TAB
+expect_state w3 "activated=1" "Alt+Tab focuses the pane of w1 and w3 again"
+chord $SUPER $BRACKETRIGHT
+expect_state w1 "activated=1" "Super+] shows and focuses the next tab of the pane, around the end (HW6)"
+expect_state w3 "activated=0" "w3 is a hidden tab now"
+expect_state w4 "activated=0" "the other pane keeps its tab and stays without the focus"
+chord $SUPER $BRACKETLEFT
+expect_state w3 "activated=1" "Super+[ shows and focuses the previous tab of the pane (HW6)"
+expect_state w1 "activated=0" "w1 is a hidden tab again"
+chord $ALT $SHIFT $TAB
+expect_state w4 "activated=1" "Alt+Shift+Tab gives the focus back to the first pane"
+
 # tab_detach of the only tab of a pane (HW6, HW19): the pane of w4 goes,
 # the sibling takes its place, and w4 gets a host window of its own. The
 # crash of 2026-12-25: host.remove read the first pane of the sibling after
@@ -512,6 +554,23 @@ if grep -q "panic" "$work/river.log"; then
 else
   echo "ok: kwm runs after the detach of the last tab of a pane"
 fi
+
+# Super+Tab and Super+Shift+Tab (TG4 with occupied): the window of the host
+# goes to the tag 3; the next tag with a window after the tag 1 is the tag
+# 3, and the next one after the tag 3 is the tag 1 again (around the end);
+# the tag 2 has no window and Super+Tab passes it. The pointer on the
+# client of the window of the host focuses it first.
+read -r plain_x plain_y <<<"$(window_place plain)"
+input "move $((plain_x + 60)) $((bar_height + plain_y + 60))"
+expect_state plain "activated=1" "the pointer focuses the window of the host"
+chord $SUPER $SHIFT $KEY_3
+expect_state plain "activated=0" "the window of the host leaves the tag 1 for the tag 3"
+chord $SUPER $TAB
+expect_state plain "activated=1" "Super+Tab shows the tag 3, the next tag with a window (TG4)"
+chord $SUPER $TAB
+expect_state plain "activated=0" "Super+Tab shows the tag 1 again, around the end (TG4)"
+chord $SUPER $SHIFT $TAB
+expect_state plain "activated=1" "Super+Shift+Tab shows the tag 3, the previous tag with a window (TG4)"
 
 if [ -n "${TEST_SCREENSHOT_DIR:-}" ]; then
   cp "$work/river.log" "$TEST_SCREENSHOT_DIR/river.log"

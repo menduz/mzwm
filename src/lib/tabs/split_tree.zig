@@ -329,6 +329,24 @@ pub fn Tree(comptime T: type) type {
 }
 
 
+/// The step of focus_iter through the panes (HW25): from the pane `index`
+/// of `count` panes (in the order of `leaves`), the next pane forward, the
+/// previous pane backward. null: past the last pane forward, or the first
+/// pane backward; then the focus goes to the next or the previous window.
+pub fn pane_step(index: usize, count: usize, forward: bool) ?usize {
+    if (forward) return if (index + 1 < count) index + 1 else null;
+    return if (index == 0) null else index - 1;
+}
+
+
+/// The pane of a window of `count` panes (one at least) that a step of
+/// focus_iter into it focuses (HW25): the first pane forward, the last pane
+/// backward.
+pub fn pane_entry(count: usize, forward: bool) usize {
+    return if (forward) 0 else count - 1;
+}
+
+
 /// True when the place `slot` of a pane is in the top row of the place
 /// `place` of its host window: its row of tabs is in the title bar of the
 /// host window (HW16).
@@ -589,6 +607,21 @@ test "split: a new pane at the left or above is the first node" {
     try TestTree.leaves(root, &leaves, gpa);
     try testing.expectEqual(@as(usize, 2), leaves.items.len);
     try testing.expect(leaves.items[0] == added);
+}
+
+test "pane_step and pane_entry: the focus through the panes (HW25)" {
+    // The next pane of three, none past the last; the previous pane, none
+    // before the first. One pane: no step.
+    try testing.expectEqual(@as(?usize, 1), pane_step(0, 3, true));
+    try testing.expectEqual(@as(?usize, null), pane_step(2, 3, true));
+    try testing.expectEqual(@as(?usize, 1), pane_step(2, 3, false));
+    try testing.expectEqual(@as(?usize, null), pane_step(0, 3, false));
+    try testing.expectEqual(@as(?usize, null), pane_step(0, 1, true));
+    try testing.expectEqual(@as(?usize, null), pane_step(0, 1, false));
+    // Into a window: the first pane forward, the last pane backward.
+    try testing.expectEqual(@as(usize, 0), pane_entry(3, true));
+    try testing.expectEqual(@as(usize, 2), pane_entry(3, false));
+    try testing.expectEqual(@as(usize, 0), pane_entry(1, false));
 }
 
 test "drop_direction: the nearest edge, or the center" {

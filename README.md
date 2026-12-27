@@ -72,7 +72,8 @@ sticky
   along the tab bar moves it, a drag out of the tab bar gives it a host
   window of its own, and a drop of a tab or of a window moved by its title
   bar on the tab bar of a host window of the same sandbox makes it a tab
-  there (Mod1-Mod4-Left/Right/Up/Down from the keyboard). A middle click on a
+  there (Mod1-Mod4-Left/Right/Up/Down from the keyboard; Mod4-]/[ select a
+  tab too). A middle click on a
   tab closes its window, as the close button of the active tab. A change of the tags or
   of the output of a tab moves the host window with all its tabs, and
   the active tab stays active. A maximized host window has no title
@@ -83,8 +84,11 @@ sticky
   near an edge of the client of a pane splits the pane, near its center it
   joins the tabs of the pane; each pane shows the active tab of its tabs
   with a row of tabs, and the band between two panes resizes them.
-  `tabs.enabled` in the configuration; `proofs/host-tabs/` and
-  `proofs/host-panes/` have the Rocq models of the rules
+  Mod1-Tab and Mod1-Shift-Tab go through the panes of the host window,
+  then to the next or the previous window (`focus_iter` with `panes`).
+  `tabs.enabled` in the configuration; `proofs/host-tabs/`,
+  `proofs/host-panes/` and `proofs/pane-cycle/` have the Rocq models of
+  the rules
 
 - **Activity:** with the global `river_window_activity_v1` of the river
   fork of mzde, kwm gets the activation requests of xdg-activation, the

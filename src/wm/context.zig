@@ -729,10 +729,20 @@ fn present_requested(self: *Self) void {
 }
 
 
-pub fn focus_iter(self: *Self, direction: types.Direction, skip: types.WindowIterSkip) void {
-    log.debug("focus iter: {s}", .{ @tagName(direction) });
+/// Focus the next or the previous window of the output (FEATURES.md FO2).
+/// With `panes`, the panes of the host window of the focused window come
+/// first, and a step into a host window with panes focuses its first pane
+/// forward or its last pane backward (HW25, split_tree.pane_step).
+pub fn focus_iter(self: *Self, direction: types.Direction, skip: types.WindowIterSkip, panes: bool) void {
+    log.debug("focus iter: {s}{s}", .{ @tagName(direction), if (panes) " with panes" else "" });
 
     if (self.focused_window()) |window| {
+        const forward = direction == .forward;
+        if (panes) if (window.host) |host| if (host.pane_step(forward)) |next| {
+            self.focus(next, true);
+            return;
+        };
+
         const wrap_around = !self.cfg.disable_wrap_around_for_scroller or window.output.?.current_layout() != .scroller;
 
         var win = window;
@@ -750,7 +760,12 @@ pub fn focus_iter(self: *Self, direction: types.Direction, skip: types.WindowIte
                 ),
             } orelse break;
             defer win = new_window;
-            if (new_window == window) break;
+            if (new_window == window) {
+                // No other window: around the panes of its host window.
+                const first = pane_entry(window, panes, forward);
+                if (first != window) self.focus(first, true);
+                break;
+            }
             if (new_window.is_visible_in(window.output.?)) {
                 switch (skip) {
                     .none => {},
@@ -758,11 +773,21 @@ pub fn focus_iter(self: *Self, direction: types.Direction, skip: types.WindowIte
                     .nonfloating => if (!new_window.floating) continue,
                 }
 
-                self.focus(new_window, true);
+                self.focus(pane_entry(new_window, panes, forward), true);
                 break;
             }
         }
     }
+}
+
+
+/// The window that focus_iter focuses for a step into `window`: with
+/// `panes`, the active tab of the first pane of its host window forward, of
+/// the last pane backward (HW25); else `window`.
+fn pane_entry(window: *Window, panes: bool, forward: bool) *Window {
+    if (!panes) return window;
+    const host = window.host orelse return window;
+    return host.pane_entry(forward) orelse window;
 }
 
 

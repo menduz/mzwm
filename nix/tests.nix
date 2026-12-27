@@ -212,7 +212,7 @@ tests
     notify = mkCheck "notify" "The notification server: the look, the pointer, the pause, the history and the control methods";
     pinned = mkCheck "pinned" "The window rules with sticky: the prompts of OpenSnitch and pinentry float and show on all tags";
     tabs = mkCheck "tabs" "The host windows: the windows of a sandbox share one window with tabs; the keyboard, the pointer and the bar";
-    panes = mkCheck "panes" "The panes of a host window: a drop at an edge of a pane splits it, the band resizes the sides, the pointer on a pane without the focus focuses it, a drop at the center joins the tabs, and a pane goes with its last tab";
+    panes = mkCheck "panes" "The panes of a host window: a drop at an edge of a pane splits it, the band resizes the sides, the pointer on a pane without the focus focuses it, a drop at the center joins the tabs, a pane goes with its last tab, Alt+Tab goes through the panes then the windows, Super+] and Super+[ go around the tabs of a pane, and Super+Tab goes to the next tag with a window";
     floating-panes = mkCheck "floating-panes" "A floating host window with panes keeps its size and its place through the hovers and the focus changes, and its title bar spans it";
     wm-restart = mkCheck "wm-restart" "The restart key of the river fork: Super+Ctrl+Alt+F12 runs RIVER_WM_RESTART_COMMAND, also while kwm hangs";
     activity = mkCheck "activity" "The activity of the windows: busy with an idle inhibitor or a lock of the Inhibit portal, activity without the focus, attention for a foreign activation token, and the token of a notification that presents the window";
